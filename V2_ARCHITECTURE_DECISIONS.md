@@ -6,20 +6,20 @@
 
 ## 1. Architecture Decision Records (Summary Matrix)
 
-| ID         | Decision Topic                      | Recommended Option                                                                             | Reversible? | PO Approval Required?      |
-| :--------- | :---------------------------------- | :--------------------------------------------------------------------------------------------- | :---------- | :------------------------- |
-| **ADR-01** | Authoritative Task Business Stage   | `Task.columnId` → `WorkflowColumn.role` only (drop stored `taskStatus`)                        | Medium      | Confirmed by Vision (§3.2) |
-| **ADR-02** | Persistence Architecture            | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`)                                  | Hard        | **Yes (Tech/Arch)**        |
-| **ADR-03** | Dynamic Memory Storage              | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`               | Medium      | **Yes (OQ-1 / OQ-2)**      |
-| **ADR-04** | Memory Governance & V1 Notes        | Unify Notes into Memory (`reference` theme) + tiered approval policy                           | Medium      | **Yes (PO)**               |
-| **ADR-05** | Search Architecture                 | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB)                       | Easy        | No (Measurable gate)       |
-| **ADR-06** | Session Continuity & Crash Recovery | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + boot/lease recovery           | Medium      | Confirmed by Vision (§6)   |
-| **ADR-07** | Context Transparency                | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`) | Easy        | Confirmed by Vision (§7)   |
-| **ADR-08** | Server-Side Authorization           | Layered `AuthorizationService` (separate UI capability token / policy guard)                   | Medium      | **Yes (Host check TU-1)**  |
-| **ADR-09** | MCP Contract Evolution              | Clean V2 contract (26 model tools + 12 UI-only tools = 38 total), optional V1 shim flag        | Medium      | **Yes (PO)**               |
-| **ADR-10** | Orphaned V1 Runs Migration          | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                 | Easy        | **Yes (PO)**               |
-| **ADR-11** | UI State Sync & Navigation          | 4 top-level tabs (`Overview                                                                    | Work        | Project Memory             | Chat`) + scoped cursor/revision queries | Medium | Confirmed by Vision (§3.5) |
-| **ADR-12** | Plugin Distribution                 | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)     | Easy        | No                         |
+| ID         | Decision Topic                      | Recommended Option                                                                               | Reversible? | PO Approval Required?      |
+| :--------- | :---------------------------------- | :----------------------------------------------------------------------------------------------- | :---------- | :------------------------- |
+| **ADR-01** | Authoritative Task Business Stage   | `Task.columnId` → `WorkflowColumn.role` only (drop stored `taskStatus`)                          | Medium      | Confirmed by Vision (§3.2) |
+| **ADR-02** | Persistence Architecture            | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`)                                    | Hard        | **Yes (Tech/Arch)**        |
+| **ADR-03** | Dynamic Memory Storage              | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                 | Medium      | **Yes (OQ-1 / OQ-2)**      |
+| **ADR-04** | Memory Governance & V1 Notes        | Unify Notes into Memory (`reference` theme) + tiered approval policy                             | Medium      | **Yes (PO)**               |
+| **ADR-05** | Search Architecture                 | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB)                         | Easy        | No (Measurable gate)       |
+| **ADR-06** | Session Continuity & Crash Recovery | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + boot/lease recovery             | Medium      | Confirmed by Vision (§6)   |
+| **ADR-07** | Context Transparency                | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)   | Easy        | Confirmed by Vision (§7)   |
+| **ADR-08** | Server-Side Authorization           | Unconditional domain guards + host isolation / out-of-band UI IPC (`TU-1`, no HTML tokens)       | Medium      | **Yes (Host check TU-1)**  |
+| **ADR-09** | MCP Contract Evolution              | Clean V2 contract (25 model tools + 12 UI-only tools = 37 total), optional V1 shim flag          | Medium      | **Yes (PO)**               |
+| **ADR-10** | Orphaned V1 Runs Migration          | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                   | Easy        | **Yes (PO)**               |
+| **ADR-11** | UI State Sync & Navigation          | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries | Medium      | Confirmed by Vision (§3.5) |
+| **ADR-12** | Plugin Distribution                 | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)       | Easy        | No                         |
 
 ---
 
@@ -84,14 +84,14 @@
 
 ### ADR-08: Server-Side Authorization & Host Capability Verification
 
-- **Recommended Option:** Implement an explicit `AuthorizationService` evaluating `(actorContext, toolRiskTier, projectSupervisionSettings)` on the server, rather than relying solely on MCP `_meta.ui.visibility: ["app"]`. For UI-only privileged tools (`ui_*`), require an ephemeral UI-session capability token issued when `ui://kanban-gravity/app.html` is served (or verified host-origin metadata once Antigravity host behavior is confirmed).
-- **Alternatives:** Rely exclusively on Antigravity client-side `_meta.ui.visibility` filtering (V1 approach—unverified server-side).
-- **Trade-offs:** Slightly more handshake plumbing between UI HTML resource and MCP server, but closes the critical security gap if any MCP client ignores `_meta.ui.visibility`.
-- **Reversibility:** Medium. **PO / Tech Investigation Required:** Verify Antigravity host behavior (see Open Question TU-1).
+- **Recommended Option:** Implement unconditional service-layer `AuthorizationService` invariants (blocking model-tool endpoints from approving memory, approving runs, moving to `done`, or running shell commands) **without** relying on UI metadata or HTML-embedded temporary tokens (since `ui://` MCP resources are readable via `resources/read`). For privileged `ui_*` operations, gate on verified Antigravity host isolation (`TU-1`) or, if `stdio` cannot isolate callers, move privileged human actions to a dedicated localhost authenticated IPC endpoint injected outside `resources/read`.
+- **Alternatives:** Rely exclusively on Antigravity client-side `_meta.ui.visibility` filtering (V1 approach—unverified server-side) or HTML-embedded tokens (unsafe against `resources/read`).
+- **Trade-offs:** Slightly more IPC complexity if `TU-1` fails host isolation, but prevents fabricated security guarantees.
+- **Reversibility:** Medium. **PO / Tech Investigation Required:** Verify Antigravity host behavior (`TU-1`).
 
 ### ADR-09: Clean V2 MCP Contract vs. V1 Compatibility Shim
 
-- **Recommended Option:** Ship the clean 38-tool V2 MCP contract (26 model tools across 6 namespaces + 12 UI-only tools) without V1 aliases enabled by default; optionally support a `--legacy-aliases` CLI flag only if external scripts require transition time.
+- **Recommended Option:** Ship the clean 37-tool V2 MCP contract (25 model tools across 6 namespaces + 12 UI-only tools) without V1 aliases enabled by default; optionally support a `--legacy-aliases` CLI flag only if external scripts require transition time.
 - **Rationale:** Eliminates V1's 42-tool bloat and prevents models from calling deprecated `kanban_create_card` / `knowledge_propose_decision` alongside V2 tools.
 - **Alternatives:** Enable both V1 and V2 tools simultaneously by default (doubles tool schema token cost and causes model confusion).
 - **Reversibility:** Medium. **PO Approval Required:** **Yes.**
@@ -107,14 +107,13 @@
 
 ## 3. Unresolved Questions & Technical Investigations Required Before Implementation
 
-### Product-Owner Decisions (`PO`)
+### Product-Owner Decisions (`POD-01`–`POD-12`)
 
-1. **PO-1 (V1 Notes Disposition — ADR-04):** Confirm absorbing V1 `Note` cards into `MemoryEntry` (`reference` theme) vs. maintaining a separate un-injected scratchpad.
-2. **PO-2 (Memory Approval Granularity — ADR-04):** Confirm tiered theme approval (governed themes require human approval; operational themes can become `verified` with evidence) vs. requiring human approval for every memory write.
-3. **PO-3 (MCP Clean Break — ADR-09):** Confirm clean V2 tool names without default V1 aliases.
-4. **PO-4 (Custom Workflow Columns):** Confirm keeping customizable `WorkflowColumn` + `Column.role` (with `Simple` 4-stage default `To Do | In Progress | Review | Done`) vs. fixed 4 stages.
-5. **PO-5 (Memory → Task Promotion):** Confirm that creating a Task from a `MemoryEntry` links them (`EntityLink`) without modifying or deleting the MemoryEntry (already mandated in §5).
-6. **PO-6 (Orphaned V1 `AgentRun`s — ADR-10):** Confirm nullable `task_id` + `legacy_task_id` vs. Tombstone tasks.
+All 12 unresolved Product Owner decisions are formally tracked with options, trade-offs, and impact in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md):
+
+- **Product & UX (`POD-01`–`POD-03`):** 4-tab navigation (`Overview | Work | Project Memory | Chat`), safe column deletion/reassignment rules, and customizable columns vs. fixed 4-stage pipeline.
+- **Domain & Memory (`POD-04`–`POD-07`):** Unifying V1 `Note`s into `MemoryEntry` (`reference`), repeated `Idea` promotion & `Memory ↔ Task` `EntityLink`s, tiered memory approval policy, and V2.0 custom-theme UI scope.
+- **Supervision, Security, Migration & Retention (`POD-08`–`POD-12`):** Default supervision mode, privileged human channel isolation (pending `TU-1`), orphaned V1 `AgentRun` migration, clean 37-tool MCP break vs. `--legacy-aliases`, and operational snapshot/audit cold-archival.
 
 ### Technical Uncertainties (`INVESTIGATE`)
 

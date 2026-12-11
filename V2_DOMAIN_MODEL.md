@@ -10,7 +10,7 @@
 | :-------------------------------- | :-------------------------------------- | :------------------------------------------------------------------------------------- | :--------------------------------------- |
 | **Business Work Stage**           | `Task.columnId` → `WorkflowColumn.role` | `backlog \| active \| review \| done`                                                  | `ExecutionRun.status` or `Task.blocked`  |
 | **Work Obstruction**              | `Task.blocked` + `blockerReason`        | `true \| false` (transversal across any column)                                        | A Kanban column or `ExecutionRun.status` |
-| **Idea Maturity**                 | `Idea.status`                           | `inbox \| exploring \| planned \| converted \| archived`                               | `WorkflowColumn` or `Task`               |
+| **Idea Maturity**                 | `Idea.status`                           | `captured \| exploring \| promoted \| archived`                                        | `WorkflowColumn` or `Task`               |
 | **Agent Execution State**         | `ExecutionRun.status`                   | `queued \| running \| blocked \| interrupted \| awaiting_review \| approved \| failed` | `Task` business stage (`columnId`)       |
 | **Agent Session Lifecycle**       | `AgentSession.status`                   | `active \| paused \| completed \| abandoned`                                           | `ExecutionRun.status`                    |
 | **Memory Lifecycle**              | `MemoryEntry.status`                    | `proposed \| active \| deprecated \| superseded \| rejected`                           | `MemoryEntry.reliability`                |
@@ -80,7 +80,7 @@ erDiagram
 - **Cardinality:** `Project (1) ↔ (1..N) WorkflowColumn`.
 - **Invariants:**
   - Every project must retain at least 1 `WorkflowColumn`, and column `id`s are unique per project.
-  - Removing a column is rejected if any non-archived or archived `Task` still references `columnId` (`COLUMN_NOT_EMPTY`). Ideas and Memory never reference `columnId`.
+  - Deleting a column with active tasks requires an explicit `reassignToColumnId` (otherwise rejected with `COLUMN_NOT_EMPTY`). Deleting a column with only archived tasks requires reassigning them to a fallback valid column (storing `legacyColumnTitle`/`legacyColumnRole` on the archived task) so referential integrity holds without trapping users. Ideas and Memory never reference `columnId`.
 - **Persistence:** `workflow_columns` table (`PK (project_id, id)`).
 
 ### 3.3 `Task` (+ `TaskChecklistItem`, `GitLink`)
@@ -106,20 +106,20 @@ erDiagram
 
 - **Responsibility:** Preserves exploratory concepts and future work without polluting Board pipelines.
 - **Ownership:** `IdeaService`.
-- **Attributes:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId` (FK), `title`, `summary`, `explorationNotes`, `status` (`inbox | exploring | planned | converted | archived`), `priority`, `tags[]`, `pinned`, `createdAt`, `updatedAt`, `archivedAt`.
+- **Attributes:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId` (FK), `title`, `summary`, `explorationNotes`, `status` (`captured | exploring | promoted | archived`), `priority`, `tags[]`, `pinned`, `createdAt`, `updatedAt`, `archivedAt`.
 - **Invariants:**
   - Never carries `columnId` or `ExecutionRun`.
-  - Promoting (`idea_promote`) creates `1..N` `Task`s + `EntityLink(task, derived_from, idea)` and sets `status = "converted"`, **always preserving the Idea record and its history**.
+  - Promoting (`idea_promote`) creates `1..N` `Task`s + `EntityLink(task, derived_from, idea)` and sets `status = "promoted"`, **always preserving the Idea record and its history**. An Idea may be promoted multiple times to create additional tasks.
 - **Persistence:** `ideas` (`PK (project_id, id)`).
 
 ### 3.5 `EntityLink`
 
-- **Responsibility:** Typed, referentially integral relationship graph across `task`, `idea`, and `memory` entities.
+- **Responsibility:** Typed, referentially integral relationship graph across `task`, `idea`, and `memory` entities (`M:N`).
 - **Ownership:** Respective domain services via `LinkRepository`.
 - **Attributes:** `id`, `projectId` (FK), `sourceType` (`task | idea | memory`), `sourceId`, `targetType` (`task | idea | memory`), `targetId`, `relation` (`derived_from | implements | relates_to | blocks | evidences`), `createdBy`, `createdAt`.
 - **Invariants:**
-  - Self-links rejected.
-  - Creating a `Task` from a `MemoryEntry` (e.g., from a `requirement` or `troubleshooting` entry) creates `EntityLink(task, "implements" | "derived_from", memory)` and **never modifies, converts, or deletes** the `MemoryEntry`.
+  - Self-links and duplicate `(projectId, sourceType, sourceId, targetType, targetId, relation)` tuples are rejected.
+  - **Memory–Task Relationship Rule:** One `MemoryEntry` can link to **multiple** `Task`s (`MemoryEntry (1) ↔ (N) Task`), and one `Task` can link to multiple `MemoryEntry` items. Creating a `Task` from a `MemoryEntry` creates `EntityLink(task, "implements" | "derived_from", memory)` and **never modifies, converts, deletes, or drops provenance/revision history** from the `MemoryEntry`. Links persist across task archival.
 
 ### 3.6 `MemoryThemeSchema`
 

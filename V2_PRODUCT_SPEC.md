@@ -83,6 +83,10 @@ Each Project configures:
   3. `Review` (`role: "review"`)
   4. `Done` (`role: "done"`)
 - **Custom Workflows:** Users may add, rename, reorder, set WIP limits (`1..99`), or attach stage actions (`agent_prompt` or `shell_command`) to columns, provided every column declares a valid `WorkflowColumn.role` (`backlog | active | review | done`) and at least one `backlog`/`active` and one `done` column exist.
+- **Column Deletion & Reassignment Rules:**
+  - _Column with active tasks (`archivedAt === null`):_ Deletion is rejected by default (`COLUMN_NOT_EMPTY`) unless the user explicitly selects a destination `reassignToColumnId` in the UI; all active tasks are atomically moved to that destination in one transaction with `TimelineEvent` records (`TaskMoved` / `WorkflowColumnRemoved`).
+  - _Column with only archived tasks (`archivedAt !== null`):_ Deletion does not trap the user; archived tasks are safely reassigned to a fallback column (`reassignArchivedToColumnId`, defaulting after confirmation to the nearest column sharing the same `role`, or `backlog`), preserving each archived task's `legacyColumnTitle` and `legacyColumnRole` metadata.
+- **Role Change Rules:** Changing a column's `WorkflowColumn.role` immediately updates the derived `stageRole` of all tasks in that column. Changing a non-`done` column containing active tasks into `role: "done"` triggers an explicit human confirmation warning listing the affected task count before saving.
 
 ### 3.3 Task Lifecycle & Blockers
 
@@ -113,30 +117,31 @@ Ideas preserve future work, exploratory notes, and architectural hypotheses **ou
 
 ### 4.2 Idea Lifecycle
 
+The Idea lifecycle uses exactly four clear states: `captured`, `exploring`, `promoted`, and `archived`.
+
 ```mermaid
 stateDiagram-v2
-    [*] --> inbox: "idea_capture"
-    inbox --> exploring: "idea_update (explorationNotes)"
-    exploring --> planned: "idea_update (ready for breakdown)"
-    inbox --> planned: "idea_update"
-    exploring --> converted: "idea_promote (1..N Tasks)"
-    planned --> converted: "idea_promote (1..N Tasks)"
-    inbox --> converted: "idea_promote (1..N Tasks)"
-    inbox --> archived: "idea_update (archived: true)"
+    [*] --> captured: "idea_capture"
+    captured --> exploring: "idea_update (explorationNotes)"
+    exploring --> promoted: "idea_promote (1..N Tasks)"
+    captured --> promoted: "idea_promote (1..N Tasks)"
+    promoted --> promoted: "idea_promote again (additional Tasks)"
+    captured --> archived: "idea_update (archived: true)"
     exploring --> archived: "idea_update (archived: true)"
-    planned --> archived: "idea_update (archived: true)"
-    converted --> archived: "idea_update (archived: true)"
-    archived --> inbox: "Restore (if not converted)"
-    archived --> converted: "Restore (if linked tasks exist)"
+    promoted --> archived: "idea_update (archived: true)"
+    archived --> captured: "Restore (if no promoted tasks)"
+    archived --> promoted: "Restore (if promoted tasks exist)"
 ```
 
 ### 4.3 Idea Data Model & Promotion Rules
 
-- **Fields:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId`, `title`, `summary`, `explorationNotes`, `status` (`inbox | exploring | planned | converted | archived`), `priority`, `tags[]`, `pinned`, `archivedAt`, `createdAt`, `updatedAt`.
+- **Fields:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId`, `title`, `summary`, `explorationNotes`, `status` (`captured | exploring | promoted | archived`), `priority`, `tags[]`, `pinned`, `archivedAt`, `createdAt`, `updatedAt`.
 - **Promotion (`idea_promote`):**
-  - Creates 1 to N `Task` records in a chosen non-terminal column (`role !== "done"`).
+  - Can generate **1 to N** `Task` records in a chosen non-terminal column (`role !== "done"`).
+  - An Idea **can be promoted more than once** (e.g., phased breakdown into follow-up tasks); subsequent promotions append new `EntityLink` relationships while keeping `status = "promoted"`.
   - Creates explicit `EntityLink(task, "derived_from", idea)` relationships.
-  - Updates `idea.status = "converted"` while **preserving the original Idea, its exploration notes, and its conversation history intact**.
+  - Preserves the original Idea's identity (`id`), `explorationNotes`, `TimelineEvent`s, and `Conversation` history intact (never converted into or replaced by a Task).
+- **Restoration:** Archived Ideas can be restored anytime (`idea_update(archived: false)`), returning to `promoted` if linked `derived_from` tasks exist, or `captured` (or `exploring` if `explorationNotes` is non-empty).
 - **Relationships with Memory:** Ideas can link to `MemoryEntry` items (`EntityLink(idea, "relates_to" | "evidences", memory)`) when exploration uncovers durable constraints or architectural trade-offs.
 
 ---
@@ -162,6 +167,14 @@ The Timeline is an **append-only, uncapped** ledger of **significant project eve
 ### 5.3 Provenance & Contextual Visibility
 
 Every `TimelineEvent` records `actorType` (`human | agent | system`), `actorId`, `significance` (`milestone | normal | audit`), `entityType`/`entityId`, optional `sessionId`/`runId`, and structured `payloadJson`. In the UI, Timeline appears **in context** (Project Overview feed, Task/Idea/Memory detail history) rather than as a competing primary workflow tab.
+
+### 5.4 Retention, Pagination & Archival Strategy
+
+- **No Silent History Deletion:** `milestone` and `normal` `TimelineEvent` records are **never** deleted by fixed array caps (eliminating V1's 1,000-event truncation).
+- **Cursor Pagination & Indexed Queries:** Both UI feeds and `timeline_query` retrieve bounded pages (keyset cursor `(createdAt, id)` or `(limit, offset)`, max 100 items/page) backed by SQLite indexes and `fts_timeline`.
+- **Operational Cleanup vs. Historical Retention:**
+  - _Operational cleanup_ (configurable retention, e.g., 30–90 days) applies only to ephemeral `idempotency_keys`, expired `ContextSnapshot` / `ContextRetrievalEvent` payloads, and verbose raw `audit` shell stdout blobs.
+  - _Historical archival_ (for very large multi-year projects) may export older `audit` or aged `normal` events into compressed cold archive files (`<dataDir>/archives/timeline-<year>.jsonl.gz`) while retaining `milestone` events and summary index headers in SQLite—never erasing project decisions or key history.
 
 ---
 

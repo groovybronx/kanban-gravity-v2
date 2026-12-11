@@ -36,8 +36,8 @@ Themes are stored in `memory_theme_schemas` and resolved at runtime via Zod vali
 ### 1.3 Memory Relationships
 
 - **`supersededById` (Lineage DAG):** Replaced entries link forward to their replacement (`status = "superseded"`). Cycle detection (adapted from V1 `getDecisionGraphChain`) prevents cycles (`A → B → A`).
-- **`EntityLink` (Cross-Domain Graph):** Connects `MemoryEntry` ↔ `Task` (`implements`, `evidences`), `MemoryEntry` ↔ `Idea` (`relates_to`), and `MemoryEntry` ↔ `MemoryEntry` (`depends_on`, `refines`).
-- **Critical Separation Rule:** Creating a `Task` from a `MemoryEntry` creates an `EntityLink` and **never converts, deletes, or archives** the `MemoryEntry`.
+- **`EntityLink` (Cross-Domain Graph):** Connects `MemoryEntry` ↔ `Task` (`implements`, `evidences`, `derived_from`), `MemoryEntry` ↔ `Idea` (`relates_to`), and `MemoryEntry` ↔ `MemoryEntry` (`depends_on`, `refines`). A single `MemoryEntry` can be linked to **multiple Tasks** (`M:N`), and links remain intact when linked tasks are archived.
+- **Critical Separation Rule:** Creating a `Task` from a `MemoryEntry` creates an `EntityLink` and **never converts, deletes, archives, or strips provenance/revision history from** the `MemoryEntry`.
 
 ---
 
@@ -108,9 +108,22 @@ flowchart TD
 2. **`Enrich` (`memory_mutate(op: "enrich")`):** Merges additive fields (`keyFacts`, `affectedPaths`, `examples`, `alternativesConsidered`, `references`, `tags`, additional provenance) into an existing entry and appends a `MemoryRevision`. Never drops existing array elements.
 3. **`Correct` (`memory_mutate(op: "correct")`):** Updates inaccurate fields with a mandatory `changeReason` and `provenance`. On `approved` or governed entries, creates a `proposed` revision/replacement instead of mutating authoritative state directly.
 4. **`Deprecate` (`memory_mutate(op: "deprecate")`):** Marks obsolete entries (`status: "deprecated"`, optional `supersededById`) with `changeReason`. On `approved` entries, creates a deprecation proposal requiring human confirmation.
-5. **`Restore` (`memory_mutate(op: "restore")`):** Re-activates a `deprecated` or `rejected` entry with audit revision (human-authorized for governed themes).
+5. **`Restore` (`memory_mutate(op: "restore", targetRevision?)`):** Re-activates a `deprecated` or `rejected` entry—or restores a historical revision's payload—by appending a **new forward `MemoryRevision`** copying the target payload (preserving immutable history). Restoring governed/`approved` entries requires human approval (`ui_memory_review`).
 6. **`Propose Change` (`memory_propose` with `replacesEntryId`):** Explicitly links a new `proposed` entry as an intended successor to an existing `approved` entry.
 7. **`Resolve Contradiction` (`ui_memory_review(op: "resolve_conflict")`):** Human picks winner (`supersede_a`, `supersede_b`, `merge`, or `dismiss_false_positive`), updating `MemoryConflict` and `TimelineEvent`.
+
+### Agent Behavior Across 8 Information Scenarios
+
+| Scenario                      | Required Agent Action                                                                                                | Server Enforcement & Persistence Outcome                                                                                                      |
+| :---------------------------- | :------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------- |
+| **New information**           | Search first (`memory_query`), then `memory_propose` with theme payload & provenance.                                | Validates Zod schema, runs 4-layer duplicate/conflict check; governed → `proposed`/`observed`, operational w/ evidence → `active`/`verified`. |
+| **Duplicate information**     | Compare candidate returned by `memory_query` / Layer 1–2; call `memory_mutate(op: "enrich")` instead of duplicating. | Merges additive fields & provenance into existing entry + appends `MemoryRevision`; blocks exact `canonicalKey` collision.                    |
+| **Contradictory information** | Never overwrite silently; submit `memory_propose` (or `replacesEntryId`) referencing conflict context.               | Layer 3/4 creates `MemoryConflict(status: "open")`; old entry stays untouched until human `ui_memory_review`.                                 |
+| **Outdated information**      | Call `memory_mutate(op: "deprecate")` (or `memory_propose(replacesEntryId)`).                                        | Operational unapproved → `deprecated` + rev; `approved`/governed → staged proposal awaiting human confirmation.                               |
+| **Incorrect information**     | Call `memory_mutate(op: "correct")` with `changeReason` and provenance.                                              | Operational unapproved → updated + rev; `approved`/governed → pending correction proposal (original `approved` entry stays intact).           |
+| **Proposed correction**       | Surfacing pending correction (`pendingRevision` / replacement entry) with diff & rationale.                          | Appears in UI **Project Memory → Review & Conflicts** queue; does not alter authoritative context until approved.                             |
+| **Rejected correction**       | Human rejects via `ui_memory_review`; agent inspects rejection rationale before retrying.                            | Proposal marked `rejected` (preserved in audit/revision history); original `approved` entry remains active and unaltered.                     |
+| **Revision restoration**      | Request `memory_mutate(op: "restore", targetRevision)` (or human restores via UI).                                   | Appends a **new forward `MemoryRevision`** (never deletes intermediate revisions); requires human approval for governed/`approved` entries.   |
 
 ---
 
