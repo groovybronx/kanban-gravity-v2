@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Open Questions & Design Alternatives
 
-> **Purpose:** Capture product-owner decisions, technical uncertainties, and competing architectural alternatives that must be resolved before V2 implementation begins.
+> **Purpose:** Capture product-owner decisions, technical uncertainties, and competing architectural alternatives that must be resolved before V2 implementation begins. _(Consolidated with full ADRs in [V2_ARCHITECTURE_DECISIONS.md](./V2_ARCHITECTURE_DECISIONS.md).)_
 
 ---
 
@@ -19,7 +19,7 @@
 - **Context:** V1 required human approval for _all_ `Decision`s (`proposed -> approved`) and _none_ for `Note`s. In V2, agents actively enrich and correct structured memory.
 - **Options:**
   - **Option A (Recommended):** Theme-based approval policy:
-    - _Governed themes_ (`architecture`, `domain_rule`, `constraint`, `requirement`): creation, correction, and deprecation enter `proposed` / `pending_review` and require human approval before becoming authoritative.
+    - _Governed themes_ (`architecture`, `domain_rule`, `convention`, `constraint`, `requirement`): creation, correction, and deprecation enter `proposed` / `pending_review` and require human approval before becoming authoritative.
     - _Operational themes_ (`reference`, `troubleshooting`) and _non-contradictory enrichments_ (e.g., adding `evidencePaths` or examples): auto-active with `reviewStatus: unverified` badge, surfaced in a digest for optional human confirmation.
   - **Option B:** Strict HITL on _every_ memory write (all creates/enrichments/corrections stay `proposed` until human approval). Risk: creates review fatigue and slows down autonomous sessions.
 - **Decision Needed:** Approve the tiered theme-based governance policy or mandate strict approval across all themes.

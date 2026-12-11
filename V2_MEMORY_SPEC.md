@@ -1,0 +1,183 @@
+# Kanban Gravity V2 — Dynamic Project Memory Specification
+
+> **Role of This Document:** Defines **Dynamic Project Memory** as a first-class domain of Kanban Gravity V2—continuously maintained by AI agents through theme-specific schemas, explicit provenance, reliability tiers, duplicate/contradiction guards, and layered FTS5 retrieval.
+
+---
+
+## 1. Memory Architecture Overview
+
+V1 split durable project knowledge across flat `Decision` records (`proposed | approved | rejected | superseded`) and unreviewed `Note` cards (`pinned: true`), with zero schema validation, zero field-level history, and no duplicate or contradiction controls.
+
+V2 unifies durable project knowledge under **`MemoryEntry`** backed by a **`MemoryThemeSchema`** registry, **`MemoryRevision`** immutable history, **`MemoryConflict`** tracking, **`EntityLink`** relationships, and incremental SQLite **FTS5** indexing (`fts_memory`).
+
+### 1.1 Built-in Initial Themes (Extensible Registry)
+
+Themes are stored in `memory_theme_schemas` and resolved at runtime via Zod validators. The following 7 built-in themes form the initial catalog—projects may register additional custom themes or evolve schema versions without altering SQL DDL:
+
+| Theme ID          | Purpose                                                      | Canonical Key Fields      | Structured Payload Schema (`v1`)                                                                      | Default Governance Policy                        |
+| :---------------- | :----------------------------------------------------------- | :------------------------ | :---------------------------------------------------------------------------------------------------- | :----------------------------------------------- |
+| `architecture`    | Structural design & component boundaries                     | `component`, `area`       | `{ component, decision, alternativesConsidered[], tradeoffs[], constraints[], affectedPaths[] }`      | **Approval Required**                            |
+| `domain_rule`     | Business invariants & domain logic rules                     | `domain`, `ruleName`      | `{ domain, ruleName, ruleStatement, invariants[], exceptions[], examples[] }`                         | **Approval Required**                            |
+| `convention`      | Coding standards, naming, workflows                          | `area`, `topic`           | `{ area, topic, standard, rationale, enforcementHint? }`                                              | **Approval Required**                            |
+| `requirement`     | Functional/non-functional product requirements               | `capability`, `scope`     | `{ capability, scope, goal, acceptanceCriteria[], nonGoals[], priority }`                             | **Approval Required**                            |
+| `constraint`      | Technical, security, legal, or runtime limits                | `kind`, `subject`         | `{ kind: "technical"\|"security"\|"compliance"\|"runtime", subject, statement, impact, workaround? }` | **Approval Required**                            |
+| `reference`       | Verified factual notes, API/system facts (absorbs V1 `Note`) | `topic`, `system`         | `{ topic, system?, summary, keyFacts[], references[] }`                                               | **Verify with Evidence** (human review optional) |
+| `troubleshooting` | Root causes, failure modes, and fixes                        | `symptomKey`, `component` | `{ symptomKey, component, symptom, rootCause, resolution, prevention, affectedPaths[] }`              | **Verify with Evidence** (human review optional) |
+
+### 1.2 Schema Validation & Schema Evolution
+
+- **Validation:** Every `memory_propose` and `memory_mutate` call parses `payload` against the active Zod schema registered for `(themeId, schemaVersion)`. Invalid or incomplete structures fail loudly with `INVALID_MEMORY_SCHEMA` and field-level Zod diagnostics.
+- **Schema Versioning & Non-Destructive Evolution:**
+  - Each `MemoryEntry` persists `themeId` and `schemaVersion` alongside `payloadJson`.
+  - When a theme evolves (`v1 → v2`, e.g., adding `enforcementHint` to `convention`), historical `v1` entries remain readable via `v1` upcasters (pure TypeScript normalizers `upcastPayload(themeId, fromVer, toVer, payload)`).
+  - Historical `MemoryRevision` rows **never** mutate their stored `payloadJson` or `schemaVersion`, guaranteeing exact historical fidelity.
+  - Adding a new custom theme (`MemoryThemeSchema`) requires only inserting a schema definition row (`projectId, themeId, schemaVersion = 1, jsonSchema, ...`); no database migration is needed.
+
+### 1.3 Memory Relationships
+
+- **`supersededById` (Lineage DAG):** Replaced entries link forward to their replacement (`status = "superseded"`). Cycle detection (adapted from V1 `getDecisionGraphChain`) prevents cycles (`A → B → A`).
+- **`EntityLink` (Cross-Domain Graph):** Connects `MemoryEntry` ↔ `Task` (`implements`, `evidences`), `MemoryEntry` ↔ `Idea` (`relates_to`), and `MemoryEntry` ↔ `MemoryEntry` (`depends_on`, `refines`).
+- **Critical Separation Rule:** Creating a `Task` from a `MemoryEntry` creates an `EntityLink` and **never converts, deletes, or archives** the `MemoryEntry`.
+
+---
+
+## 2. Information Reliability Tiers
+
+V2 explicitly separates **Lifecycle Status** (`proposed | active | deprecated | superseded | rejected`) from **Reliability Level** (`observed | verified | approved`):
+
+| Reliability Tier | Meaning                                                                                                                                            | Authority in Context Assembly                                                                                                                                                  | How Achieved                                                                                                                                    |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`observed`**   | Fact or candidate rule discovered from code, logs, or conversation. Must carry provenance.                                                         | **Low / Advisory:** Excluded from authoritative rules unless explicitly queried (`includeObserved: true`) or awaiting review.                                                  | Default when an agent discovers something without corroborating checks/evidence, or proposes on a governed theme.                               |
+| **`verified`**   | Fact corroborated by concrete evidence (verified file paths, passing test/command output, verified Git commit, or multiple corroborating sources). | **Operational:** Injected for operational themes (`reference`, `troubleshooting`) with `[verified]` badge; still non-authoritative for governed rule changes until `approved`. | Agent attaches concrete `provenance` evidence (`evidencePaths[]`, `commitSha`, `verifiedCheck`) on operational themes, or human marks verified. |
+| **`approved`**   | Explicitly validated by a human reviewer.                                                                                                          | **Authoritative:** Highest priority in `project_get_context`; treated as binding project truth.                                                                                | Human review only (`ui_memory_review` → `approve`). Agents can **never** set `reliability = "approved"`.                                        |
+
+### Governance Policy by Theme & Operation
+
+- **Governed Themes (`architecture`, `domain_rule`, `convention`, `requirement`, `constraint`):**
+  - New entry (`memory_propose`) → starts `status: "proposed"`, `reliability: "observed"` (or `"verified"` if evidence attached), `humanVerified: false`. Cannot become `approved` without human action.
+  - **Enrichment** (appending `alternativesConsidered`, `examples`, `affectedPaths`, or `provenance` without altering `decision`/`ruleStatement`/`standard`/`statement`) → allowed autonomously on `active` entries **only if non-contradictory**, updating `reliability` to `"verified"` while keeping `humanVerified` / `approved` audit trail intact (or flagging `needsReverification` if configured strict).
+  - **Correction / Deprecation / Superseding** of an `approved` entry → **Approval Required.** An agent must **never** silently overwrite an `approved` entry; instead `memory_mutate` creates a `pendingChange` / `proposed` replacement linked to the `approved` entry and surfaces it to the human.
+- **Operational Themes (`reference`, `troubleshooting`):**
+  - Agents may create and enrich entries autonomously into `status: "active"` with `reliability: "verified"` when concrete provenance (`evidencePaths` or `commitSha` or `runId`) is supplied; without concrete evidence they stay `observed` (`proposed` or flagged `unverified`).
+
+---
+
+## 3. Information Lifecycle & Operations
+
+```mermaid
+flowchart TD
+    Discover["Agent Discovers Information"] --> Search["1. Search FTS5 + Canonical Key"]
+    Search --> Match{"2. Existing Entry Found?"}
+
+    Match -- "No" --> Create["Create Entry (memory_propose)"]
+    Match -- "Yes: Compatible Detail" --> Enrich["Enrich Entry (memory_mutate: enrich)"]
+    Match -- "Yes: Inaccurate Detail" --> CheckAuth{"Is Entry Approved or Governed?"}
+    Match -- "Yes: Conflicting Claim" --> Conflict["Create MemoryConflict + Propose Resolution"]
+
+    CheckAuth -- "Yes" --> ProposeChange["Propose Correction / Superseding Entry"]
+    CheckAuth -- "No (Operational / Unapproved)" --> Correct["Direct Correction + MemoryRevision"]
+
+    Create --> Validate["Validate Theme Zod Schema + Duplicate/Conflict Check"]
+    Enrich --> Validate
+    Correct --> Validate
+    ProposeChange --> Validate
+
+    Validate --> Govern{"Theme Requires Approval?"}
+    Govern -- "Yes" --> Proposed["Status: proposed / Pending Human Review"]
+    Govern -- "No (Verified Operational)" --> Active["Status: active / Verified"]
+
+    Proposed --> HumanReview{"Human Decision (ui_memory_review)"}
+    HumanReview -- "Approve" --> Approved["Status: active / Approved"]
+    HumanReview -- "Reject" --> Rejected["Status: rejected"]
+    Conflict --> HumanResolve{"Human Resolves Conflict"}
+    HumanResolve -- "Supersede Older" --> Superseded["Old Entry: superseded → New: approved"]
+
+    classDef agent fill:#0f172a,stroke:#38bdf8,color:#f8fafc
+    classDef gate fill:#312e81,stroke:#a78bfa,color:#f8fafc
+    classDef ok fill:#064e3b,stroke:#34d399,color:#f8fafc
+    classDef warn fill:#78350f,stroke:#fbbf24,color:#f8fafc
+    class Discover,Search,Create,Enrich,Correct,ProposeChange,Validate agent
+    class Match,CheckAuth,Govern,HumanReview,HumanResolve gate
+    class Active,Approved,Superseded ok
+    class Conflict,Proposed,Rejected warn
+```
+
+### Explicit Lifecycle Operations
+
+1. **`Create` (`memory_propose`):** Mandatory pre-check via `memory_query` in agent instructions + server-side duplicate & contradiction check before insert.
+2. **`Enrich` (`memory_mutate(op: "enrich")`):** Merges additive fields (`keyFacts`, `affectedPaths`, `examples`, `alternativesConsidered`, `references`, `tags`, additional provenance) into an existing entry and appends a `MemoryRevision`. Never drops existing array elements.
+3. **`Correct` (`memory_mutate(op: "correct")`):** Updates inaccurate fields with a mandatory `changeReason` and `provenance`. On `approved` or governed entries, creates a `proposed` revision/replacement instead of mutating authoritative state directly.
+4. **`Deprecate` (`memory_mutate(op: "deprecate")`):** Marks obsolete entries (`status: "deprecated"`, optional `supersededById`) with `changeReason`. On `approved` entries, creates a deprecation proposal requiring human confirmation.
+5. **`Restore` (`memory_mutate(op: "restore")`):** Re-activates a `deprecated` or `rejected` entry with audit revision (human-authorized for governed themes).
+6. **`Propose Change` (`memory_propose` with `replacesEntryId`):** Explicitly links a new `proposed` entry as an intended successor to an existing `approved` entry.
+7. **`Resolve Contradiction` (`ui_memory_review(op: "resolve_conflict")`):** Human picks winner (`supersede_a`, `supersede_b`, `merge`, or `dismiss_false_positive`), updating `MemoryConflict` and `TimelineEvent`.
+
+---
+
+## 4. Provenance & Immutable Version History
+
+Every `MemoryEntry` preserves:
+
+- `id` (stable), `projectId`, `themeId`, `schemaVersion`, `canonicalKey`, `title`, `payloadJson`
+- `status`, `reliability`, `humanVerified`, `approvedBy`, `approvedAt`
+- `createdBy`, `updatedBy`, `createdAt`, `updatedAt`, `currentRevision`
+- **`MemoryRevision` rows** preserving `previousPayloadJson`, `nextPayloadJson`, `changeType`, `changeReason`, `actorType`, `actorId`, and `provenanceJson` (`sourceType`, `sourceId`, `taskId?`, `sessionId?`, `runId?`, `commitSha?`, `evidencePaths[]`, `excerpt?`).
+
+**Explicit Exclusion Rule:** Complete conversation transcripts are **never** stored in `MemoryEntry` or `MemoryRevision`. Memory stores distilled, schema-validated knowledge plus short `excerpt`s (max 500 chars) and reference IDs (`conversationId` / `messageId`) pointing back to `conversations`/`messages`.
+
+---
+
+## 5. Layered Duplicate & Contradiction Detection
+
+Never assume similar wording implies identical semantics, nor that contradictory assertions share identical phrasing. V2 uses a **4-layer pipeline** during `memory_propose` and `memory_mutate`:
+
+1. **Layer 1 — Canonical Keys & Structural Matching (Deterministic):**
+   - Compute `canonicalKey` from the theme's `canonicalKeyFields` (e.g., `architecture:sqlite-storage`, `convention:typescript-strictness`, `constraint:node-version`).
+   - Exact `canonicalKey` collision with an `active`/`proposed` entry blocks silent creation: returns `DUPLICATE_OR_CONFLICT_DETECTED` with existing entry details so the agent chooses `enrich`, `correct`, or `replacesEntryId`.
+2. **Layer 2 — Lexical FTS5 Search (`fts_memory`):**
+   - Tokenize `title`, structured `payload` text, `tags`, and `affectedPaths`, and query `fts_memory` (`bm25`) scoped to `(projectId, themeId)`.
+   - Top matches above a normalized score threshold are returned as `duplicateCandidates` (for `create`) or `relatedEntries`.
+3. **Layer 3 — Theme-Specific Validation & Conflict Rules:**
+   - Check structural overlap on `affectedPaths[]` + `component` / `domain` / `kind`:
+     - Example (`constraint`): Two entries with `kind = "runtime"` and `subject = "node-version"` asserting different minimum versions → auto-creates a `MemoryConflict(conflictType: "semantic_contradiction")`.
+     - Example (`architecture`): Two `active` entries for the same `component` with distinct `decision` strings without `replacesEntryId` → creates `MemoryConflict` (`status: "open"`).
+4. **Layer 4 — Optional Agent/Semantic Comparison:**
+   - When Layers 1–3 surface candidate entries (`relatedEntries`), the server returns their summaries to the calling agent so the agent can evaluate semantic equivalence or conflict before confirming `forceCreate` or invoking `memory_mutate(enrich | correct)`—and uncertain collisions are logged in `MemoryConflict` for human resolution in the **Project Memory → Review & Conflicts** queue.
+
+---
+
+## 6. Layered Retrieval Architecture (`FTS5 First`)
+
+Agents must **never** dump the full project memory at session start. V2 implements **3-tier progressive retrieval** backed by SQLite FTS5 (`bm25`) and structured SQL indexes (zero external vector database):
+
+1. **Tier 1 — Index & Summaries (`memory_query(detail: "index")` / `project_get_context`):**
+   - Returns compact headers only (`id`, `themeId`, `canonicalKey`, `title`, `status`, `reliability`, `tags`, `currentRevision`, `oneLineSummary`, `openConflictCount`).
+2. **Tier 2 — Relevant Structured Entries (`memory_query(detail: "entry")`):**
+   - Fetches full `payloadJson` + latest `provenance` only for entries matching filters:
+     - `themes[]`, `status[]`, `reliability[]` (`approved`, `verified`, `observed`)
+     - `query` (SQLite FTS5 `bm25` across `title`, `payload_text`, `tags`, `affected_paths`)
+     - `taskId` (boosts entries linked via `EntityLink` or sharing tags/`affectedPaths` with `task.linkedFiles`)
+     - `component` / `affectedPath` / `canonicalKey`
+     - `limit` (default `15`, max `50`) and `tokenBudget` enforcement.
+3. **Tier 3 — Full Historical Revisions (`memory_query(includeRevisions: true, entryId)`):**
+   - Loaded strictly on demand when inspecting why a rule changed or auditing provenance.
+
+---
+
+## 7. Dynamic Maintenance Cycle by Agents & Error Recovery
+
+1. **Discover:** Agent uncovers a design choice, rule, constraint, or troubleshooting lesson during execution.
+2. **Classify Theme:** Agent calls `memory_list_themes` (cached per session) to select the matching `themeId` and schema.
+3. **Retrieve Related:** Agent calls `memory_query({ theme, query, affectedPath, detail: "index" })`.
+4. **Compare:** Agent checks whether existing entries cover, partially cover, or contradict the new finding.
+5. **Select Operation:** Choose `memory_mutate(enrich)` (additive), `memory_mutate(correct)` (fix), `memory_propose` (new), or `memory_propose(replacesEntryId)` (supersede proposal).
+6. **Schema Validate:** Server validates against `MemoryThemeSchema` Zod definition.
+7. **Attach Provenance:** Record `sessionId`, `runId`, `taskId`, `commitSha`, `evidencePaths[]`, and `changeReason`.
+8. **Preserve Revision:** Server atomically inserts `MemoryRevision` inside `BEGIN IMMEDIATE` before updating `memory_entries`.
+9. **Update FTS5 Index:** Server updates `fts_memory` inside the same SQLite transaction.
+10. **Record Timeline Event:** Server emits `TimelineEvent` (`MemoryProposed`, `MemoryEnriched`, `MemoryCorrected`, `MemoryConflictDetected`) when significant.
+
+**Failure & Retry Handling:**
+
+- Validation errors (`INVALID_MEMORY_SCHEMA`), duplicate collisions (`DUPLICATE_OR_CONFLICT_DETECTED`), and permission rejections (`APPROVAL_REQUIRED`) roll back the SQLite transaction completely and return structured error payloads (`candidates[]`, `zodIssues[]`) so the agent can retry cleanly without corrupting memory or leaving orphaned revisions.
+- Transient `SQLITE_BUSY` errors retry with bounded jitter or fail loudly without silent fallback; `idempotencyKey` prevents duplicate creations on MCP client retries.

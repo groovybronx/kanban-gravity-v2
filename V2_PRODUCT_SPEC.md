@@ -1,0 +1,209 @@
+# Kanban Gravity V2 — Consolidated Product Specification
+
+> **Status:** Implementation-Ready Specification (Pending Final Product-Owner Sign-off on Open Decisions in `V2_ARCHITECTURE_DECISIONS.md`)  
+> **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>  
+> **Supersedes:** V1 functional assumptions in `docs/PRD.md` (from `groovybronx/kanban-gravity`)
+
+---
+
+## 1. Product Vision & Core Capabilities
+
+**Kanban Gravity** is a persistent project workspace shared by humans and AI agents. It is neither a bare task tracker nor a passive wiki: the **Kanban Board** remains the central operational interface, backed by structured evolving memory, preserved future ideas, an auditable timeline, and reliable agent session continuity.
+
+### Five Non-Negotiable Capabilities
+
+1. **Board:** Organize current work and track task progress across validated pipeline stages.
+2. **Ideas:** Preserve future work, exploratory thinking, and potential directions without polluting active execution lanes.
+3. **Dynamic Project Memory:** Maintain structured, evolving, provenance-backed knowledge through predefined, theme-specific schemas.
+4. **Timeline:** Preserve significant project events and history without duplicating chat transcripts or noisy transport ticks.
+5. **Session Continuity:** Enable AI agents to resume interrupted or multi-session work using validated checkpoints and traceable context assembly.
+
+### Operating Contract Between Humans and AI Agents
+
+- **Agent Autonomy:** Agents read project context, execute tasks, update progress and checklists, capture ideas, enrich/correct project memory, record significant timeline events, save checkpoints, identify blockers, and prepare next safe actions.
+- **Human Control:** Humans retain authority over strategic priorities, scope changes, high-impact architectural/rule approvals, resolving memory contradictions, approving completed runs, closing tasks (`Done`), and executing sensitive/destructive host operations.
+- **Compounding Utility:** As work accumulates, retrieval remains fast and focused because historical records stay indexed and bounded by relevance rather than silently truncated or dumped wholesale.
+
+---
+
+## 2. Project
+
+### 2.1 Responsibilities
+
+A **Project** is the top-level isolation boundary and workspace anchor. It owns:
+
+- Project identity (`id`, `slug`, `name`, `description`) and sequential key prefix (`keyPrefix`, e.g., `KBG`).
+- Optional local workspace directory binding (`workspacePath`) used for Git inspection, file linking, and shell stage actions.
+- Workflow pipeline configuration (`WorkflowColumn[]`).
+- Supervision policy settings (`ProjectSettings`) governing memory theme auto-activation vs. approval requirements and context token budgets.
+- All scoped entities: Tasks, Ideas, Memory entries, Timeline events, Conversations, Sessions, and Runs.
+
+### 2.2 Lifecycle
+
+- **`active`:** Normal operational state; selectable in the workspace switcher and targeted by default/explicit MCP calls.
+- **`archived`:** Read-only historical preservation. Archived projects are hidden from default lists unless requested (`includeArchived: true`), reject new task/session mutations, and remain fully searchable for historical reference. Hard deletion is reserved for explicit human administration with confirmation (`ui_project_archive` preferred over deletion).
+
+### 2.3 Project Settings & Supervision
+
+Each Project configures:
+
+- **Workflow Preset / Columns:** Initialized from `Simple` (`To Do`, `In Progress`, `Review`, `Done`) or customized columns with validated `WorkflowColumn.role` mappings.
+- **Supervision Profile:**
+  - _Governed Memory Themes_ (default: `architecture`, `domain_rule`, `constraint`, `requirement`) always require human approval before gaining `approved` authority.
+  - _Operational Memory Themes_ (default: `reference`, `troubleshooting`) may be marked `verified` by agents when backed by evidence, with optional human review queue visibility.
+- **Default Context Budget:** Default token budget (e.g., `6000` tokens) for `project_get_context` and `session_start`.
+
+### 2.4 Relationships
+
+- `Project (1) → (N) WorkflowColumn`
+- `Project (1) → (N) Task`
+- `Project (1) → (N) Idea`
+- `Project (1) → (N) MemoryEntry`
+- `Project (1) → (N) TimelineEvent`
+- `Project (1) → (N) AgentSession`
+- `Project (1) → (N) Conversation`
+
+---
+
+## 3. Board & Tasks
+
+### 3.1 Authoritative Workflow & Status Rule
+
+**Non-negotiable V2 Rule:** Kanban Gravity V2 eliminates the V1 dual-state conflict (`card.columnId` vs. `card.taskStatus`).
+
+- **Business Stage Authority:** A task's `columnId` and that column's normalized `WorkflowColumn.role` (`backlog | active | review | done`) are the **sole authoritative representation** of the task's business stage. Any `stageRole` shown in APIs or UI is derived directly from `WorkflowColumn.role`.
+- **Technical Execution Separation:** Agent execution state lives exclusively on `ExecutionRun.status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`).
+- **Completion Gate:** Completing an `ExecutionRun` (`awaiting_review`) may advance an unblocked task into a `review` column, **never** into a `done` column. A task enters `done` only through explicit human action (`task_move` from human UI or `ui_task_complete` / explicit `moveToDone` confirmation).
+
+### 3.2 Initial & Custom Workflow Columns
+
+- **Default V2 Initial Workflow (`Simple`):**
+  1. `To Do` (`role: "backlog"`)
+  2. `In Progress` (`role: "active"`)
+  3. `Review` (`role: "review"`)
+  4. `Done` (`role: "done"`)
+- **Custom Workflows:** Users may add, rename, reorder, set WIP limits (`1..99`), or attach stage actions (`agent_prompt` or `shell_command`) to columns, provided every column declares a valid `WorkflowColumn.role` (`backlog | active | review | done`) and at least one `backlog`/`active` and one `done` column exist.
+
+### 3.3 Task Lifecycle & Blockers
+
+- **Creation:** Created in a non-terminal column (`role !== "done"`, defaulting to the first `backlog` column).
+- **Progression:** Moves across columns via human drag/action or authorized agent transitions (`task_move`, or `session_start` / `session_end` forward stage progression up to `review`).
+- **Blocked Indicator (Transversal):** `blocked: boolean` + `blockerReason: string | null` overlays any column without requiring a "Blocked" column. Blocking a task pauses active `ExecutionRun` progression; unblocking clears `blockerReason` and makes paused/blocked runs resumable.
+- **Archival:** `archivedAt: timestamp | null`. Archived tasks leave active Board lanes, keep all links/runs/history intact, and can be restored (`archived: false`).
+
+### 3.4 Task Data Model (Functional View)
+
+- Identity & Placement: `id` (`<PREFIX>-<N>`), `projectId`, `columnId`, `sortOrder`.
+- Specification: `title`, `description`, `acceptanceCriteria`, `priority` (`low | medium | high | critical`), `tags[]`, `assignee`, `dueDate`.
+- Progress & Evidence: `checklistItems[]` (individually addressable `{ id, text, done, sortOrder }`), `linkedFiles[]`, `gitLinks[]` (branch + verified commit SHAs).
+- Transversal & Relations: `blocked`, `blockerReason`, `entityLinks[]` (links to parent `Idea`, related `Task`s, and supporting/implemented `MemoryEntry` items), `archivedAt`, `createdAt`, `updatedAt`.
+
+### 3.5 Task History & Agent Activity Within a Task
+
+- **Task History:** Filtered view of `TimelineEvent` (`entityType = "task"`, `entityId = task.id`) showing creation, stage moves, blocker changes, Git links, and run milestones.
+- **Agent Activity Inside a Task:** Displayed as a compact, secondary **Execution & Continuity** section in the Task Detail drawer (latest run badge, active/interrupted checkpoint summary, touched files, approve/request-changes controls)—never competing with the task's business checklist, acceptance criteria, and comments.
+
+---
+
+## 4. Ideas
+
+### 4.1 Purpose & Separation from the Board
+
+Ideas preserve future work, exploratory notes, and architectural hypotheses **outside** the Kanban execution pipeline. Ideas never carry a `columnId` or `ExecutionRun` and never clutter Board WIP limits.
+
+### 4.2 Idea Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> inbox: "idea_capture"
+    inbox --> exploring: "idea_update (explorationNotes)"
+    exploring --> planned: "idea_update (ready for breakdown)"
+    inbox --> planned: "idea_update"
+    exploring --> converted: "idea_promote (1..N Tasks)"
+    planned --> converted: "idea_promote (1..N Tasks)"
+    inbox --> converted: "idea_promote (1..N Tasks)"
+    inbox --> archived: "idea_update (archived: true)"
+    exploring --> archived: "idea_update (archived: true)"
+    planned --> archived: "idea_update (archived: true)"
+    converted --> archived: "idea_update (archived: true)"
+    archived --> inbox: "Restore (if not converted)"
+    archived --> converted: "Restore (if linked tasks exist)"
+```
+
+### 4.3 Idea Data Model & Promotion Rules
+
+- **Fields:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId`, `title`, `summary`, `explorationNotes`, `status` (`inbox | exploring | planned | converted | archived`), `priority`, `tags[]`, `pinned`, `archivedAt`, `createdAt`, `updatedAt`.
+- **Promotion (`idea_promote`):**
+  - Creates 1 to N `Task` records in a chosen non-terminal column (`role !== "done"`).
+  - Creates explicit `EntityLink(task, "derived_from", idea)` relationships.
+  - Updates `idea.status = "converted"` while **preserving the original Idea, its exploration notes, and its conversation history intact**.
+- **Relationships with Memory:** Ideas can link to `MemoryEntry` items (`EntityLink(idea, "relates_to" | "evidences", memory)`) when exploration uncovers durable constraints or architectural trade-offs.
+
+---
+
+## 5. Timeline
+
+### 5.1 What Belongs in the Timeline
+
+The Timeline is an **append-only, uncapped** ledger of **significant project events**:
+
+- **Project events:** Project created, workspace linked, workflow columns updated, project archived.
+- **Task events:** Task created, moved across workflow stages, blocked/unblocked, Git branch/commits linked, archived/restored.
+- **Idea events:** Idea captured, promoted to tasks, archived.
+- **Memory & Decision events:** Memory proposed, verified, human-approved, rejected, enriched, corrected, deprecated/superseded, contradiction detected/resolved.
+- **Agent & Checkpoint events:** Session started/resumed, execution run started/completed/failed/interrupted/approved, milestone checkpoint saved, explicit agent-recorded milestone (`timeline_record`), shell stage action result (summary + exit status).
+
+### 5.2 What Does NOT Belong in the Timeline
+
+- Individual `Chat` / `Conversation` messages (`MessageAdded` noise removed from main timeline).
+- Low-level instruction bridge transport state changes (`sending`, `delivered`, backoff retry ticks).
+- Read-only queries or context inspections.
+
+### 5.3 Provenance & Contextual Visibility
+
+Every `TimelineEvent` records `actorType` (`human | agent | system`), `actorId`, `significance` (`milestone | normal | audit`), `entityType`/`entityId`, optional `sessionId`/`runId`, and structured `payloadJson`. In the UI, Timeline appears **in context** (Project Overview feed, Task/Idea/Memory detail history) rather than as a competing primary workflow tab.
+
+---
+
+## 6. User Experience & Screen Architecture
+
+### 6.1 Top-Level Navigation (4 Primary Spaces)
+
+```mermaid
+flowchart TD
+    Root["Kanban Gravity V2 Shell"] --> Nav1["Overview"]
+    Root --> Nav2["Work"]
+    Root --> Nav3["Project Memory"]
+    Root --> Nav4["Chat"]
+
+    Nav1 --> O1["Project Health & Progress"]
+    Nav1 --> O2["Attention Queue (Approvals, Blockers, Conflicts)"]
+    Nav1 --> O3["Contextual Project Timeline"]
+
+    Nav2 --> W1["Board (Lanes / List)"]
+    Nav2 --> W2["Ideas Library (Inbox / Exploring / Planned / Converted)"]
+    Nav2 --> W3["Task & Idea Detail Drawers (incl. Entity Timeline & Secondary Agent Drawer)"]
+
+    Nav3 --> M1["Theme Explorer (Architecture, Rules, Conventions, etc.)"]
+    Nav3 --> M2["Memory Entry Inspector & Revision Diffs"]
+    Nav3 --> M3["Review & Contradiction Resolution Queue"]
+
+    Nav4 --> C1["Project General Thread & Scoped Task/Idea Threads"]
+    Nav4 --> C2["Pending Instruction Queue & Recovery Controls"]
+
+    classDef nav fill:#1e293b,stroke:#38bdf8,color:#f8fafc
+    classDef sub fill:#0f172a,stroke:#64748b,color:#e2e8f0
+    class Root,Nav1,Nav2,Nav3,Nav4 nav
+    class O1,O2,O3,W1,W2,W3,M1,M2,M3,C1,C2 sub
+```
+
+### 6.2 Screen Responsibilities
+
+1. **Overview:** Concise project landing view. Displays project summary, workspace/Git status, progress across workflow roles, **Attention Queue** (awaiting-review runs, blocked tasks, proposed memory/decisions, open memory contradictions, failed/uncertain instructions), and the **Project Timeline** (filterable by significance/category/actor).
+2. **Work (Central Operational Interface):** Houses two sub-views under one workspace:
+   - **Board (`Lanes` / `List`):** The primary Kanban interface for active `Task` management, drag-and-drop or `← / →` progression, WIP telemetry, blocker badges, and stage actions.
+   - **Ideas:** Dedicated triage and exploration list (`Inbox`, `Exploring`, `Planned`, `Converted`, `Archived`) with one-click idea promotion into linked Tasks.
+   - **Task / Idea Detail Drawer:** Tabbed inspector (`Details`, `Links & Git`, `History & Agent` where entity Timeline and secondary `ExecutionRun`/`SessionCheckpoint` controls reside).
+3. **Project Memory:** First-class structured knowledge explorer grouped by **Theme**, showing reliability badges (`Observed`, `Verified`, `Approved`), canonical keys, provenance links, full revision history diffs, and the **Approval & Contradiction Queue**.
+4. **Chat:** Unified project-wide (`Project General`) and entity-scoped (`Task` / `Idea`) conversation threads paired with durable `InstructionDispatch` status and explicit human recovery (`Resend` / `Mark Acknowledged` for `delivery_unknown`).
+5. **Secondary Utility Modals (Accessible from Header):** Global FTS5 Search (`Cmd/Ctrl+K`), Quick Capture (`+ New Task / Idea / Memory`), and Project & Workflow Settings (including column roles and stage actions).
