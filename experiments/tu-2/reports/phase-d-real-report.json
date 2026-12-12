@@ -1,0 +1,259 @@
+{
+  "timestamp": "2026-12-13T07:14:29.494Z",
+  "nodeVersion": "v26.14.0",
+  "platform": "darwin 27.2.0",
+  "dbPath": "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/tu2-phase-d-1797146069490.sqlite",
+  "config": {
+    "leaseDurationMs": 600,
+    "heartbeatIntervalMs": 150,
+    "gracePeriodMs": 150,
+    "busyTimeoutMs": 2000,
+    "retryPolicy": {
+      "maxRetries": 5,
+      "backoffMs": 25
+    }
+  },
+  "scenarios": {
+    "D1": {
+      "status": "PASS",
+      "resA": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797146069561,
+        "expiresAt": 1797146070161
+      },
+      "resB": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 1
+      }
+    },
+    "D2": {
+      "status": "PASS",
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797146069627,
+        "expiresAt": 1797146070227
+      },
+      "acqA": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 1
+      }
+    },
+    "D3": {
+      "status": "PASS",
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797146069920,
+        "expiresAt": 1797146070520
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797146070773,
+        "expiresAt": 1797146071373
+      },
+      "pingB": {
+        "alive": true,
+        "pid": 18378
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "hbB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-d3171860",
+        "fencingToken": 2,
+        "committedAt": 1797146070777
+      }
+    },
+    "D4": {
+      "status": "PASS",
+      "lateWrites": [
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        },
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        },
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        }
+      ],
+      "persistedCount": 0
+    },
+    "D5": {
+      "status": "PASS",
+      "lateHb": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      }
+    },
+    "D6": {
+      "status": "PASS",
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797146072747,
+        "expiresAt": 1797146073347
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797146073601,
+        "expiresAt": 1797146074201
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-ff60a9a3",
+        "fencingToken": 2,
+        "committedAt": 1797146073604
+      }
+    },
+    "D7": {
+      "status": "PASS",
+      "resA": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 2
+      },
+      "resC": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797146074547,
+        "expiresAt": 1797146075147
+      }
+    },
+    "D8": {
+      "status": "PASS",
+      "runs": [
+        {
+          "iteration": 0,
+          "writeB": {
+            "ok": false,
+            "reason": "LEASE_EXPIRED"
+          },
+          "acqA": {
+            "ok": true,
+            "fencingToken": 2,
+            "acquiredAt": 1797146075450,
+            "expiresAt": 1797146076050
+          },
+          "persistedWrites": 0,
+          "eventCount": 3
+        },
+        {
+          "iteration": 1,
+          "writeB": {
+            "ok": false,
+            "reason": "LEASE_EXPIRED"
+          },
+          "acqA": {
+            "ok": true,
+            "fencingToken": 2,
+            "acquiredAt": 1797146076350,
+            "expiresAt": 1797146076950
+          },
+          "persistedWrites": 0,
+          "eventCount": 3
+        },
+        {
+          "iteration": 2,
+          "writeB": {
+            "ok": false,
+            "reason": "LEASE_EXPIRED"
+          },
+          "acqA": {
+            "ok": true,
+            "fencingToken": 2,
+            "acquiredAt": 1797146077242,
+            "expiresAt": 1797146077842
+          },
+          "persistedWrites": 0,
+          "eventCount": 3
+        },
+        {
+          "iteration": 3,
+          "writeB": {
+            "ok": false,
+            "reason": "LEASE_EXPIRED"
+          },
+          "acqA": {
+            "ok": true,
+            "fencingToken": 2,
+            "acquiredAt": 1797146078143,
+            "expiresAt": 1797146078743
+          },
+          "persistedWrites": 0,
+          "eventCount": 3
+        },
+        {
+          "iteration": 4,
+          "writeB": {
+            "ok": false,
+            "reason": "LEASE_EXPIRED"
+          },
+          "acqA": {
+            "ok": true,
+            "fencingToken": 2,
+            "acquiredAt": 1797146079043,
+            "expiresAt": 1797146079643
+          },
+          "persistedWrites": 0,
+          "eventCount": 3
+        }
+      ]
+    },
+    "D9": {
+      "status": "PASS",
+      "hbB": {
+        "ok": true,
+        "expiresAt": 1797146079771
+      },
+      "acqA": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 1
+      }
+    },
+    "PID_REUSE": {
+      "status": "PASS",
+      "idB": {
+        "label": "B",
+        "serverInstanceId": "B-a4a6023c",
+        "pid": 99999,
+        "processStartIdentity": "start-gen-1",
+        "osBootId": "Home-Mini.local"
+      },
+      "idA": {
+        "label": "A",
+        "serverInstanceId": "A-ad175a88",
+        "pid": 99999,
+        "processStartIdentity": "start-gen-2",
+        "osBootId": "Home-Mini.local"
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      }
+    }
+  },
+  "verdict": "PASS",
+  "integrity": {
+    "quickCheck": "ok",
+    "foreignKeyCheck": "ok"
+  },
+  "totalEvents": 45,
+  "totalWrites": 2
+}
