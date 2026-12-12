@@ -38,7 +38,7 @@ erDiagram
     WorkflowColumn ||--o{ Task : "authoritative stage"
     Task ||--o{ TaskChecklistItem : "contains"
     Task ||--o{ GitLink : "links commits/branch"
-    Task ||--o{ ExecutionRun : "executed by"
+    Task o|--o{ ExecutionRun : "executed by (optional for orphaned legacy runs)"
 
     MemoryThemeSchema ||--o{ MemoryEntry : "validates payload"
     MemoryEntry ||--o{ MemoryRevision : "version history"
