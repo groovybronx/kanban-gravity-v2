@@ -6,20 +6,20 @@
 
 ## 1. Architecture Decision Records (Summary Matrix)
 
-| ID         | Decision Topic                      | Recommended Option                                                                               | Reversible? | PO Approval Required?      |
-| :--------- | :---------------------------------- | :----------------------------------------------------------------------------------------------- | :---------- | :------------------------- |
-| **ADR-01** | Authoritative Task Business Stage   | `Task.columnId` → `WorkflowColumn.role` only (drop stored `taskStatus`)                          | Medium      | Confirmed by Vision (§3.2) |
-| **ADR-02** | Persistence Architecture            | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`)                                    | Hard        | **Yes (Tech/Arch)**        |
-| **ADR-03** | Dynamic Memory Storage              | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                 | Medium      | **Yes (OQ-1 / OQ-2)**      |
-| **ADR-04** | Memory Governance & V1 Notes        | Unify Notes into Memory (`reference` theme) + tiered approval policy                             | Medium      | **Yes (PO)**               |
-| **ADR-05** | Search Architecture                 | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB)                         | Easy        | No (Measurable gate)       |
-| **ADR-06** | Session Continuity & Crash Recovery | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + boot/lease recovery             | Medium      | Confirmed by Vision (§6)   |
-| **ADR-07** | Context Transparency                | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)   | Easy        | Confirmed by Vision (§7)   |
-| **ADR-08** | Server-Side Authorization           | Unconditional domain guards + host isolation / out-of-band UI IPC (`TU-1`, no HTML tokens)       | Medium      | **Yes (Host check TU-1)**  |
-| **ADR-09** | MCP Contract Evolution              | Clean V2 contract (25 model tools + 12 UI-only tools = 37 total), optional V1 shim flag          | Medium      | **Yes (PO)**               |
-| **ADR-10** | Orphaned V1 Runs Migration          | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                   | Easy        | **Yes (PO)**               |
-| **ADR-11** | UI State Sync & Navigation          | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries | Medium      | Confirmed by Vision (§3.5) |
-| **ADR-12** | Plugin Distribution                 | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)       | Easy        | No                         |
+| ID         | Decision Topic                      | Recommended Option                                                                               | Reversible? | PO Approval Required?                 |
+| :--------- | :---------------------------------- | :----------------------------------------------------------------------------------------------- | :---------- | :------------------------------------ |
+| **ADR-01** | Authoritative Task Business Stage   | `Task.columnId` → `WorkflowColumn.role` only (drop stored `taskStatus`)                          | Medium      | Confirmed by Vision (§3.2)            |
+| **ADR-02** | Persistence Architecture            | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`, pending `TU-2`)                    | Hard        | **Yes (Tech/Arch, `TU-2`)**           |
+| **ADR-03** | Dynamic Memory Storage              | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                 | Medium      | **Yes (`POD-06` / `POD-07`)**         |
+| **ADR-04** | Memory Governance & V1 Notes        | Unify Notes into Memory (`reference` theme) + tiered approval policy (`POD-04`, `POD-06`)        | Medium      | **Yes (`POD-04` / `POD-06`)**         |
+| **ADR-05** | Search Architecture                 | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by `TU-4`)        | Easy        | No (`TU-4` benchmark gate)            |
+| **ADR-06** | Session Continuity & Crash Recovery | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + boot/lease recovery             | Medium      | Confirmed by Vision (§6)              |
+| **ADR-07** | Context Transparency                | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)   | Easy        | Confirmed by Vision (§7)              |
+| **ADR-08** | Server-Side Authorization           | Unconditional domain guards + host isolation / out-of-band UI IPC (`TU-1`, no HTML tokens)       | Medium      | **Yes (`POD-09`, host check `TU-1`)** |
+| **ADR-09** | MCP Contract Evolution              | Clean V2 contract (25 model tools + 12 UI-only tools = 37 total), optional V1 shim flag          | Medium      | **Yes (`POD-11`)**                    |
+| **ADR-10** | Orphaned V1 Runs Migration          | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                   | Easy        | **Yes (`POD-10`)**                    |
+| **ADR-11** | UI State Sync & Navigation          | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries | Medium      | **Yes (`POD-01`)**                    |
+| **ADR-12** | Plugin Distribution                 | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)       | Easy        | No                                    |
 
 ---
 
@@ -107,21 +107,19 @@
 
 ## 3. Unresolved Questions & Technical Investigations Required Before Implementation
 
-### Product-Owner Decisions (`POD-01`–`POD-12`)
+### Product-Owner Decisions (`POD-01`–`POD-13`)
 
-All 12 unresolved Product Owner decisions are formally tracked with options, trade-offs, and impact in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md):
+All 13 unresolved Product Owner decisions are formally tracked with options, trade-offs, and impact in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) (all currently `Proposed` / pending PO approval):
 
 - **Product & UX (`POD-01`–`POD-03`):** 4-tab navigation (`Overview | Work | Project Memory | Chat`), safe column deletion/reassignment rules, and customizable columns vs. fixed 4-stage pipeline.
-- **Domain & Memory (`POD-04`–`POD-07`):** Unifying V1 `Note`s into `MemoryEntry` (`reference`), repeated `Idea` promotion & `Memory ↔ Task` `EntityLink`s, tiered memory approval policy, and V2.0 custom-theme UI scope.
-- **Supervision, Security, Migration & Retention (`POD-08`–`POD-12`):** Default supervision mode, privileged human channel isolation (pending `TU-1`), orphaned V1 `AgentRun` migration, clean 37-tool MCP break vs. `--legacy-aliases`, and operational snapshot/audit cold-archival.
+- **Domain & Memory (`POD-04`–`POD-07`, `POD-13`):** Unifying V1 `Note`s into `MemoryEntry` (`reference`), repeated `Idea` promotion (no internal Idea subtasks) & `Memory ↔ Task` `EntityLink`s (`POD-05`), tiered memory approval & contradiction policy (`POD-06`), V2.0 custom-theme extension boundaries (`POD-07`), and `MemoryEntry → Idea` promotion & tri-entity lineage preservation (`POD-13`).
+- **Supervision, Security, Migration & Retention (`POD-08`–`POD-12`):** Default supervision mode (`POD-08`), privileged human channel isolation pending `TU-1` (`POD-09`), orphaned V1 `AgentRun` migration (`POD-10`), clean 37-tool MCP break vs. `--legacy-aliases` (`POD-11`), and 5-tier operational cleanup vs. historical retention (`POD-12`).
 
-### Technical Uncertainties (`INVESTIGATE`)
+### Authoritative Technical Investigations (`TU-1`–`TU-4`)
 
-1. **TU-1 (Antigravity Host Reality):** Verify empirically against the installed Antigravity host:
-   - Does the host strictly hide/block `_meta.ui.visibility: ["app"]` tools from the LLM?
-   - Does the host pass any session/conversation ID in MCP request `_meta` or `getHostContext()`?
-   - Does the host support MCP resource/tool notifications (`notifications/resources/updated`) to push live updates to the UI iframe, or must V2 use lightweight `project_revision` polling/focus refresh?
-   - Does `ui/message` (`target: "new"`) always return `conversationId`?
-2. **TU-2 (Multi-Window SQLite Contention):** Verify whether Antigravity spawns one `kanban-server` process globally per plugin or one per workspace window; if multi-process is possible, implement cross-process `SQLITE_BUSY` jittered retry and process-aware session lease checks.
-3. **TU-3 (Cross-Platform Workspace Picker):** Replace macOS-only `osascript` in `kanban_pick_workspace` with Antigravity host picker (if available) or OS fallbacks (`zenity`/`kdialog` on Linux, PowerShell on Windows) + validated path input.
-4. **TU-4 (ContextSnapshot Retention Policy):** Define retention window/pruning policy for `ContextSnapshot` and `ContextRetrievalEvent` (e.g., retain last N days or N snapshots per project, or archive to cold export) so audit tables stay fast over years of use.
+Canonical definitions live in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md#2-technical-uncertainties-investigate):
+
+1. **TU-1 (Antigravity Host Capabilities, Security Isolation & UI Sync):** Verify empirically against the installed Antigravity host whether caller/human-vs-agent attribution exists, whether `_meta.ui.visibility: ["app"]` truly isolates app-only tools from the LLM, whether UI IPC over localhost loopback is allowed by WebView iframe CSP, whether reliable session/conversation identity is passed in `_meta`/`getHostContext()`, and whether live push (`notifications/resources/updated`) or revision polling is needed.
+2. **TU-2 (SQLite Multi-Process Concurrency & Process-Interruption Recovery):** Verify whether Antigravity spawns one `kanban-server` process per window or shares one globally, and benchmark `WAL` + `BEGIN IMMEDIATE` + `SQLITE_BUSY` retry, lease-based stale run recovery after `SIGKILL`, and concurrent writes to the same project.
+3. **TU-3 (Cross-Platform Workspace Folder Selection):** Replace macOS-only `osascript` in `kanban_pick_workspace` with Antigravity host picker (if available) or OS fallbacks (`zenity`/`kdialog` on Linux, PowerShell on Windows) + validated manual path input.
+4. **TU-4 (Lexical `FTS5` vs. Semantic Memory Search Benchmark Gate):** Benchmark V2 `FTS5` (`bm25` + canonical keys + theme facets) on representative corpus (200+ memory entries including synonyms/contradictions) to decide whether lexical retrieval alone satisfies precision/recall or whether optional local semantic re-ranking is needed post-MVP.

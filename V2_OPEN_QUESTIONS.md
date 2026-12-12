@@ -4,9 +4,11 @@
 
 ---
 
-## 1. Product-Owner Decisions Required
+> **Classification Guide:** This document separates **Product-Owner Decisions** (formally tracked in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) as `POD-*`), **Technical Investigations** (requiring empirical verification, `TU-1`–`TU-4`), **Architecture Decisions** (`ADR-*` in [V2_ARCHITECTURE_DECISIONS.md](./V2_ARCHITECTURE_DECISIONS.md)), and **Implementation Tasks** (scheduled into Milestones 1–6).
 
-### OQ-1: V1 `Note` Cards -> Unreviewed Memory vs. Separate Notes Library
+## 1. Product-Owner Decisions Required (Cross-Referenced to `POD-*`)
+
+### OQ-1 (`→ POD-04`): V1 `Note` Cards -> Unreviewed Memory vs. Separate Notes Library
 
 - **Context:** In V1, `cards(type="note")` serves as both a general scratchpad and a knowledge injection mechanism (`pinned: true` surfaces in `project_get_context`), bypassing `Decision` human approval.
 - **Options:**
@@ -14,7 +16,7 @@
   - **Option B:** Keep lightweight unreviewed `Note` scratchpads outside `MemoryEntry`, but **forbid** them from injecting into `project_get_context` unless promoted to `MemoryEntry`.
 - **Decision Needed:** Should V2 eliminate `Note` as a separate tab/card type in favor of `Memory` (`reference` / `troubleshooting` themes), or retain a non-authoritative scratchpad?
 
-### OQ-2: Human Approval Granularity in Dynamic Memory
+### OQ-2 (`→ POD-06`): Human Approval Granularity in Dynamic Memory
 
 - **Context:** V1 required human approval for _all_ `Decision`s (`proposed -> approved`) and _none_ for `Note`s. In V2, agents actively enrich and correct structured memory.
 - **Options:**
@@ -24,7 +26,7 @@
   - **Option B:** Strict HITL on _every_ memory write (all creates/enrichments/corrections stay `proposed` until human approval). Risk: creates review fatigue and slows down autonomous sessions.
 - **Decision Needed:** Approve the tiered theme-based governance policy or mandate strict approval across all themes.
 
-### OQ-3: MCP Backward Compatibility vs. Clean Break
+### OQ-3 (`→ POD-11`): MCP Backward Compatibility vs. Clean Break
 
 - **Context:** Existing Antigravity prompts, user habits, or external scripts may call V1 tool names (`kanban_create_card`, `kanban_get_board`, `knowledge_propose_decision`, `agent_start_run`).
 - **Options:**
@@ -32,44 +34,49 @@
   - **Option B (Compatibility Shim):** Expose V2 tools plus a temporary deprecated V1 alias layer mapping old names to V2 services for 1 minor release. Risk: doubles tool-context token overhead for models.
 - **Decision Needed:** Confirm clean break on MCP tool names vs. temporary compatibility shim.
 
-### OQ-4: Task Workflow Presets vs. Fixed Board Columns
+### OQ-4 (`→ POD-03`): Task Workflow Presets vs. Fixed Board Columns
 
 - **Context:** V1 supports `simple` (4 cols), `advanced` (7 cols), and fully custom columns mapped via `Column.role` (`backlog | active | review | done`).
 - **Decision Needed:** Keep V1's customizable `WorkflowColumn` + `Column.role` system in V2 (recommended), or simplify to fixed canonical task stages?
 
-### OQ-5: Scope of `Idea` Conversion & Lineage
+### OQ-5 (`→ POD-05`, `POD-13`): Scope of `Idea` Promotion & `Memory` Lineage
 
 - **Context:** V1 supports `Idea -> Task(s)` (`card_convert`), while `docs/PRD.md` also mentions converting Notes -> Ideas/Tasks.
 - **Decision Needed:** Should V2 allow promoting `MemoryEntry` (e.g., `requirement` / `troubleshooting`) into a `Task` or `Idea`, and should `Idea` support sub-tasks / milestones directly?
 
 ---
 
-## 2. Technical Uncertainties (`INVESTIGATE`)
+## 2. Authoritative Technical Investigations (`TU-1`–`TU-4`)
 
-### TU-1: Antigravity Host Capabilities for Enforcement & Session Identity
+### TU-1: Antigravity Host Capabilities, Security Isolation, Session Identity & UI Sync
 
-- **What we verified in V1:** The UI uses `@modelcontextprotocol/ext-apps` (`sendMessage`, `updateModelContext`, `callServerTool`) plus custom Antigravity requests (`ui/message` with `target: "new"`, `com.google.antigravity/toggle-aux-pane`). `AgentRun.agentSessionId` is **never populated** in V1.
-- **Unknowns to verify against the Antigravity host runtime:**
-  1. Does Antigravity actually enforce `_meta.ui.visibility: ["app"]` by hiding/blocking those tools from the LLM, or can models invoke them anyway?
-  2. Does Antigravity expose the active host conversation/session ID to the MCP server (via MCP `_meta` or `clientInfo`) or to the UI (`getHostContext()`)?
-  3. Does Antigravity support MCP Server -> UI notifications (`notifications/resources/updated` or custom tool polling) so the V2 UI can update live without relying solely on window `focus` / `ontoolresult`?
-  4. Is `ui/message(target: "new")` guaranteed to return `conversationId` in all host modes (side pane vs global full-page)?
+- **What we verified in V1:** The UI uses `@modelcontextprotocol/ext-apps` (`sendMessage`, `updateModelContext`, `callServerTool`) plus custom Antigravity requests (`ui/message` with `target: "new"`, `com.google.antigravity/toggle-aux-pane`). `AgentRun.agentSessionId` is **never populated** in V1, and `StdioServerTransport` carries zero built-in per-caller identity.
+- **Unknowns to verify empirically against the Antigravity host runtime:**
+  1. Does Antigravity strip `_meta.ui.visibility: ["app"]` tools from the LLM catalog and block LLM calls to them at the host MCP router?
+  2. Can the server distinguish human UI callers from model callers, or does Antigravity provide trusted caller metadata / interactive `elicitation`?
+  3. Does Antigravity expose a trustworthy host conversation/session ID via `_meta` or `getHostContext()`?
+  4. Does Antigravity WebView iframe CSP allow local loopback HTTP/IPC (`127.0.0.1`) for an isolated trusted human channel if `stdio` cannot isolate callers?
+  5. Does Antigravity forward `notifications/resources/updated` to push live UI updates vs. requiring `projectRevision` polling/focus refresh?
+  6. Is `ui/message(target: "new")` guaranteed to return `conversationId` across side-pane and global modes?
 
-### TU-2: Cross-Platform Workspace Folder Picker
+### TU-2: SQLite Multi-Process Concurrency & Process-Interruption Recovery
+
+- **Context:** V1 serializes writes via an in-process `enqueue()` promise queue, assuming a single MCP server process per `dataDir`.
+- **Runtime assumptions requiring empirical verification:**
+  1. Does Antigravity spawn one MCP server per workspace window or one shared server globally across windows pointing to `${PLUGIN_DATA}`?
+  2. How do multiple concurrent Node `DatabaseSync` (`WAL`, `busy_timeout = 5000`, `BEGIN IMMEDIATE`) processes behave under simultaneous writes to the same project?
+  3. How cleanly does `bootId` + heartbeat lease recovery detect interrupted `ExecutionRun`s after `SIGKILL` / host crash without colliding with a live second window?
+- **Smallest Practical Experiment:** Spawn two concurrent Node `DatabaseSync` child processes against a shared temp `kanban_v2.db` running parallel `BEGIN IMMEDIATE` transactions + abrupt `SIGKILL` mid-run, and inspect Antigravity's plugin process spawning behavior across two open IDE windows.
+
+### TU-3: Cross-Platform Workspace Folder Selection
 
 - **Context:** V1 `kanban_pick_workspace` runs macOS `osascript` and errors on Linux/Windows.
-- **Options:** Check if Antigravity's host exposes a native folder-picker RPC, provide OS-specific fallbacks (`zenity`/`kdialog` on Linux, PowerShell `FolderBrowserDialog` on Windows), or rely on typed path input + directory autocomplete from the server.
+- **Investigation:** Check if Antigravity's host exposes a native folder-picker RPC; otherwise standardize OS fallbacks (`zenity`/`kdialog` on Linux, PowerShell `FolderBrowserDialog` on Windows) plus server-validated typed path input.
 
-### TU-3: Semantic vs. Lexical Memory Search
+### TU-4: Lexical (`FTS5`) vs. Semantic Memory Search Benchmark Gate
 
-- **Context:** V1 uses substring matching (`searchBoardKnowledge`) and had unused FTS5 (`fts_entries`).
-- **Uncertainty:** Will SQLite FTS5 (`bm25` + trigram/prefix tokenizer + canonical keys + tag/theme facets) suffice for V2 memory & duplicate detection, or is local embedding/vector similarity (`sqlite-vec` or local ONNX) desired?
-- **Trade-off:** Pure FTS5 + normalized canonical keys keeps V2 **zero-native-addon** (built-in `node:sqlite` only, zero C++ compilation issues across OSes), whereas vector extensions break zero-dependency Node distribution.
-
-### TU-4: Multi-Process / Multi-Window SQLite Access
-
-- **Context:** V1 serializes writes via an in-process `enqueue()` promise queue, assuming a single MCP server process per `dataDir`. If a user opens multiple Antigravity windows pointing to the same `~/.gemini/.../PLUGIN_DATA`, multiple `kanban-server` processes can contend on `kanban.db`.
-- **Investigation Needed:** Verify whether Antigravity spawns one MCP server process globally per plugin or one per window/workspace, and whether V2 needs retry-with-jitter on `SQLITE_BUSY` + cross-process lease heartbeats.
+- **Context:** V1 used substring matching (`searchBoardKnowledge`) and had unused FTS5 (`fts_entries`).
+- **Uncertainty:** Confirm via benchmark/retrieval evaluation whether SQLite FTS5 (`bm25` + prefix/trigram + canonical keys + structural facets) meets V2 memory retrieval and duplicate-detection accuracy without introducing native embedding extensions (`sqlite-vec` / ONNX). _(Note: Operational `ContextSnapshot` retention sizing is tracked as `POD-12` + engineering benchmark, not `TU-4`.)_
 
 ---
 

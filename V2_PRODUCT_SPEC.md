@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Consolidated Product Specification
 
-> **Status:** Implementation-Ready Specification (Pending Final Product-Owner Sign-off on Open Decisions in `V2_ARCHITECTURE_DECISIONS.md`)  
+> **Specification Maturity:** Specification Complete: Yes | Product Owner Approved: No (pending `POD-01`–`POD-13` in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
 > **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>  
 > **Supersedes:** V1 functional assumptions in `docs/PRD.md` (from `groovybronx/kanban-gravity`)
 
@@ -136,7 +136,8 @@ stateDiagram-v2
 ### 4.3 Idea Data Model & Promotion Rules
 
 - **Fields:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId`, `title`, `summary`, `explorationNotes`, `status` (`captured | exploring | promoted | archived`), `priority`, `tags[]`, `pinned`, `archivedAt`, `createdAt`, `updatedAt`.
-- **Promotion (`idea_promote`):**
+- **No Internal Idea Subtasks:** Ideas do **not** carry internal checklists or subtask hierarchies (`TaskChecklistItem` belongs strictly to `Task`). When an Idea expands into structured actionable steps, it promotes into 1..N `Task` records.
+- **Promotion (`idea_promote`, pending `POD-05`):**
   - Can generate **1 to N** `Task` records in a chosen non-terminal column (`role !== "done"`).
   - An Idea **can be promoted more than once** (e.g., phased breakdown into follow-up tasks); subsequent promotions append new `EntityLink` relationships while keeping `status = "promoted"`.
   - Creates explicit `EntityLink(task, "derived_from", idea)` relationships.
@@ -170,11 +171,14 @@ Every `TimelineEvent` records `actorType` (`human | agent | system`), `actorId`,
 
 ### 5.4 Retention, Pagination & Archival Strategy
 
-- **No Silent History Deletion:** `milestone` and `normal` `TimelineEvent` records are **never** deleted by fixed array caps (eliminating V1's 1,000-event truncation).
+- **No Silent History Deletion:** Significant project events (`milestone` and `normal` `TimelineEvent` records) and `MemoryRevision` history are **never** truncated or deleted by fixed array caps (eliminating V1's 1,000-event truncation).
 - **Cursor Pagination & Indexed Queries:** Both UI feeds and `timeline_query` retrieve bounded pages (keyset cursor `(createdAt, id)` or `(limit, offset)`, max 100 items/page) backed by SQLite indexes and `fts_timeline`.
-- **Operational Cleanup vs. Historical Retention:**
-  - _Operational cleanup_ (configurable retention, e.g., 30–90 days) applies only to ephemeral `idempotency_keys`, expired `ContextSnapshot` / `ContextRetrievalEvent` payloads, and verbose raw `audit` shell stdout blobs.
-  - _Historical archival_ (for very large multi-year projects) may export older `audit` or aged `normal` events into compressed cold archive files (`<dataDir>/archives/timeline-<year>.jsonl.gz`) while retaining `milestone` events and summary index headers in SQLite—never erasing project decisions or key history.
+- **Five-Tier Retention Separation (pending `POD-12`):**
+  1. **Permanent Meaningful Project Events (`TimelineEvent` `milestone`/`normal`):** Retained indefinitely in active SQLite tables (or optionally cold-archived with intact index headers for multi-year projects).
+  2. **Permanent Knowledge History (`MemoryRevision` & source provenance):** Retained indefinitely alongside every `MemoryEntry`.
+  3. **Operational Execution Records (`ExecutionRun`, `SessionCheckpoint`):** Retained across active/completed tasks for execution continuity and debugging; never mixed into permanent decision deletion.
+  4. **Temporary / Bulky Snapshots (`ContextSnapshot`, `ContextRetrievalEvent`, `idempotency_keys`):** Governed by a Product-Owner-defined operational cleanup policy (`POD-12`, rather than an arbitrary unapproved cutoff) once execution forensic value expires.
+  5. **Shell Outputs & Technical Artifacts:** `audit` stdout/stderr blobs are size-capped inline at capture time (`actionRunner`) with full logs optionally written to disk artifacts (`<dataDir>/archives/...`), keeping project history fast without losing auditability.
 
 ---
 

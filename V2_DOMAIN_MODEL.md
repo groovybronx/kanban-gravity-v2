@@ -1,5 +1,6 @@
 # Kanban Gravity V2 — Definitive Domain Model
 
+> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: No` (pending `POD-04`, `POD-05`, `POD-10`, `POD-13`) | `Technically Validated: Partial` | `Implementation Authorized: No`  
 > **Purpose:** Establish one unambiguous, contradiction-free domain model separating **business state**, **agent execution state**, **durable project knowledge**, **temporary session context**, and **historical events**.
 
 ---
@@ -119,7 +120,7 @@ erDiagram
 - **Attributes:** `id`, `projectId` (FK), `sourceType` (`task | idea | memory`), `sourceId`, `targetType` (`task | idea | memory`), `targetId`, `relation` (`derived_from | implements | relates_to | blocks | evidences`), `createdBy`, `createdAt`.
 - **Invariants:**
   - Self-links and duplicate `(projectId, sourceType, sourceId, targetType, targetId, relation)` tuples are rejected.
-  - **Memory–Task Relationship Rule:** One `MemoryEntry` can link to **multiple** `Task`s (`MemoryEntry (1) ↔ (N) Task`), and one `Task` can link to multiple `MemoryEntry` items. Creating a `Task` from a `MemoryEntry` creates `EntityLink(task, "implements" | "derived_from", memory)` and **never modifies, converts, deletes, or drops provenance/revision history** from the `MemoryEntry`. Links persist across task archival.
+  - **Memory–Task & Memory–Idea Relationship Rule:** One `MemoryEntry` can link to **multiple** `Task`s and `Idea`s (`M:N`), and one `Task` can link to multiple `MemoryEntry` items. Creating a `Task` or `Idea` from a `MemoryEntry` creates `EntityLink(task|idea, "implements" | "derived_from" | "relates_to", memory)` and **never modifies, converts, deletes, or drops provenance/revision history** from the `MemoryEntry`. Links persist across archival.
 
 ### 3.6 `MemoryThemeSchema`
 

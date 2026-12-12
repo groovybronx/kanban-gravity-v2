@@ -1,5 +1,6 @@
 # Kanban Gravity V2 — Dynamic Project Memory Specification
 
+> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: No` (pending `POD-04`–`POD-07`, `POD-13`) | `Technically Validated: Partial` (pending `TU-4`) | `Implementation Authorized: No`  
 > **Role of This Document:** Defines **Dynamic Project Memory** as a first-class domain of Kanban Gravity V2—continuously maintained by AI agents through theme-specific schemas, explicit provenance, reliability tiers, duplicate/contradiction guards, and layered FTS5 retrieval.
 
 ---
@@ -36,8 +37,8 @@ Themes are stored in `memory_theme_schemas` and resolved at runtime via Zod vali
 ### 1.3 Memory Relationships
 
 - **`supersededById` (Lineage DAG):** Replaced entries link forward to their replacement (`status = "superseded"`). Cycle detection (adapted from V1 `getDecisionGraphChain`) prevents cycles (`A → B → A`).
-- **`EntityLink` (Cross-Domain Graph):** Connects `MemoryEntry` ↔ `Task` (`implements`, `evidences`, `derived_from`), `MemoryEntry` ↔ `Idea` (`relates_to`), and `MemoryEntry` ↔ `MemoryEntry` (`depends_on`, `refines`). A single `MemoryEntry` can be linked to **multiple Tasks** (`M:N`), and links remain intact when linked tasks are archived.
-- **Critical Separation Rule:** Creating a `Task` from a `MemoryEntry` creates an `EntityLink` and **never converts, deletes, archives, or strips provenance/revision history from** the `MemoryEntry`.
+- **`EntityLink` (Cross-Domain Graph):** Connects `MemoryEntry` ↔ `Task` (`implements`, `evidences`, `derived_from`), `MemoryEntry` ↔ `Idea` (`relates_to`, `derived_from`), and `MemoryEntry` ↔ `MemoryEntry` (`depends_on`, `refines`). A single `MemoryEntry` can be linked to **multiple Tasks and Ideas** (`M:N`), and links remain intact when linked tasks/ideas are archived.
+- **Critical Separation Rule:** Creating a `Task` or `Idea` from a `MemoryEntry` creates an `EntityLink` and **never converts, deletes, archives, or strips provenance/revision history from** the `MemoryEntry`.
 
 ---
 
