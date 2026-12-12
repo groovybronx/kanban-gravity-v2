@@ -107,10 +107,10 @@
 - **Alternative A (Approved — `POD-10` Option A, `2026-12-12`):** Allow `execution_runs.task_id = NULL` paired with `legacy_task_id` under strict XOR mutual exclusion for orphaned V1 runs, keeping them permanently non-executable.
 - **Alternative B (Rejected — Tombstone Task):** Synthesize placeholder tasks (rejected by `POD-10` Guarantee 5).
 
-### Alt-4 (`→ ADR-05`): Semantic vs. Lexical Memory Search & `FTS5` Benchmark Criteria
+### Alt-4 (`→ ADR-05`): Semantic vs. Lexical Memory Search & `FTS5` Benchmark Readiness
 
 - **Technical Question (Preserved Under `ADR-05`, Not a Conflicting `TU`):** Can SQLite `FTS5` (`bm25`) + canonical keys + `affectedPaths` / tag facets meet V2 memory retrieval, duplicate-detection, and contradiction-surfacing quality without introducing vector embeddings (`sqlite-vec` / local ONNX)?
-- **Measurable `ADR-05` Benchmark Criteria (Reproducible Pre-M2 / Post-MVP Gate):**
+- **Defined `ADR-05` Benchmark Methodology & 6 Metrics:**
   - Evaluate across a seeded corpus (`200+` `MemoryEntry` records balanced over all 7 initial themes: `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`, `reference`, `troubleshooting`) containing exact duplicates, synonymous paraphrases, and semantic contradictions without overlapping vocabulary.
   - Measure: (1) top-k recall (`k = 5, 10`), (2) duplicate detection rate, (3) semantic contradiction candidate surfacing rate, (4) false positives & false negatives, (5) P50/P95 search latency, and (6) behavior with synonyms & paraphrases.
-  - **Decision Rule:** Retain `FTS5` + structural matching as the sole V2.0 index unless empirical measurements miss target precision/recall thresholds enough to justify optional semantic re-ranking behind `MemorySearchService` in V2.1.
+- **Pending Thresholds & Architectural Conclusion:** Specific numerical success thresholds remain to be established and justified; until those thresholds are defined and tested, the benchmark **cannot produce a definitive pass/fail architectural conclusion** on retaining `FTS5` alone vs. adding optional semantic re-ranking behind `MemorySearchService` in V2.1. The policy of **not introducing vector dependencies without empirical evidence** remains unchanged.

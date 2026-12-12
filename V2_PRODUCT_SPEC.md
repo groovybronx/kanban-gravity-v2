@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Consolidated Product Specification
 
-> **Specification Maturity:** Specification Complete: Yes | Product Owner Approved: Partial (`POD-03` Option A Approved `2026-12-12`; `POD-01`, `POD-02`, `POD-04`–`POD-13` `Proposed` in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
+> **Specification Maturity:** Specification Complete: Yes | Product Owner Approved: Partial (`POD-03` & `POD-10` Option A Approved `2026-12-12`; `POD-01`, `POD-02`, `POD-04`–`POD-09`, `POD-11`–`POD-13` `Proposed` in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
 > **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>  
 > **Supersedes:** V1 functional assumptions in `docs/PRD.md` (from `groovybronx/kanban-gravity`)
 
