@@ -48,43 +48,45 @@
 
 ## 2. Authoritative Technical Investigations (`TU-1`–`TU-4`)
 
-### TU-1: Antigravity Host Capabilities, Security Isolation, Session Identity & UI Sync
+### TU-1: Antigravity Host Reality
 
 - **What we verified in V1:** The UI uses `@modelcontextprotocol/ext-apps` (`sendMessage`, `updateModelContext`, `callServerTool`) plus custom Antigravity requests (`ui/message` with `target: "new"`, `com.google.antigravity/toggle-aux-pane`). `AgentRun.agentSessionId` is **never populated** in V1, and `StdioServerTransport` carries zero built-in per-caller identity.
 - **Unknowns to verify empirically against the Antigravity host runtime:**
   1. Does Antigravity strip `_meta.ui.visibility: ["app"]` tools from the LLM catalog and block LLM calls to them at the host MCP router?
-  2. Can the server distinguish human UI callers from model callers, or does Antigravity provide trusted caller metadata / interactive `elicitation`?
+  2. Can the server reliably determine caller identity (human UI vs. model caller), or does Antigravity provide trusted caller metadata / interactive `elicitation` for a trusted human authorization channel?
   3. Does Antigravity expose a trustworthy host conversation/session ID via `_meta` or `getHostContext()`?
-  4. Does Antigravity WebView iframe CSP allow local loopback HTTP/IPC (`127.0.0.1`) for an isolated trusted human channel if `stdio` cannot isolate callers?
+  4. Does Antigravity WebView iframe CSP allow local loopback HTTP/IPC (`127.0.0.1`), and how can a secret be delivered safely outside `resources/read` if `stdio` cannot isolate callers (`POD-09`)?
   5. Does Antigravity forward `notifications/resources/updated` to push live UI updates vs. requiring `projectRevision` polling/focus refresh?
   6. Is `ui/message(target: "new")` guaranteed to return `conversationId` across side-pane and global modes?
 
-### TU-2: SQLite Multi-Process Concurrency & Process-Interruption Recovery
+### TU-2: Multi-Window SQLite Contention
 
 - **Context:** V1 serializes writes via an in-process `enqueue()` promise queue, assuming a single MCP server process per `dataDir`.
 - **Runtime assumptions requiring empirical verification:**
-  1. Actual Antigravity process topology: one MCP server per workspace window vs. one shared server globally across windows pointing to `${PLUGIN_DATA}`?
-  2. Two independent Node `DatabaseSync` processes writing concurrently to a shared SQLite database in `WAL` mode (`busy_timeout = 5000`, `BEGIN IMMEDIATE`).
-  3. `SQLITE_BUSY` handling and jittered retry policy under contention.
-  4. Abrupt `SIGKILL` recovery (`PRAGMA quick_check`, WAL integrity, zero lost committed writes).
-  5. `bootId` + PID + heartbeat lease recovery: recovering crashed runs cleanly while **never falsely interrupting a still-live execution owned by another active process**.
-- **Smallest Practical Experiment (Spec Only):** Spawn two independent Node `DatabaseSync` (`>= 22.13.0`) child processes against a shared temp `kanban_v2.db` in `WAL` mode running parallel `BEGIN IMMEDIATE` transactions, abruptly terminate Process A mid-run with `SIGKILL` while Process B maintains active heartbeats, verify `PRAGMA quick_check`, lease recovery of only Process A's dead run, and zero false recovery of Process B's live run — alongside inspecting Antigravity's plugin process tree across two open IDE windows.
+  1. **Multi-window & multi-process behavior:** Does Antigravity spawn one MCP server per workspace window or one shared server globally across windows pointing to `${PLUGIN_DATA}`?
+  2. **SQLite write contention:** How do multiple independent Node `DatabaseSync` (`WAL`) processes behave under simultaneous writes to the same project database?
+  3. **`SQLITE_BUSY` handling & retry strategy:** Tune `busy_timeout = 5000` and bounded jittered retry under contention without masking genuine deadlocks or errors.
+  4. **Transaction safety:** Verify `BEGIN IMMEDIATE` atomicity and rollback integrity across concurrent writers.
+  5. **Process-aware session lease & heartbeat recovery:** Verify lease tracking (`bootId`, OS PID, `lastActivityAt`, `RUN_LEASE_MS`).
+  6. **Crash & restart behavior:** Verify `SIGKILL` / host crash recovery (`PRAGMA quick_check`, WAL replay, zero lost committed writes).
+  7. **Live-sibling protection:** Guarantee that one active process never falsely interrupts a still-live execution owned by another running process (`bootId !== self && heartbeatAge > RUN_LEASE_MS`).
+- **Proposed Experiment (Spec Only — Not Executed):** Spawn two independent Node `DatabaseSync` (`>= 22.13.0`) child processes against a shared temp `kanban_v2.db` in `WAL` mode executing parallel `BEGIN IMMEDIATE` transactions, terminate Process A mid-run with `SIGKILL` while Process B maintains active heartbeats, and assert `PRAGMA quick_check`, recovery of only Process A's dead run, and zero false interruption of Process B's live run — alongside inspecting Antigravity's plugin process tree across two open IDE windows.
 
-### TU-3: Cross-Platform Workspace Folder Selection
+### TU-3: Cross-Platform Workspace Picker
 
-- **Context:** V1 `kanban_pick_workspace` runs macOS `osascript` and errors on Linux/Windows.
-- **Expected Cross-Platform Specification to Verify:**
+- **Context:** V1 `kanban_pick_workspace` runs macOS `osascript` and throws errors on Linux/Windows.
+- **Expected Cross-Platform Behavior to Verify:**
   - **Native Host Picker Check:** Verify whether Antigravity `ext-apps` exposes a host folder-picker RPC; if so, prefer it across all OSes.
-  - **Fallback Matrix:** macOS (`osascript` folder prompt), Linux (`zenity` / `kdialog`), Windows (PowerShell `FolderBrowserDialog`).
-  - **Validation, Cancellation & Headless Behavior:** User cancellation returns `{ cancelled: true, path: null }` without error; server validates selected paths exist and are directories; headless / remote SSH / CI / missing-GUI-tool environments fall back deterministically to validated manual path input in UI/settings (`{ fallbackRequired: true, reason }`).
+  - **Platform-Specific Alternatives:** macOS (`osascript` folder dialog), Linux (`zenity` / `kdialog`), Windows (PowerShell `FolderBrowserDialog`).
+  - **Validation, Cancellation & Headless Environments:** Cancellation returns `{ cancelled: true, path: null }` without error; server validates selected paths exist and are directories; headless / remote SSH / CI / missing-GUI-tool setups fall back deterministically to validated manual path input in UI/settings (`{ fallbackRequired: true, reason }`).
 
-### TU-4: Lexical (`FTS5`) vs. Semantic Memory Search Benchmark Gate
+### TU-4: `ContextSnapshot` Retention Policy
 
-- **Context:** V1 used substring matching (`searchBoardKnowledge`) and had unused FTS5 (`fts_entries`).
-- **Reproducible Benchmark Specification (Across All 7 Initial Themes):**
-  - Build a reproducible offline corpus (`200+` realistic `MemoryEntry` items balanced across `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`, `reference`, `troubleshooting`) containing known exact duplicates, synonymous paraphrases, and semantic contradictions without identical phrasing.
-  - Measure: (1) top-k recall (`k = 5, 10`), (2) duplicate detection rate, (3) semantic contradiction candidate detection rate, (4) false positives & false negatives, (5) P50/P95 search latency, and (6) behavior with synonyms and paraphrases.
-  - **Gate Rule:** Do **not** introduce vector databases or native embedding extensions unless measurable benchmark results demonstrate lexical `FTS5` + canonical keys + structural facets fail acceptance thresholds. _(Note: Operational `ContextSnapshot` retention sizing is tracked in `POD-12`, not `TU-4`.)_
+- **Context:** V2 introduces `ContextSnapshot` and `ContextRetrievalEvent` to audit `Available / Provided / Retrieved / Agent-Reported` context (`ADR-07`). Over multi-year project use, retaining every full `providedItemsJson` snapshot indefinitely could bloat SQLite tables and slow forensic queries, while arbitrary fixed pruning could undermine traceability.
+- **Retention, Archival, Performance & Traceability Scope (Coordinated with `POD-12` & `ADR-07`):**
+  1. Define configurable operational retention / cold-archival rules (e.g., count-based, age-based, or size-triggered `.jsonl.gz` archival) strictly for temporary `ContextSnapshot` / `ContextRetrievalEvent` payload blobs and `idempotency_keys` — never touching permanent `TimelineEvent` (`milestone`/`normal`) or `MemoryRevision` history.
+  2. Benchmark query latency and index size at realistic multi-year volumes (e.g., `1,000+` sessions / `10,000+` snapshots) to ensure bounded read latency and intact traceability (`snapshotId`, source versions, and attribution confidence).
+  3. Define restore/inspection semantics if aged `ContextSnapshot` payloads are offloaded to cold archive files.
 
 ---
 
@@ -102,6 +104,13 @@
 
 ### Alt-3: Orphaned `AgentRun` Migration in `V2_DATA_MIGRATION_STRATEGY.md`
 
-- **Alternative A (Nullable `task_id` + `legacy_task_id`):** Allow `execution_runs.task_id` to be `NULL` only for migrated V1 orphan runs where the card was hard-deleted, preserving run history cleanly.
-- **Alternative B (Synthesize Tombstone Task):** Create an archived placeholder task per orphaned `task_id` so `execution_runs.task_id` remains `NOT NULL`.
-- **Recommendation:** Alternative A keeps the Tasks table clean of synthetic rows while preserving 100% of historical runs; confirm with product owner.
+- **Alternative A (Approved — `POD-10` Option A, `2026-12-12`):** Allow `execution_runs.task_id = NULL` paired with `legacy_task_id` under strict XOR mutual exclusion for orphaned V1 runs, keeping them permanently non-executable.
+- **Alternative B (Rejected — Tombstone Task):** Synthesize placeholder tasks (rejected by `POD-10` Guarantee 5).
+
+### Alt-4 (`→ ADR-05`): Semantic vs. Lexical Memory Search & `FTS5` Benchmark Criteria
+
+- **Technical Question (Preserved Under `ADR-05`, Not a Conflicting `TU`):** Can SQLite `FTS5` (`bm25`) + canonical keys + `affectedPaths` / tag facets meet V2 memory retrieval, duplicate-detection, and contradiction-surfacing quality without introducing vector embeddings (`sqlite-vec` / local ONNX)?
+- **Measurable `ADR-05` Benchmark Criteria (Reproducible Pre-M2 / Post-MVP Gate):**
+  - Evaluate across a seeded corpus (`200+` `MemoryEntry` records balanced over all 7 initial themes: `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`, `reference`, `troubleshooting`) containing exact duplicates, synonymous paraphrases, and semantic contradictions without overlapping vocabulary.
+  - Measure: (1) top-k recall (`k = 5, 10`), (2) duplicate detection rate, (3) semantic contradiction candidate surfacing rate, (4) false positives & false negatives, (5) P50/P95 search latency, and (6) behavior with synonyms & paraphrases.
+  - **Decision Rule:** Retain `FTS5` + structural matching as the sole V2.0 index unless empirical measurements miss target precision/recall thresholds enough to justify optional semantic re-ranking behind `MemorySearchService` in V2.1.

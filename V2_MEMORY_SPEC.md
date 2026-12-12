@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Dynamic Project Memory Specification
 
-> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: No` (pending `POD-04`–`POD-07`, `POD-13`) | `Technically Validated: Partial` (pending `TU-4`) | `Implementation Authorized: No`  
+> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: No` (pending `POD-04`–`POD-07`, `POD-13`) | `Technically Validated: Partial` (pending `ADR-05` FTS5 benchmark gate) | `Implementation Authorized: No`  
 > **Role of This Document:** Defines **Dynamic Project Memory** as a first-class domain of Kanban Gravity V2—continuously maintained by AI agents through theme-specific schemas, explicit provenance, reliability tiers, duplicate/contradiction guards, and layered FTS5 retrieval.
 
 ---

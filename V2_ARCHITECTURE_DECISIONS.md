@@ -12,9 +12,9 @@
 | **ADR-02** | Persistence Architecture            | **Recommended + Tech Assumption (`TU-2`)**                          | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`, pending `TU-2`)                                | Hard        | **Tech gate `TU-2`** (`POD-03` & `POD-10` approved)                            |
 | **ADR-03** | Dynamic Memory Storage              | **Recommended (Unapproved)**                                        | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                             | Medium      | **Pending PO (`POD-06` / `POD-07`)**                                           |
 | **ADR-04** | Memory Governance & V1 Notes        | **Recommended (Unapproved)**                                        | Unify Notes into Memory (`reference` theme) + tiered `(status, reliability)` approval (`POD-04`/`POD-06`)    | Medium      | **Pending PO (`POD-04` / `POD-06`)**                                           |
-| **ADR-05** | Search Architecture                 | **Technical Assumption (`TU-4`)**                                   | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by `TU-4`)                    | Easy        | **Tech gate `TU-4` benchmark** (Post-Milestone-1/M2)                           |
+| **ADR-05** | Search Architecture                 | **Technical Assumption (Benchmark Gate)**                           | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by ADR-05 criteria)           | Easy        | **ADR-05 FTS5 benchmark criteria** (Pre-M2 / V2.1 gate)                        |
 | **ADR-06** | Session Continuity & Crash Recovery | **Product Vision Invariant + Tech (`TU-2`)**                        | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + `bootId`/lease recovery                     | Medium      | Vision baseline (§6); multi-process lease check `TU-2`                         |
-| **ADR-07** | Context Transparency                | **Product Vision Invariant**                                        | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)               | Easy        | Vision baseline (§7); retention pending `POD-12`                               |
+| **ADR-07** | Context Transparency                | **Product Vision Invariant + Tech (`TU-4`)**                        | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)               | Easy        | Vision baseline (§7); retention & archival pending **`TU-4` + `POD-12`**       |
 | **ADR-08** | Server-Side Authorization           | **Target Requirement + Tech Assumption (`TU-1`)**                   | Target invariant guards + verified host isolation or authenticated local UI IPC (`TU-1`, no HTML tokens)     | Medium      | **Blocking: Tech `TU-1` + PO `POD-09`**                                        |
 | **ADR-09** | MCP Contract Evolution              | **Recommended (Unapproved Target Contract)**                        | Target 37-tool V2 contract (`25` model + `12` UI-only planned; not yet implemented), optional alias flag     | Medium      | **Pending PO (`POD-11`)** + `TU-1` for `ui_*` boundary                         |
 | **ADR-10** | Orphaned V1 Runs Migration          | **PO Approved (`POD-10`, `2026-12-12`) — Unimplemented**            | Nullable `execution_runs.task_id` + `legacy_task_id` mutual exclusion + non-executable historical provenance | Easy        | **`POD-10` Approved (`2026-12-12`)**; implementation & `TU-2` pending          |
@@ -62,10 +62,12 @@
 
 ### ADR-05: Lexical FTS5 + Structural Matching Before Any Vector Store
 
+- **Classification:** Technical Assumption — Measurable `ADR-05` Benchmark Gate (not a conflicting `TU-*` ID).
 - **Recommended Option:** Use SQLite FTS5 (`bm25`), `canonicalKey` matching, `affectedPaths` overlap, and tag/theme facets as the sole retrieval & duplicate-detection engine in V2.0.
 - **Rationale:** Zero native C++ dependencies (`node:sqlite` built-in), sub-millisecond local queries, exact identifier/path matching (`KBG-12`, `src/server/mcp.ts`), and deterministic tests.
 - **Alternatives:** Embed `sqlite-vec` or local ONNX embeddings.
 - **Trade-offs:** Paraphrased semantic similarity without shared keywords relies on canonical keys + agent comparison during the 10-step maintenance cycle rather than cosine similarity.
+- **Measurable Acceptance Benchmark Criteria (`ADR-05` Gate):** Prior to M2 sign-off / V2.1 vector evaluation, run an offline reproducible benchmark (`200+` realistic `MemoryEntry` items balanced across all 7 initial themes with known duplicates, synonymous paraphrases, and semantic contradictions) measuring: (1) top-k recall (`k = 5, 10`), (2) duplicate detection rate, (3) semantic contradiction candidate surfacing rate, (4) false positives & false negatives, (5) P50/P95 search latency, and (6) behavior with synonyms and paraphrases. Vector embeddings are only introduced if lexical `FTS5` + structural facets fail these measurable thresholds.
 - **Reversibility:** Easy (an embedding index can be added later behind `MemorySearchService` if measurable benchmarks justify it).
 
 ### ADR-06: Session Continuity & Boot/Lease Crash Recovery
@@ -79,7 +81,7 @@
 
 - **Recommended Option:** Persist a `ContextSnapshot` whenever `project_get_context` or `session_start` assembles context, and track tool retrievals via `ContextRetrievalEvent`, strictly distinguishing `available`, `provided`, `retrieved`, and `agent_reported_referenced`.
 - **Alternatives:** Only log token counts in stdout logs.
-- **Trade-offs:** Adds ~1 row per session/context assembly; bounded retention/archival policy recommended after N days or via project setting.
+- **Trade-offs:** Adds ~1 row per session/context assembly; bounded retention/archival policy evaluated via **`TU-4`** (`ContextSnapshot Retention Policy`) + **`POD-12`**.
 - **Reversibility:** Easy.
 
 ### ADR-08: Server-Side Authorization & Host Capability Verification
@@ -120,9 +122,11 @@ Tracked in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) (**`
 
 ### Authoritative Technical Investigations (`TU-1`–`TU-4`)
 
-Canonical definitions live in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md#2-technical-uncertainties-investigate):
+Canonical definitions live in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md#2-authoritative-technical-investigations-tu-1tu-4):
 
-1. **TU-1 (Antigravity Host Capabilities, Security Isolation & UI Sync):** Verify empirically against the installed Antigravity host whether caller/human-vs-agent attribution exists, whether `_meta.ui.visibility: ["app"]` truly isolates app-only tools from the LLM, whether UI IPC over localhost loopback is allowed by WebView iframe CSP, whether reliable session/conversation identity is passed in `_meta`/`getHostContext()`, and whether live push (`notifications/resources/updated`) or revision polling is needed.
-2. **TU-2 (SQLite Multi-Process Concurrency & Process-Interruption Recovery):** Verify whether Antigravity spawns one `kanban-server` process per window or shares one globally, and benchmark `WAL` + `BEGIN IMMEDIATE` + `SQLITE_BUSY` retry, lease-based stale run recovery after `SIGKILL`, and concurrent writes to the same project.
-3. **TU-3 (Cross-Platform Workspace Folder Selection):** Replace macOS-only `osascript` in `kanban_pick_workspace` with Antigravity host picker (if available) or OS fallbacks (`zenity`/`kdialog` on Linux, PowerShell on Windows) + validated manual path input.
-4. **TU-4 (Lexical `FTS5` vs. Semantic Memory Search Benchmark Gate):** Benchmark V2 `FTS5` (`bm25` + canonical keys + theme facets) on representative corpus (200+ memory entries including synonyms/contradictions) to decide whether lexical retrieval alone satisfies precision/recall or whether optional local semantic re-ranking is needed post-MVP.
+1. **TU-1 (Antigravity Host Reality):** Verify empirically against the installed Antigravity host whether caller/human-vs-agent identity exists, whether `_meta.ui.visibility: ["app"]` truly isolates privileged UI tools from the LLM, how a trusted human authorization channel (or loopback IPC + WebView iframe CSP) can be authenticated, whether reliable session/conversation identity is passed in `_meta`/`getHostContext()`, and how live UI push/sync behaves.
+2. **TU-2 (Multi-Window SQLite Contention):** Verify whether Antigravity spawns one `kanban-server` process per window or shares one globally, and validate SQLite write contention, `SQLITE_BUSY` retry strategy, `BEGIN IMMEDIATE` transaction safety, process-aware session lease & heartbeat recovery, crash/restart behavior (`SIGKILL`), and protection against one live process interrupting another process's active run.
+3. **TU-3 (Cross-Platform Workspace Picker):** Verify native host folder-picker RPC availability or platform-specific alternatives for macOS (`osascript`), Windows (PowerShell `FolderBrowserDialog`), Linux (`zenity`/`kdialog`), and headless/SSH fallback to manual validated path input.
+4. **TU-4 (`ContextSnapshot` Retention Policy):** Define and validate retention, pruning, or cold-archival rules for `ContextSnapshot` and `ContextRetrievalEvent` tables (bounded query/storage performance and intact forensic traceability over multi-year use, paired with `POD-12` and `ADR-07`).
+
+_(Note: Lexical `FTS5` vs. semantic memory search evaluation and its measurable benchmark criteria live under **`ADR-05`** and [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md#alt-4--adr-05-semantic-vs-lexical-memory-search--fts5-benchmark-criteria).)_
