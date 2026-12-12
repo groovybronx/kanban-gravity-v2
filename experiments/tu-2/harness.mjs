@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 /**
- * TU-2 disposable SQLite experiment harness (Phases B & C hardened; Phase D model-only).
+ * TU-2 disposable SQLite experiment harness (Phases B, B5 & C hardened; Phase D model-only).
  * Requires Node.js >= 22.13 with node:sqlite available.
  * This is an experiment, not V2 application code.
  */
 import { DatabaseSync } from "node:sqlite";
-import { appendFile, mkdir, mkdtemp, rm, stat } from "node:fs/promises";
-import { realpathSync } from "node:fs";
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { lstatSync, realpathSync } from "node:fs";
 import { arch, platform, release, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,12 +22,14 @@ import { fork } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const script = fileURLToPath(import.meta.url);
+const scriptDir = dirname(script);
 const sleepSync = (ms) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const now = () => performance.now();
 
 const MIN_BUSY_TIMEOUT_MS = 5000;
 const MIN_REPETITIONS = 3;
+const B5_HOLD_MARGIN_MS = 800;
 const FORBIDDEN_PATH_FLAGS = new Set([
   "--db",
   "--root",
@@ -30,6 +39,7 @@ const FORBIDDEN_PATH_FLAGS = new Set([
   "--workspace",
   "--v1",
   "--v2",
+  "--report-out",
 ]);
 const ALLOWED_PARENT_FLAGS = new Set(["--busy-timeout", "--repetitions"]);
 
@@ -85,11 +95,65 @@ function validateParentArgs(parsedArgs) {
   return { busyTimeoutMs, repetitions };
 }
 
-function assertSafeDisposableDbPath(dbPath, harnessRoot) {
+function assertPathInsideRoot(candidatePath, resolvedRoot, label) {
+  const rel = relative(resolvedRoot, candidatePath);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(
+      `Unsafe ${label} outside harness root: ${candidatePath} (root: ${resolvedRoot})`,
+    );
+  }
+}
+
+function assertNoSymlinkFileOrSidecar(filePath, resolvedRoot, mustNotExist) {
+  let st;
+  try {
+    st = lstatSync(filePath);
+  } catch (err) {
+    if (err?.code === "ENOENT") return;
+    throw new Error(
+      `Failed to lstat disposable target ${filePath}: ${err.message}`,
+    );
+  }
+  if (st.isSymbolicLink()) {
+    throw new Error(`Refusing symlink database/sidecar target: ${filePath}`);
+  }
+  if (!st.isFile()) {
+    throw new Error(`Refusing non-regular file target: ${filePath}`);
+  }
+  if (mustNotExist) {
+    throw new Error(
+      `Expected fresh disposable file, but target already exists: ${filePath}`,
+    );
+  }
+  const resolvedTarget = realpathSync(filePath);
+  assertPathInsideRoot(resolvedTarget, resolvedRoot, "database file");
+}
+
+function assertSafeDisposableDbPath(
+  dbPath,
+  harnessRoot,
+  { mustNotExist = false } = {},
+) {
   if (!dbPath || !harnessRoot) {
     throw new Error("Missing disposable dbPath or harnessRoot.");
   }
+
   const resolvedTmp = realpathSync(tmpdir());
+
+  let rootLstat;
+  try {
+    rootLstat = lstatSync(harnessRoot);
+  } catch (err) {
+    throw new Error(
+      `Cannot inspect harness root ${harnessRoot}: ${err.message}`,
+    );
+  }
+  if (rootLstat.isSymbolicLink() || !rootLstat.isDirectory()) {
+    throw new Error(
+      `Unsafe harness root (must be a real directory, not a symlink): ${harnessRoot}`,
+    );
+  }
+
   const resolvedRoot = realpathSync(harnessRoot);
   if (
     dirname(resolvedRoot) !== resolvedTmp ||
@@ -99,14 +163,38 @@ function assertSafeDisposableDbPath(dbPath, harnessRoot) {
       `Unsafe harness root outside OS temp dir: ${resolvedRoot} (expected ${resolvedTmp}${sep}kg-tu2-*)`,
     );
   }
+
   const parentDir = dirname(dbPath);
-  const resolvedParent = realpathSync(parentDir);
-  const relParent = relative(resolvedRoot, resolvedParent);
-  if (relParent.startsWith("..") || isAbsolute(relParent)) {
+  let parentLstat;
+  try {
+    parentLstat = lstatSync(parentDir);
+  } catch (err) {
     throw new Error(
-      `Unsafe database directory outside harness root: ${resolvedParent}`,
+      `Cannot inspect database parent directory ${parentDir}: ${err.message}`,
     );
   }
+  if (parentLstat.isSymbolicLink() || !parentLstat.isDirectory()) {
+    throw new Error(
+      `Unsafe database parent directory (must be a real directory, not a symlink): ${parentDir}`,
+    );
+  }
+
+  const resolvedParent = realpathSync(parentDir);
+  assertPathInsideRoot(resolvedParent, resolvedRoot, "database directory");
+
+  // Verify no intermediate directory between resolvedRoot and resolvedParent is a symlink.
+  const relParent = relative(resolvedRoot, resolvedParent);
+  if (relParent !== "") {
+    let cursor = resolvedRoot;
+    for (const seg of relParent.split(sep)) {
+      cursor = join(cursor, seg);
+      const segStat = lstatSync(cursor);
+      if (segStat.isSymbolicLink() || !segStat.isDirectory()) {
+        throw new Error(`Unsafe symlink segment in database path: ${cursor}`);
+      }
+    }
+  }
+
   const fileName = basename(dbPath);
   if (
     !fileName.endsWith(".sqlite") ||
@@ -116,7 +204,21 @@ function assertSafeDisposableDbPath(dbPath, harnessRoot) {
   ) {
     throw new Error(`Invalid disposable database filename: ${fileName}`);
   }
-  return join(resolvedParent, fileName);
+
+  const safePath = join(resolvedParent, fileName);
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    assertNoSymlinkFileOrSidecar(
+      safePath + suffix,
+      resolvedRoot,
+      mustNotExist && suffix === "",
+    );
+  }
+
+  return safePath;
+}
+
+function sanitizeDbRef(safePath, harnessRoot) {
+  return `<disposable-root>/${relative(harnessRoot, safePath).split(sep).join("/")}`;
 }
 
 async function logLine(line) {
@@ -150,8 +252,15 @@ function inspectPragmas(db) {
   };
 }
 
-function openDb(dbPath, harnessRoot, busyTimeoutMs, enableWal = false) {
-  const safePath = assertSafeDisposableDbPath(dbPath, harnessRoot);
+function openDb(
+  dbPath,
+  harnessRoot,
+  busyTimeoutMs,
+  { enableWal = false, mustNotExist = false } = {},
+) {
+  const safePath = assertSafeDisposableDbPath(dbPath, harnessRoot, {
+    mustNotExist,
+  });
   const db = new DatabaseSync(safePath);
   try {
     // Set busy_timeout before any disk-touching PRAGMA or query.
@@ -179,7 +288,7 @@ async function openDbWithStartupRetry(
   let startupOpenRetries = 0;
   for (let attempt = 0; ; attempt++) {
     try {
-      const opened = openDb(dbPath, harnessRoot, busyTimeoutMs, false);
+      const opened = openDb(dbPath, harnessRoot, busyTimeoutMs);
       return { ...opened, startupOpenRetries };
     } catch (err) {
       const classified = classifyContentionError(err);
@@ -191,12 +300,10 @@ async function openDbWithStartupRetry(
 }
 
 function initDb(dbPath, harnessRoot, busyTimeoutMs) {
-  const { db, pragmas, safePath } = openDb(
-    dbPath,
-    harnessRoot,
-    busyTimeoutMs,
-    true,
-  );
+  const { db, pragmas, safePath } = openDb(dbPath, harnessRoot, busyTimeoutMs, {
+    enableWal: true,
+    mustNotExist: true,
+  });
   assert(
     pragmas.journalMode === "wal",
     `Expected journal_mode=wal, got ${pragmas.journalMode}`,
@@ -232,42 +339,51 @@ function classifyContentionError(err) {
   // Never classify constraint, syntax, or I/O errors as contention.
   if (typeof err?.errcode === "number") {
     const primaryCode = err.errcode & 0xff;
-    if (primaryCode === 5)
+    if (primaryCode === 5) {
       return {
         retryable: true,
         kind: "SQLITE_BUSY",
         errcode: err.errcode,
         primaryCode,
+        code: err?.code ?? null,
       };
-    if (primaryCode === 6)
+    }
+    if (primaryCode === 6) {
       return {
         retryable: true,
         kind: "SQLITE_LOCKED",
         errcode: err.errcode,
         primaryCode,
+        code: err?.code ?? null,
       };
+    }
     return {
       retryable: false,
       kind: "NON_BUSY_SQLITE_ERROR",
       errcode: err.errcode,
       primaryCode,
+      code: err?.code ?? null,
     };
   }
   const code = String(err?.code ?? "");
-  if (code === "SQLITE_BUSY")
+  if (code === "SQLITE_BUSY") {
     return {
       retryable: true,
       kind: "SQLITE_BUSY",
       errcode: null,
       primaryCode: 5,
+      code,
     };
-  if (code === "SQLITE_LOCKED")
+  }
+  if (code === "SQLITE_LOCKED") {
     return {
       retryable: true,
       kind: "SQLITE_LOCKED",
       errcode: null,
       primaryCode: 6,
+      code,
     };
+  }
   const text = `${err?.errstr ?? ""} ${err?.message ?? ""}`;
   if (/SQLITE_LOCKED|database table is locked/i.test(text)) {
     return {
@@ -275,6 +391,7 @@ function classifyContentionError(err) {
       kind: "SQLITE_LOCKED",
       errcode: null,
       primaryCode: 6,
+      code: code || null,
     };
   }
   if (/SQLITE_BUSY|database is (?:busy|locked)/i.test(text)) {
@@ -283,6 +400,7 @@ function classifyContentionError(err) {
       kind: "SQLITE_BUSY",
       errcode: null,
       primaryCode: 5,
+      code: code || null,
     };
   }
   return {
@@ -290,6 +408,7 @@ function classifyContentionError(err) {
     kind: "NON_SQLITE_ERROR",
     errcode: null,
     primaryCode: null,
+    code: code || null,
   };
 }
 
@@ -367,8 +486,13 @@ async function workerMain() {
     "INSERT INTO operation_parts(op_id, part_no, payload) VALUES (?, ?, ?)",
   );
 
-  if (mode === "write" || mode === "c4-waiter") {
-    const count = Number(arg("count", mode === "c4-waiter" ? "1" : "100"));
+  const waitForeverForSigkill = () => {
+    setInterval(() => {}, 60000);
+    return new Promise(() => {});
+  };
+
+  if (mode === "write" || mode === "c4-waiter" || mode === "b5-contender") {
+    const count = Number(arg("count", mode === "write" ? "100" : "1"));
     const holdMs = Number(arg("hold-ms", "1"));
     const maxAttempts = Number(arg("max-attempts", "8"));
     const retryDeadlineMs = Number(arg("retry-deadline-ms", "10000"));
@@ -377,17 +501,59 @@ async function workerMain() {
     let committedAcknowledged = 0;
     let rolledBack = 0;
     let retryExhausted = 0;
-    let outcomeUnknown = 0;
+    let commitAmbiguous = 0;
     let retries = 0;
     let busyErrors = 0;
     let lockedErrors = 0;
     let totalWaitMs = 0;
     let nonBusyErrors = 0;
+    const observedErrorCodes = [];
     const latenciesMs = [];
+    let probeError = null;
+    let busyObservedAtMs = null;
 
     if (mode === "c4-waiter") {
+      // Deterministic contention proof: probe with busy_timeout=0 while holder holds the lock.
+      db.exec("PRAGMA busy_timeout=0;");
+      let caught = null;
+      try {
+        db.exec("BEGIN IMMEDIATE");
+        db.exec("ROLLBACK");
+      } catch (err) {
+        caught = err;
+      }
+      if (!caught) {
+        throw new Error(
+          "C4 deterministic probe failed: waiter acquired write lock while holder should still hold it.",
+        );
+      }
+      const classified = classifyContentionError(caught);
+      if (!classified.retryable) {
+        throw new Error(
+          `C4 deterministic probe expected SQLITE_BUSY/LOCKED, got ${classified.kind}: ${caught.message}`,
+        );
+      }
+      probeError = classified;
+      db.exec(`PRAGMA busy_timeout=${Math.trunc(busyTimeoutMs)};`);
+      const restoredTimeout = db.prepare("PRAGMA busy_timeout").get().timeout;
+      assert(
+        restoredTimeout === busyTimeoutMs,
+        `C4 failed to restore busy_timeout=${busyTimeoutMs}, got ${restoredTimeout}`,
+      );
+      busyObservedAtMs = Date.now();
+      send({
+        type: "busy-observed",
+        workerId,
+        pid: process.pid,
+        observedAtMs: busyObservedAtMs,
+        probeError: classified,
+        restoredBusyTimeoutMs: restoredTimeout,
+      });
+    } else if (mode === "b5-contender") {
       send({ type: "entering-write", workerId, pid: process.pid });
     }
+
+    let lastCommittedAtMs = null;
 
     for (let seq = 0; seq < count; seq++) {
       const opId = `${workerId}:${seq}`;
@@ -395,11 +561,13 @@ async function workerMain() {
       attempted++;
       let attempt = 0;
       let inTx = false;
+      let commitAttempted = false;
 
       for (;;) {
         try {
           db.exec("BEGIN IMMEDIATE");
           inTx = true;
+          commitAttempted = false;
           insertOperationWithParts(
             insertOp,
             insertPart,
@@ -409,9 +577,11 @@ async function workerMain() {
             mode,
           );
           if (holdMs > 0) sleepSync(holdMs);
+          commitAttempted = true;
           db.exec("COMMIT");
           inTx = false;
           committedAcknowledged++;
+          lastCommittedAtMs = Date.now();
           break;
         } catch (err) {
           const txStillActive =
@@ -427,6 +597,12 @@ async function workerMain() {
             }
           } else {
             inTx = false;
+            if (commitAttempted) {
+              commitAmbiguous++;
+              throw new Error(
+                `Ambiguous COMMIT failure (transaction closed on error): ${err.message}`,
+              );
+            }
           }
 
           const classified = classifyContentionError(err);
@@ -439,6 +615,14 @@ async function workerMain() {
 
           if (classified.kind === "SQLITE_BUSY") busyErrors++;
           else if (classified.kind === "SQLITE_LOCKED") lockedErrors++;
+          if (observedErrorCodes.length < 20) {
+            observedErrorCodes.push({
+              kind: classified.kind,
+              errcode: classified.errcode,
+              primaryCode: classified.primaryCode,
+              code: classified.code,
+            });
+          }
 
           const elapsedOpMs = now() - opStarted;
           if (attempt >= maxAttempts || elapsedOpMs >= retryDeadlineMs) {
@@ -470,21 +654,71 @@ async function workerMain() {
       committedAcknowledged,
       rolledBack,
       retryExhausted,
-      outcomeUnknown,
+      commitAmbiguous,
       nonBusyErrors,
       retries,
       busyErrors,
       lockedErrors,
+      observedErrorCodes,
       totalWaitMs,
       latenciesMs,
+      probeError,
+      busyObservedAtMs,
+      committedAtMs: lastCommittedAtMs,
     });
     return;
   }
 
-  const waitForeverForSigkill = () => {
-    setInterval(() => {}, 60000);
-    return new Promise(() => {});
-  };
+  if (mode === "b5-timed-holder") {
+    const holdDurationMs = Number(
+      arg("hold-ms", String(busyTimeoutMs + B5_HOLD_MARGIN_MS)),
+    );
+    db.exec("BEGIN IMMEDIATE");
+    insertOperationWithParts(
+      insertOp,
+      insertPart,
+      workerId,
+      workerId,
+      0,
+      "b5-holder",
+    );
+    send({
+      type: "lock-held",
+      workerId,
+      pid: process.pid,
+      pragmas,
+      holdDurationMs,
+    });
+    // Wait until parent confirms contender is ready, then hold the lock longer than busy_timeout.
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () =>
+          reject(
+            new Error("b5-timed-holder timed out waiting for start-hold-timer"),
+          ),
+        15000,
+      );
+      process.on("message", function onMsg(m) {
+        if (m?.type === "start-hold-timer") {
+          clearTimeout(timer);
+          process.off("message", onMsg);
+          resolve();
+        }
+      });
+    });
+    await delay(holdDurationMs);
+    db.exec("COMMIT");
+    const committedAtMs = Date.now();
+    db.close();
+    send({
+      type: "holder-committed",
+      workerId,
+      pid: process.pid,
+      committedAtMs,
+      holdDurationMs,
+    });
+    return;
+  }
 
   if (mode === "crash-before-commit") {
     db.exec("BEGIN IMMEDIATE");
@@ -540,7 +774,13 @@ async function workerMain() {
       0,
       "c4-uncommitted-holder",
     );
-    send({ type: "lock-held", workerId, pid: process.pid, pragmas });
+    send({
+      type: "lock-held",
+      workerId,
+      pid: process.pid,
+      pragmas,
+      lockedAtMs: Date.now(),
+    });
     await waitForeverForSigkill();
   }
 
@@ -704,49 +944,160 @@ function verifyDatabaseIntegrityAndRelations(
       )
       .all();
     const observedMap = new Map(observedRows.map((r) => [r.worker_id, r.n]));
-    let expectedTotal = 0;
+
+    let expectedTotal = null;
     let workerMismatch = null;
-    for (const [workerId, expectedCount] of Object.entries(
-      expectedPerWorkerCounts,
-    )) {
-      expectedTotal += expectedCount;
-      const actualCount = observedMap.get(workerId) ?? 0;
-      if (actualCount !== expectedCount) {
-        workerMismatch = { workerId, expectedCount, actualCount };
-        break;
+    let activeWorkersExpected = null;
+    if (expectedPerWorkerCounts !== null) {
+      expectedTotal = 0;
+      activeWorkersExpected = 0;
+      for (const [workerId, expectedCount] of Object.entries(
+        expectedPerWorkerCounts,
+      )) {
+        expectedTotal += expectedCount;
+        if (expectedCount > 0) activeWorkersExpected++;
+        const actualCount = observedMap.get(workerId) ?? 0;
+        if (actualCount !== expectedCount) {
+          workerMismatch = { workerId, expectedCount, actualCount };
+          break;
+        }
       }
     }
 
-    const integrityPassed =
+    const baseIntegrityOk =
       quickCheckOk &&
       fkViolations.length === 0 &&
-      totalOps === expectedTotal &&
-      totalParts === expectedTotal * 3 &&
+      totalParts === totalOps * 3 &&
       orphanParts === 0 &&
       incompleteOps === 0 &&
       duplicateOpIds === 0 &&
-      duplicatePartKeys === 0 &&
-      observedMap.size ===
-        Object.values(expectedPerWorkerCounts).filter((c) => c > 0).length &&
-      workerMismatch === null;
+      duplicatePartKeys === 0;
+
+    const countsMatchExpected =
+      expectedPerWorkerCounts === null
+        ? true
+        : totalOps === expectedTotal &&
+          observedMap.size === activeWorkersExpected &&
+          workerMismatch === null;
 
     return {
-      integrityPassed,
+      integrityPassed: baseIntegrityOk && countsMatchExpected,
+      baseIntegrityOk,
       pragmas,
       quickCheck: quickCheck.map((r) => r.quick_check),
       fkViolationCount: fkViolations.length,
       totalOps,
       expectedTotal,
       totalParts,
-      expectedParts: expectedTotal * 3,
+      expectedParts: expectedTotal === null ? totalOps * 3 : expectedTotal * 3,
       orphanParts,
       incompleteOps,
       duplicateOpIds,
       duplicatePartKeys,
       workerMismatch,
+      observedPerWorker: Object.fromEntries(observedMap),
     };
   } finally {
     db.close();
+  }
+}
+
+function reconcileMissingWorkersAgainstLedger(
+  dbPath,
+  harnessRoot,
+  busyTimeoutMs,
+  missingWorkers,
+  acknowledgedPerWorker,
+) {
+  // Never turn missing worker evidence into a pass; reconcile what is provably present/absent
+  // vs truly unknown if DB reconciliation itself fails.
+  try {
+    const dbCheck = verifyDatabaseIntegrityAndRelations(
+      dbPath,
+      harnessRoot,
+      busyTimeoutMs,
+      null,
+    );
+    let reconciledCommittedUnacknowledged = 0;
+    let reconciledAbsent = 0;
+    let unresolvedOutcomeUnknown = 0;
+    const perMissingWorker = [];
+
+    for (const mw of missingWorkers) {
+      const observedInLedger = dbCheck.observedPerWorker[mw.workerId] ?? 0;
+      if (dbCheck.baseIntegrityOk) {
+        const absent = Math.max(0, mw.assignedOps - observedInLedger);
+        reconciledCommittedUnacknowledged += observedInLedger;
+        reconciledAbsent += absent;
+        perMissingWorker.push({
+          workerId: mw.workerId,
+          reason: mw.reason,
+          assignedOps: mw.assignedOps,
+          reconciledInLedger: observedInLedger,
+          reconciledAbsent: absent,
+          outcomeUnknown: 0,
+        });
+      } else {
+        unresolvedOutcomeUnknown += mw.assignedOps;
+        perMissingWorker.push({
+          workerId: mw.workerId,
+          reason: mw.reason,
+          assignedOps: mw.assignedOps,
+          reconciledInLedger: observedInLedger,
+          reconciledAbsent: 0,
+          outcomeUnknown: mw.assignedOps,
+        });
+      }
+    }
+
+    // Verify acknowledged workers still match ledger counts.
+    let acknowledgedMismatch = null;
+    for (const [wid, ackCount] of Object.entries(acknowledgedPerWorker)) {
+      const observed = dbCheck.observedPerWorker[wid] ?? 0;
+      if (observed !== ackCount) {
+        acknowledgedMismatch = {
+          workerId: wid,
+          acknowledged: ackCount,
+          observed,
+        };
+        unresolvedOutcomeUnknown += Math.abs(ackCount - observed);
+        break;
+      }
+    }
+
+    return {
+      reconciliationSucceeded:
+        dbCheck.baseIntegrityOk && acknowledgedMismatch === null,
+      reconciliationError: null,
+      dbCheck,
+      acknowledgedMismatch,
+      reconciledCommittedUnacknowledged,
+      reconciledAbsent,
+      outcomeUnknown: unresolvedOutcomeUnknown,
+      perMissingWorker,
+    };
+  } catch (err) {
+    const totalUnreconciled = missingWorkers.reduce(
+      (s, mw) => s + mw.assignedOps,
+      0,
+    );
+    return {
+      reconciliationSucceeded: false,
+      reconciliationError: err?.message ?? String(err),
+      dbCheck: null,
+      acknowledgedMismatch: null,
+      reconciledCommittedUnacknowledged: 0,
+      reconciledAbsent: 0,
+      outcomeUnknown: totalUnreconciled,
+      perMissingWorker: missingWorkers.map((mw) => ({
+        workerId: mw.workerId,
+        reason: mw.reason,
+        assignedOps: mw.assignedOps,
+        reconciledInLedger: null,
+        reconciledAbsent: null,
+        outcomeUnknown: mw.assignedOps,
+      })),
+    };
   }
 }
 
@@ -813,49 +1164,105 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
             30000,
         );
         const started = now();
-        const children = Array.from({ length: workload.processes }, (_, i) =>
-          spawnWorker(
-            harnessRoot,
-            safePath,
-            `${runId}-w${i}`,
-            "write",
-            busyTimeoutMs,
-            {
-              count: workload.count,
-              "hold-ms": workload.holdMs,
-              "max-attempts": policy.maxAttempts,
-              "retry-deadline-ms": policy.retryDeadlineMs,
-            },
-          ),
+        const workerSpecs = Array.from(
+          { length: workload.processes },
+          (_, i) => {
+            const workerId = `${runId}-w${i}`;
+            const child = spawnWorker(
+              harnessRoot,
+              safePath,
+              workerId,
+              "write",
+              busyTimeoutMs,
+              {
+                count: workload.count,
+                "hold-ms": workload.holdMs,
+                "max-attempts": policy.maxAttempts,
+                "retry-deadline-ms": policy.retryDeadlineMs,
+              },
+            );
+            return { workerId, child, assignedOps: workload.count };
+          },
         );
 
-        let messages;
-        let exits;
-        try {
-          messages = await Promise.all(
-            children.map((c) => waitForMessage(c, "worker-result", timeoutMs)),
-          );
-          exits = await Promise.all(children.map(waitExit));
-        } catch (err) {
-          await killAllActiveWorkers();
-          throw err;
-        }
+        const settled = await Promise.allSettled(
+          workerSpecs.map(async (spec) => {
+            const msg = await waitForMessage(
+              spec.child,
+              "worker-result",
+              timeoutMs,
+            );
+            const exit = await waitExit(spec.child);
+            if (exit.code !== 0 || exit.signal !== null) {
+              throw new Error(
+                `Worker ${spec.workerId} exited abnormally after result (code=${exit.code}, signal=${exit.signal})`,
+              );
+            }
+            return { spec, msg, exit };
+          }),
+        );
+
         const elapsedMs = Number((now() - started).toFixed(2));
-        const allExitedCleanly = exits.every(
-          (e) => e.code === 0 && e.signal === null,
-        );
+        const messages = [];
+        const missingWorkers = [];
 
-        const expectedPerWorker = Object.fromEntries(
+        for (let i = 0; i < settled.length; i++) {
+          const s = settled[i];
+          const spec = workerSpecs[i];
+          if (s.status === "fulfilled") {
+            messages.push(s.value.msg);
+          } else {
+            missingWorkers.push({
+              workerId: spec.workerId,
+              assignedOps: spec.assignedOps,
+              reason: s.reason?.message ?? String(s.reason),
+            });
+          }
+        }
+
+        if (missingWorkers.length > 0) {
+          await killAllActiveWorkers();
+        }
+
+        const acknowledgedPerWorker = Object.fromEntries(
           messages.map((m) => [m.workerId, m.committedAcknowledged]),
         );
-        const dbCheck = verifyDatabaseIntegrityAndRelations(
-          safePath,
-          harnessRoot,
-          busyTimeoutMs,
-          expectedPerWorker,
+
+        let dbCheck;
+        let reconciliation = null;
+        let reconciledCommittedUnacknowledged = 0;
+        let reconciledAbsent = 0;
+        let outcomeUnknown = messages.reduce(
+          (s, m) => s + (m.commitAmbiguous ?? 0),
+          0,
         );
 
-        const attempted = messages.reduce((s, m) => s + m.attempted, 0);
+        if (missingWorkers.length === 0) {
+          dbCheck = verifyDatabaseIntegrityAndRelations(
+            safePath,
+            harnessRoot,
+            busyTimeoutMs,
+            acknowledgedPerWorker,
+          );
+        } else {
+          reconciliation = reconcileMissingWorkersAgainstLedger(
+            safePath,
+            harnessRoot,
+            busyTimeoutMs,
+            missingWorkers,
+            acknowledgedPerWorker,
+          );
+          dbCheck = reconciliation.dbCheck;
+          reconciledCommittedUnacknowledged =
+            reconciliation.reconciledCommittedUnacknowledged;
+          reconciledAbsent = reconciliation.reconciledAbsent;
+          outcomeUnknown += reconciliation.outcomeUnknown;
+        }
+
+        const expectedTotalAssigned = workload.processes * workload.count;
+        const attempted =
+          messages.reduce((s, m) => s + m.attempted, 0) +
+          missingWorkers.reduce((s, mw) => s + mw.assignedOps, 0);
         const committedAcknowledged = messages.reduce(
           (s, m) => s + m.committedAcknowledged,
           0,
@@ -863,10 +1270,6 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
         const rolledBack = messages.reduce((s, m) => s + m.rolledBack, 0);
         const retryExhausted = messages.reduce(
           (s, m) => s + m.retryExhausted,
-          0,
-        );
-        const outcomeUnknown = messages.reduce(
-          (s, m) => s + m.outcomeUnknown,
           0,
         );
         const nonBusyErrors = messages.reduce((s, m) => s + m.nonBusyErrors, 0);
@@ -882,19 +1285,27 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
         const allLatencies = messages
           .flatMap((m) => m.latenciesMs)
           .sort((a, b) => a - b);
+
         const accountingReconciled =
-          attempted === workload.processes * workload.count &&
-          attempted === committedAcknowledged + rolledBack + outcomeUnknown;
+          attempted === expectedTotalAssigned &&
+          attempted ===
+            committedAcknowledged +
+              rolledBack +
+              reconciledCommittedUnacknowledged +
+              reconciledAbsent +
+              outcomeUnknown;
+
         const workloadCompleted =
+          missingWorkers.length === 0 &&
           retryExhausted === 0 &&
           rolledBack === 0 &&
           outcomeUnknown === 0 &&
           nonBusyErrors === 0;
 
-        // Baseline no-retry may surface retryExhausted if busy_timeout is exceeded, which must be reported;
-        // bounded-retry must complete all operations without exhaustion. DB integrity must ALWAYS pass.
+        // Missing workers or unresolved outcomeUnknown NEVER pass.
         const runPassed =
-          allExitedCleanly &&
+          missingWorkers.length === 0 &&
+          dbCheck !== null &&
           dbCheck.integrityPassed &&
           accountingReconciled &&
           nonBusyErrors === 0 &&
@@ -903,6 +1314,7 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
 
         const report = {
           runId,
+          dbRef: sanitizeDbRef(safePath, harnessRoot),
           workload: workload.id,
           policy: policy.name,
           repetition: rep,
@@ -920,10 +1332,14 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
             committedAcknowledged,
             rolledBack,
             retryExhausted,
+            reconciledCommittedUnacknowledged,
+            reconciledAbsent,
             outcomeUnknown,
             nonBusyErrors,
+            missingWorkerCount: missingWorkers.length,
             accountingReconciled,
           },
+          reconciliation,
           contention: {
             startupOpenRetries,
             busyErrors,
@@ -961,6 +1377,7 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
         runs: subset.length,
         passedRuns: subset.filter((r) => r.passed).length,
         completedAllOpsRuns: subset.filter((r) => r.workloadCompleted).length,
+        totalAttempted: subset.reduce((s, r) => s + r.accounting.attempted, 0),
         totalCommitted: subset.reduce(
           (s, r) => s + r.accounting.committedAcknowledged,
           0,
@@ -971,6 +1388,10 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
         ),
         totalRetryExhausted: subset.reduce(
           (s, r) => s + r.accounting.retryExhausted,
+          0,
+        ),
+        totalOutcomeUnknown: subset.reduce(
+          (s, r) => s + r.accounting.outcomeUnknown,
           0,
         ),
         totalBusyErrors: subset.reduce(
@@ -999,9 +1420,35 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
     };
   });
 
+  const totals = {
+    runs: runs.length,
+    totalAttempted: runs.reduce((s, r) => s + r.accounting.attempted, 0),
+    totalCommitted: runs.reduce(
+      (s, r) => s + r.accounting.committedAcknowledged,
+      0,
+    ),
+    totalParts: runs.reduce((s, r) => s + (r.integrity?.totalParts ?? 0), 0),
+    totalRolledBack: runs.reduce((s, r) => s + r.accounting.rolledBack, 0),
+    totalRetryExhausted: runs.reduce(
+      (s, r) => s + r.accounting.retryExhausted,
+      0,
+    ),
+    totalOutcomeUnknown: runs.reduce(
+      (s, r) => s + r.accounting.outcomeUnknown,
+      0,
+    ),
+    totalBusyErrors: runs.reduce((s, r) => s + r.contention.busyErrors, 0),
+    totalLockedErrors: runs.reduce((s, r) => s + r.contention.lockedErrors, 0),
+    totalRetries: runs.reduce((s, r) => s + r.contention.retries, 0),
+  };
+
   const phaseBPassed = runs.every((r) => r.passed);
-  await logEvent("phase_b_summary", { passed: phaseBPassed, comparison });
-  return { passed: phaseBPassed, runs, comparison };
+  await logEvent("phase_b_summary", {
+    passed: phaseBPassed,
+    totals,
+    comparison,
+  });
+  return { passed: phaseBPassed, totals, runs, comparison };
 }
 
 async function seedOperations(
@@ -1031,6 +1478,195 @@ async function seedOperations(
     `Seed failed for ${seedWorkerId}`,
   );
   return seedRes;
+}
+
+async function runPhaseB5SinglePolicy(
+  harnessRoot,
+  busyTimeoutMs,
+  policyName,
+  maxAttempts,
+  retryDeadlineMs,
+) {
+  const holdDurationMs = busyTimeoutMs + B5_HOLD_MARGIN_MS;
+  const runId = `B5-${policyName}-${randomUUID().slice(0, 8)}`;
+  const scenarioDir = join(harnessRoot, runId);
+  await mkdir(scenarioDir, { recursive: true });
+  const dbPath = join(scenarioDir, `${runId}.sqlite`);
+  const { pragmas: initPragmas, safePath } = initDb(
+    dbPath,
+    harnessRoot,
+    busyTimeoutMs,
+  );
+
+  const seedWorkerId = `${runId}-seed`;
+  const seedCount = 2;
+  await seedOperations(
+    harnessRoot,
+    safePath,
+    busyTimeoutMs,
+    seedWorkerId,
+    seedCount,
+  );
+
+  const holderId = `${runId}-holder`;
+  const contenderId = `${runId}-contender`;
+  const started = now();
+
+  const holder = spawnWorker(
+    harnessRoot,
+    safePath,
+    holderId,
+    "b5-timed-holder",
+    busyTimeoutMs,
+    { "hold-ms": holdDurationMs },
+  );
+  const held = await waitForMessage(holder, "lock-held", 15000);
+
+  const contender = spawnWorker(
+    harnessRoot,
+    safePath,
+    contenderId,
+    "b5-contender",
+    busyTimeoutMs,
+    {
+      count: 1,
+      "hold-ms": 0,
+      "max-attempts": maxAttempts,
+      "retry-deadline-ms": retryDeadlineMs,
+    },
+  );
+  await waitForMessage(contender, "entering-write", 15000);
+  holder.send({ type: "start-hold-timer" });
+
+  const [contenderRes, holderCommitted] = await Promise.all([
+    waitForMessage(contender, "worker-result", holdDurationMs + 25000),
+    waitForMessage(holder, "holder-committed", holdDurationMs + 25000),
+  ]);
+  const [contenderExit, holderExit] = await Promise.all([
+    waitExit(contender),
+    waitExit(holder),
+  ]);
+  const elapsedMs = Number((now() - started).toFixed(2));
+
+  assert(
+    holderExit.code === 0 && contenderExit.code === 0,
+    `B5-${policyName} workers must exit cleanly`,
+  );
+
+  const expectedContenderCommitted = policyName === "no-retry" ? 0 : 1;
+  const expectedPerWorker = {
+    [seedWorkerId]: seedCount,
+    [holderId]: 1,
+    [contenderId]: expectedContenderCommitted,
+  };
+  const dbCheck = verifyDatabaseIntegrityAndRelations(
+    safePath,
+    harnessRoot,
+    busyTimeoutMs,
+    expectedPerWorker,
+  );
+
+  const recognizedBusyObserved = contenderRes.observedErrorCodes.some(
+    (e) => e.primaryCode === 5 || e.primaryCode === 6,
+  );
+
+  const policyExpectationMet =
+    policyName === "no-retry"
+      ? contenderRes.busyErrors + contenderRes.lockedErrors >= 1 &&
+        recognizedBusyObserved &&
+        contenderRes.retries === 0 &&
+        contenderRes.retryExhausted === 1 &&
+        contenderRes.rolledBack === 1 &&
+        contenderRes.committedAcknowledged === 0
+      : contenderRes.busyErrors + contenderRes.lockedErrors >= 1 &&
+        recognizedBusyObserved &&
+        contenderRes.retries >= 1 &&
+        contenderRes.retryExhausted === 0 &&
+        contenderRes.rolledBack === 0 &&
+        contenderRes.committedAcknowledged === 1;
+
+  const passed = dbCheck.integrityPassed && policyExpectationMet;
+
+  const report = {
+    runId,
+    dbRef: sanitizeDbRef(safePath, harnessRoot),
+    scenario: "B5-busy-timeout-overflow",
+    policy: policyName,
+    busyTimeoutMs,
+    holderHoldDurationMs: holdDurationMs,
+    retryBudget: { maxAttempts, retryDeadlineMs },
+    initPragmas,
+    holderPid: held.pid,
+    holderCommittedAtMs: holderCommitted.committedAtMs,
+    contenderPid: contenderRes.pid,
+    contenderPragmas: contenderRes.pragmas,
+    accounting: {
+      seedCommitted: seedCount,
+      holderCommitted: 1,
+      contenderAttempted: contenderRes.attempted,
+      contenderCommitted: contenderRes.committedAcknowledged,
+      contenderRolledBack: contenderRes.rolledBack,
+      contenderRetryExhausted: contenderRes.retryExhausted,
+    },
+    contention: {
+      busyErrors: contenderRes.busyErrors,
+      lockedErrors: contenderRes.lockedErrors,
+      retries: contenderRes.retries,
+      totalWaitMs: contenderRes.totalWaitMs,
+      observedErrorCodes: contenderRes.observedErrorCodes,
+      recognizedBusyObserved,
+    },
+    contenderLatencyMs: Number((contenderRes.latenciesMs[0] ?? 0).toFixed(3)),
+    elapsedMs,
+    integrity: dbCheck,
+    policyExpectationMet,
+    passed,
+  };
+
+  await logEvent("phase_b5_case", report);
+  return report;
+}
+
+async function runPhaseB5BusyOverflow(harnessRoot, busyTimeoutMs) {
+  await logEvent("phase_b5_start", {
+    scenario: "B5-busy-timeout-overflow",
+    busyTimeoutMs,
+    holderHoldDurationMs: busyTimeoutMs + B5_HOLD_MARGIN_MS,
+    purpose:
+      "Deterministically exceed busy_timeout >= 5000ms to prove SQLITE_BUSY surfacing, no-retry failure, bounded-retry recovery, and exact ledger reconciliation.",
+  });
+
+  try {
+    const noRetry = await runPhaseB5SinglePolicy(
+      harnessRoot,
+      busyTimeoutMs,
+      "no-retry",
+      0,
+      0,
+    );
+    const boundedRetry = await runPhaseB5SinglePolicy(
+      harnessRoot,
+      busyTimeoutMs,
+      "bounded-retry",
+      8,
+      busyTimeoutMs + B5_HOLD_MARGIN_MS + 10000,
+    );
+    const passed = noRetry.passed && boundedRetry.passed;
+    await logEvent("phase_b5_summary", {
+      passed,
+      noRetryPassed: noRetry.passed,
+      boundedRetryPassed: boundedRetry.passed,
+    });
+    return {
+      passed,
+      scenario: "B5-busy-timeout-overflow",
+      holdDurationMs: busyTimeoutMs + B5_HOLD_MARGIN_MS,
+      subCases: { noRetry, boundedRetry },
+    };
+  } catch (err) {
+    await killAllActiveWorkers();
+    throw err;
+  }
 }
 
 async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
@@ -1130,6 +1766,7 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       busyTimeoutMs,
     );
     const held = await waitForMessage(holder, "lock-held", 15000);
+    const holderLockedAtMs = held.lockedAtMs;
 
     const waiter = spawnWorker(
       harnessRoot,
@@ -1144,10 +1781,24 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
         "retry-deadline-ms": 10000,
       },
     );
-    await waitForMessage(waiter, "entering-write", 15000);
-    // Give the waiter a brief window to enter BEGIN IMMEDIATE and block on holder's lock.
-    await delay(100);
+    // Deterministic IPC synchronization: waiter probes BEGIN IMMEDIATE with busy_timeout=0,
+    // observes SQLITE_BUSY, restores busy_timeout=5000, and notifies parent via busy-observed.
+    const busyObs = await waitForMessage(waiter, "busy-observed", 15000);
+    assert(
+      busyObs.probeError?.retryable === true &&
+        (busyObs.probeError.primaryCode === 5 ||
+          busyObs.probeError.primaryCode === 6),
+      `C4 expected SQLITE_BUSY/LOCKED probe proof, got ${JSON.stringify(busyObs.probeError)}`,
+    );
+    assert(
+      busyObs.restoredBusyTimeoutMs === busyTimeoutMs,
+      `C4 expected restored busy_timeout=${busyTimeoutMs}, got ${busyObs.restoredBusyTimeoutMs}`,
+    );
 
+    // Yield briefly so waiter enters its blocking BEGIN IMMEDIATE under busy_timeout=5000,
+    // then SIGKILL the holder and verify strict event ordering.
+    await delay(25);
+    const holderKilledAtMs = Date.now();
     holder.kill("SIGKILL");
     const holderExit = await waitExit(holder);
     assert(
@@ -1162,6 +1813,19 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       "C4 surviving waiter must commit cleanly",
     );
 
+    const waiterCommittedAtMs = waiterRes.committedAtMs;
+    const eventOrderValid =
+      typeof holderLockedAtMs === "number" &&
+      typeof busyObs.observedAtMs === "number" &&
+      typeof waiterCommittedAtMs === "number" &&
+      holderLockedAtMs <= busyObs.observedAtMs &&
+      busyObs.observedAtMs <= holderKilledAtMs &&
+      holderKilledAtMs <= waiterCommittedAtMs;
+    assert(
+      eventOrderValid,
+      `C4 event order invalid: locked=${holderLockedAtMs}, busyObserved=${busyObs.observedAtMs}, killed=${holderKilledAtMs}, committed=${waiterCommittedAtMs}`,
+    );
+
     expectedCounts[holderId] = 0;
     expectedCounts[waiterId] = 1;
     accounting.rolledBack = 1;
@@ -1172,6 +1836,15 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       waiterPid: waiterRes.pid,
       waiterExit,
       waiterStatus: "resumed-and-committed",
+      contentionProbe: busyObs.probeError,
+      restoredBusyTimeoutMs: busyObs.restoredBusyTimeoutMs,
+      eventOrderMs: {
+        holderLockedAtMs,
+        busyObservedAtMs: busyObs.observedAtMs,
+        holderKilledAtMs,
+        waiterCommittedAtMs,
+        eventOrderValid,
+      },
       waiterLatencyMs: Number((waiterRes.latenciesMs[0] ?? 0).toFixed(3)),
       waiterBusyErrors: waiterRes.busyErrors,
       waiterLockedErrors: waiterRes.lockedErrors,
@@ -1194,7 +1867,7 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
   const report = {
     scenario,
     runId,
-    dbPath: safePath,
+    dbRef: sanitizeDbRef(safePath, harnessRoot),
     pragmasBefore,
     pragmasAfterRecovery: recoveryCheck.pragmas,
     walShmBeforeRecovery,
@@ -1322,16 +1995,32 @@ async function runLeaseModelChecks() {
       "retain",
     ],
   ];
+  const results = [];
   for (const [name, input, expected] of cases) {
     const actual = decide(input);
     assert(actual === expected, `${name}: expected ${expected}, got ${actual}`);
+    results.push({ scenario: name, expected, actual, passed: true });
     await logEvent("phase_d_model_case", { scenario: name, result: actual });
   }
   await logEvent("phase_d_limitation", {
     message:
       "Phase D here validates decision logic only. It does not validate Antigravity process identity, cross-platform PID/start-time inspection, or a real atomic database lease race.",
   });
-  return { mode: "model-only", passed: true };
+  return { mode: "model-only", passed: true, cases: results };
+}
+
+async function archiveEvidenceReport(experimentId, reportPayload) {
+  const reportsDir = join(scriptDir, "reports");
+  await mkdir(reportsDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const fileName = `tu2-bc-report-${stamp}-${experimentId.slice(0, 8)}.json`;
+  const reportPath = join(reportsDir, fileName);
+  await writeFile(
+    reportPath,
+    JSON.stringify(reportPayload, null, 2) + "\n",
+    "utf8",
+  );
+  return { fileName, relativePath: `experiments/tu-2/reports/${fileName}` };
 }
 
 async function main() {
@@ -1339,6 +2028,8 @@ async function main() {
 
   const { busyTimeoutMs, repetitions } = validateParentArgs(args);
   const experimentId = randomUUID();
+  const startedAt = new Date().toISOString();
+  const startedPerf = now();
   const rawRoot = await mkdtemp(join(tmpdir(), "kg-tu2-"));
   const harnessRoot = realpathSync(rawRoot);
   logFilePath = join(harnessRoot, "harness.log");
@@ -1354,71 +2045,141 @@ async function main() {
   process.once("SIGINT", () => void onSignal("SIGINT"));
   process.once("SIGTERM", () => void onSignal("SIGTERM"));
 
+  const envSummary = {
+    nodeVersion: process.version,
+    platform: platform(),
+    osRelease: release(),
+    arch: arch(),
+  };
+
   await logEvent("experiment_start", {
     experimentId,
-    harnessRoot,
-    environment: {
-      node: process.version,
-      platform: platform(),
-      release: release(),
-      arch: arch(),
-      tmpdir: realpathSync(tmpdir()),
+    environment: envSummary,
+    config: {
+      busyTimeoutMs,
+      repetitions,
+      b5HoldMarginMs: B5_HOLD_MARGIN_MS,
     },
-    config: { busyTimeoutMs, repetitions },
     warning:
       "Disposable temporary databases only; never point this harness at a V1 or V2 project database.",
   });
 
   let allPassed = false;
+  let phaseB = null;
+  let phaseB5 = null;
+  let phaseC = null;
+  let phaseD = null;
+  let fatalError = null;
+
   try {
-    const phaseB = await runPhaseB(harnessRoot, busyTimeoutMs, repetitions);
-    const phaseC = await runPhaseC(harnessRoot, busyTimeoutMs);
-    const phaseD = await runLeaseModelChecks();
+    phaseB = await runPhaseB(harnessRoot, busyTimeoutMs, repetitions);
+    phaseB5 = await runPhaseB5BusyOverflow(harnessRoot, busyTimeoutMs);
+    phaseC = await runPhaseC(harnessRoot, busyTimeoutMs);
+    phaseD = await runLeaseModelChecks();
 
-    allPassed = phaseB.passed && phaseC.passed && phaseD.passed;
-    await logEvent("summary", {
-      experimentId,
-      allPassed,
-      phaseB: { passed: phaseB.passed, comparison: phaseB.comparison },
-      phaseC: {
-        passed: phaseC.passed,
-        scenarios: phaseC.results.map((r) => ({
-          scenario: r.scenario,
-          passed: r.passed,
-        })),
-      },
-      phaseD,
-    });
-
-    if (!allPassed) {
-      process.exitCode = 1;
-      await logEvent("evidence_preserved", {
-        reason: "One or more checks failed.",
-        harnessRoot,
-        logFile: logFilePath,
-      });
-    }
+    allPassed =
+      phaseB.passed && phaseB5.passed && phaseC.passed && phaseD.passed;
   } catch (err) {
     await killAllActiveWorkers();
-    process.exitCode = 1;
-    await logEvent("experiment_error", {
+    fatalError = {
       message: err?.message ?? String(err),
-      stack: err?.stack ?? null,
+    };
+    await logEvent("experiment_error", {
+      message: fatalError.message,
       preservedRoot: harnessRoot,
-      logFile: logFilePath,
     });
-  } finally {
-    if (allPassed) {
-      logFilePath = null;
-      await rm(harnessRoot, { recursive: true, force: true });
-      console.log(
-        `Temporary experiment directory removed after full pass: ${harnessRoot}`,
-      );
-    } else {
-      console.error(
-        `Temporary experiment directory PRESERVED for diagnosis: ${harnessRoot}`,
-      );
-    }
+  }
+
+  const finishedAt = new Date().toISOString();
+  const durationMs = Number((now() - startedPerf).toFixed(2));
+  const sqliteVersion =
+    phaseB?.runs?.[0]?.initPragmas?.sqliteVersion ??
+    phaseB5?.subCases?.noRetry?.initPragmas?.sqliteVersion ??
+    phaseC?.results?.[0]?.pragmasBefore?.sqliteVersion ??
+    null;
+
+  const archivedReport = {
+    schemaVersion: "tu2-bc-report-v1",
+    experimentId,
+    startedAt,
+    finishedAt,
+    durationMs,
+    environment: {
+      ...envSummary,
+      sqliteVersion,
+    },
+    config: {
+      busyTimeoutMs,
+      repetitions,
+      b5HoldDurationMs: busyTimeoutMs + B5_HOLD_MARGIN_MS,
+      pragmasTarget: {
+        journalMode: "wal",
+        synchronous: "NORMAL (1)",
+        busyTimeoutMs,
+        foreignKeys: "ON (1)",
+      },
+      retryPolicy: {
+        boundedMaxAttempts: 8,
+        phaseBRetryDeadlineMs: 10000,
+        phaseB5RetryDeadlineMs: busyTimeoutMs + B5_HOLD_MARGIN_MS + 10000,
+        backoff: "min(250, 8 * 2^attempt) + random(0..16) ms",
+        retryableSqlitePrimaryCodes: [5, 6],
+      },
+    },
+    verdict: {
+      phaseB: phaseB?.passed ?? false,
+      phaseB5BusyOverflow: phaseB5?.passed ?? false,
+      phaseC: phaseC?.passed ?? false,
+      phaseDModelOnly: phaseD?.passed ?? false,
+      overallHarnessPassed: allPassed,
+      tu2OverallStatus: "OPEN_PENDING_PHASE_A_AND_REAL_PHASE_D",
+    },
+    fatalError,
+    phaseB,
+    phaseB5,
+    phaseC,
+    phaseD,
+  };
+
+  const archived = await archiveEvidenceReport(experimentId, archivedReport);
+  await logEvent("summary", {
+    experimentId,
+    allPassed,
+    archivedReport: archived.relativePath,
+    verdict: archivedReport.verdict,
+    phaseBTotals: phaseB?.totals ?? null,
+    phaseBComparison: phaseB?.comparison ?? null,
+    phaseB5: phaseB5
+      ? {
+          passed: phaseB5.passed,
+          noRetryPassed: phaseB5.subCases.noRetry.passed,
+          boundedRetryPassed: phaseB5.subCases.boundedRetry.passed,
+        }
+      : null,
+    phaseC: phaseC
+      ? {
+          passed: phaseC.passed,
+          scenarios: phaseC.results.map((r) => ({
+            scenario: r.scenario,
+            passed: r.passed,
+          })),
+        }
+      : null,
+    phaseD: phaseD ? { mode: phaseD.mode, passed: phaseD.passed } : null,
+  });
+
+  if (allPassed) {
+    logFilePath = null;
+    await rm(harnessRoot, { recursive: true, force: true });
+    console.log(
+      `Temporary experiment directory removed after full pass. Archived JSON evidence: ${archived.relativePath}`,
+    );
+  } else {
+    process.exitCode = 1;
+    console.error(
+      `Temporary experiment directory PRESERVED for diagnosis: ${harnessRoot}`,
+    );
+    console.error(`Archived JSON evidence: ${archived.relativePath}`);
   }
 }
 
