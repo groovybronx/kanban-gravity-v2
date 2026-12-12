@@ -1,25 +1,25 @@
 # Kanban Gravity V2 — Architecture Decisions & Open Questions
 
-> **Purpose:** Consolidated Architecture Decision Records (ADRs) and unresolved Product-Owner / Technical decisions. Every major architectural choice lists options, trade-offs, reversibility, and whether Product-Owner approval is required before implementation.
+> **Purpose:** Consolidated Architecture Decision Records (ADRs) and unresolved Product-Owner / Technical decisions. Every major architectural choice classifies whether it is a **Product Vision Invariant**, a **Recommended Unapproved Decision**, a **Technical Assumption Awaiting Investigation**, or a **Target Implementation Requirement** — none is currently `Approved` by the Product Owner or `Implemented`.
 
 ---
 
 ## 1. Architecture Decision Records (Summary Matrix)
 
-| ID         | Decision Topic                      | Recommended Option                                                                               | Reversible? | PO Approval Required?                 |
-| :--------- | :---------------------------------- | :----------------------------------------------------------------------------------------------- | :---------- | :------------------------------------ |
-| **ADR-01** | Authoritative Task Business Stage   | `Task.columnId` → `WorkflowColumn.role` only (drop stored `taskStatus`)                          | Medium      | Confirmed by Vision (§3.2)            |
-| **ADR-02** | Persistence Architecture            | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`, pending `TU-2`)                    | Hard        | **Yes (Tech/Arch, `TU-2`)**           |
-| **ADR-03** | Dynamic Memory Storage              | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                 | Medium      | **Yes (`POD-06` / `POD-07`)**         |
-| **ADR-04** | Memory Governance & V1 Notes        | Unify Notes into Memory (`reference` theme) + tiered approval policy (`POD-04`, `POD-06`)        | Medium      | **Yes (`POD-04` / `POD-06`)**         |
-| **ADR-05** | Search Architecture                 | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by `TU-4`)        | Easy        | No (`TU-4` benchmark gate)            |
-| **ADR-06** | Session Continuity & Crash Recovery | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + boot/lease recovery             | Medium      | Confirmed by Vision (§6)              |
-| **ADR-07** | Context Transparency                | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)   | Easy        | Confirmed by Vision (§7)              |
-| **ADR-08** | Server-Side Authorization           | Unconditional domain guards + host isolation / out-of-band UI IPC (`TU-1`, no HTML tokens)       | Medium      | **Yes (`POD-09`, host check `TU-1`)** |
-| **ADR-09** | MCP Contract Evolution              | Clean V2 contract (25 model tools + 12 UI-only tools = 37 total), optional V1 shim flag          | Medium      | **Yes (`POD-11`)**                    |
-| **ADR-10** | Orphaned V1 Runs Migration          | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                   | Easy        | **Yes (`POD-10`)**                    |
-| **ADR-11** | UI State Sync & Navigation          | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries | Medium      | **Yes (`POD-01`)**                    |
-| **ADR-12** | Plugin Distribution                 | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)       | Easy        | No                                    |
+| ID         | Decision Topic                      | Classification                                    | Recommended Option                                                                                        | Reversible? | PO / Technical Gate                                     |
+| :--------- | :---------------------------------- | :------------------------------------------------ | :-------------------------------------------------------------------------------------------------------- | :---------- | :------------------------------------------------------ |
+| **ADR-01** | Authoritative Task Business Stage   | **Product Vision Invariant**                      | `Task.columnId` → `WorkflowColumn.role` only (drop stored `taskStatus`)                                   | Medium      | Vision baseline (§3.2); column config pending `POD-03`  |
+| **ADR-02** | Persistence Architecture            | **Recommended + Tech Assumption (`TU-2`)**        | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`, pending `TU-2`)                             | Hard        | **Tech gate `TU-2`** + `POD-03`/`POD-10` schema details |
+| **ADR-03** | Dynamic Memory Storage              | **Recommended (Unapproved)**                      | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                          | Medium      | **Pending PO (`POD-06` / `POD-07`)**                    |
+| **ADR-04** | Memory Governance & V1 Notes        | **Recommended (Unapproved)**                      | Unify Notes into Memory (`reference` theme) + tiered `(status, reliability)` approval (`POD-04`/`POD-06`) | Medium      | **Pending PO (`POD-04` / `POD-06`)**                    |
+| **ADR-05** | Search Architecture                 | **Technical Assumption (`TU-4`)**                 | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by `TU-4`)                 | Easy        | **Tech gate `TU-4` benchmark** (Post-Milestone-1/M2)    |
+| **ADR-06** | Session Continuity & Crash Recovery | **Product Vision Invariant + Tech (`TU-2`)**      | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + `bootId`/lease recovery                  | Medium      | Vision baseline (§6); multi-process lease check `TU-2`  |
+| **ADR-07** | Context Transparency                | **Product Vision Invariant**                      | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)            | Easy        | Vision baseline (§7); retention pending `POD-12`        |
+| **ADR-08** | Server-Side Authorization           | **Target Requirement + Tech Assumption (`TU-1`)** | Target invariant guards + verified host isolation or authenticated local UI IPC (`TU-1`, no HTML tokens)  | Medium      | **Blocking: Tech `TU-1` + PO `POD-09`**                 |
+| **ADR-09** | MCP Contract Evolution              | **Recommended (Unapproved Target Contract)**      | Target 37-tool V2 contract (`25` model + `12` UI-only planned; not yet implemented), optional alias flag  | Medium      | **Pending PO (`POD-11`)** + `TU-1` for `ui_*` boundary  |
+| **ADR-10** | Orphaned V1 Runs Migration          | **Recommended (Unapproved)**                      | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                            | Easy        | **Pending PO (`POD-10`)**                               |
+| **ADR-11** | UI State Sync & Navigation          | **Recommended (Unapproved)**                      | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries          | Medium      | **Pending PO (`POD-01`)** + `TU-1` / `TU-3`             |
+| **ADR-12** | Plugin Distribution                 | **Target Implementation Requirement**             | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)                | Easy        | Engineering delivery requirement (no PO blocker)        |
 
 ---
 
@@ -84,15 +84,17 @@
 
 ### ADR-08: Server-Side Authorization & Host Capability Verification
 
-- **Recommended Option:** Implement unconditional service-layer `AuthorizationService` invariants (blocking model-tool endpoints from approving memory, approving runs, moving to `done`, or running shell commands) **without** relying on UI metadata or HTML-embedded temporary tokens (since `ui://` MCP resources are readable via `resources/read`). For privileged `ui_*` operations, gate on verified Antigravity host isolation (`TU-1`) or, if `stdio` cannot isolate callers, move privileged human actions to a dedicated localhost authenticated IPC endpoint injected outside `resources/read`.
-- **Alternatives:** Rely exclusively on Antigravity client-side `_meta.ui.visibility` filtering (V1 approach—unverified server-side) or HTML-embedded tokens (unsafe against `resources/read`).
+- **Classification:** Target Implementation Requirement (`AuthorizationService` invariants — **implementation & tests pending**) + Technical Assumption (`TU-1` host isolation / IPC).
+- **Recommended Option:** Target unconditional service-layer `AuthorizationService` invariants (blocking model-tool endpoints from approving memory, approving runs, moving to `done`, or running shell commands) **without** relying on UI metadata or HTML-embedded temporary tokens (since `ui://` MCP resources are readable via `resources/read`). For privileged `ui_*` operations, gate on verified Antigravity host isolation + confirmation (`TU-1`) or, if `stdio` cannot isolate callers, design an authenticated localhost IPC endpoint whose secret delivery never passes through `resources/read` (and block sensitive operations if `TU-1` proves neither is trustworthy).
+- **Alternatives:** Rely exclusively on Antigravity client-side `_meta.ui.visibility` filtering (V1 approach—**not** proof of server-side authorization) or HTML-embedded tokens (unsafe against `resources/read`).
 - **Trade-offs:** Slightly more IPC complexity if `TU-1` fails host isolation, but prevents fabricated security guarantees.
-- **Reversibility:** Medium. **PO / Tech Investigation Required:** Verify Antigravity host behavior (`TU-1`).
+- **Reversibility:** Medium. **PO / Tech Gate Required:** Verify Antigravity host behavior (`TU-1`) + approve `POD-09`.
 
-### ADR-09: Clean V2 MCP Contract vs. V1 Compatibility Shim
+### ADR-09: Target V2 MCP Contract (37 Planned Tools) vs. V1 Compatibility Shim
 
-- **Recommended Option:** Ship the clean 37-tool V2 MCP contract (25 model tools across 6 namespaces + 12 UI-only tools) without V1 aliases enabled by default; optionally support a `--legacy-aliases` CLI flag only if external scripts require transition time.
-- **Rationale:** Eliminates V1's 42-tool bloat and prevents models from calling deprecated `kanban_create_card` / `knowledge_propose_decision` alongside V2 tools.
+- **Classification:** Recommended Target Contract (Unapproved — pending `POD-11`; neither implemented nor empirically validated).
+- **Recommended Option:** Design toward the clean 37-tool target V2 MCP contract (25 model tools across 6 namespaces + 12 UI-only operations conditional on `TU-1` / `POD-09`) without V1 aliases enabled by default; optionally support a `--legacy-aliases` CLI flag only if external scripts require transition time.
+- **Rationale:** Eliminates V1's 42-tool bloat and prevents models from calling deprecated `kanban_create_card` / `knowledge_propose_decision` alongside V2 tools. Note: marking a tool `["app"]` in the target catalog expresses intended visibility, **not** a technically verified host security boundary until `TU-1` passes.
 - **Alternatives:** Enable both V1 and V2 tools simultaneously by default (doubles tool schema token cost and causes model confusion).
 - **Reversibility:** Medium. **PO Approval Required:** **Yes.**
 

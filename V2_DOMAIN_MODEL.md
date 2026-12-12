@@ -115,12 +115,23 @@ erDiagram
 
 ### 3.5 `EntityLink`
 
-- **Responsibility:** Typed, referentially integral relationship graph across `task`, `idea`, and `memory` entities (`M:N`).
-- **Ownership:** Respective domain services via `LinkRepository`.
-- **Attributes:** `id`, `projectId` (FK), `sourceType` (`task | idea | memory`), `sourceId`, `targetType` (`task | idea | memory`), `targetId`, `relation` (`derived_from | implements | relates_to | blocks | evidences`), `createdBy`, `createdAt`.
-- **Invariants:**
-  - Self-links and duplicate `(projectId, sourceType, sourceId, targetType, targetId, relation)` tuples are rejected.
-  - **Memory–Task & Memory–Idea Relationship Rule:** One `MemoryEntry` can link to **multiple** `Task`s and `Idea`s (`M:N`), and one `Task` can link to multiple `MemoryEntry` items. Creating a `Task` or `Idea` from a `MemoryEntry` creates `EntityLink(task|idea, "implements" | "derived_from" | "relates_to", memory)` and **never modifies, converts, deletes, or drops provenance/revision history** from the `MemoryEntry`. Links persist across archival.
+- **Responsibility:** Typed, integrity-enforced relationship graph across `task`, `idea`, and `memory` entities (`M:N`).
+- **Ownership:** Respective domain services via `LinkRepository` (inside `SqliteTransactionManager` `BEGIN IMMEDIATE` transactions).
+- **Attributes:** `id`, `projectId` (FK → `projects.id`), `sourceType` (`task | idea | memory`), `sourceId`, `targetType` (`task | idea | memory`), `targetId`, `relation` (`derived_from | implements | relates_to | blocks | evidences | depends_on | refines`), `createdBy`, `createdAt`.
+- **Canonical Relationship Directions (Derived Entity → Source/Authority):**
+  - `Idea → MemoryEntry`: `derived_from` (when an Idea is created from a Memory insight; `relates_to` or `evidences` for lateral exploration linkage).
+  - `Task → Idea`: `derived_from` (set by `idea_promote`).
+  - `Task → MemoryEntry`: `implements` (authoritative standard/requirement implementation; `derived_from` or `evidences` where applicable).
+  - Symmetric / intra-domain links (`Task → Task`, `MemoryEntry → MemoryEntry`): `relates_to`, `blocks`, `depends_on`, `refines`, `evidences`.
+- **Polymorphic Referential Integrity Strategy (No Native Multi-Target SQL FKs):**
+  Because SQLite foreign keys cannot reference multiple target tables from `(target_type, target_id)` or `(source_type, source_id)`, referential integrity is enforced through **three complementary mechanisms**:
+  1. **Relational SQL Constraints:** `CHECK (source_type != target_type OR source_id != target_id)` prevents self-links; `UNIQUE(project_id, source_type, source_id, target_type, target_id, relation)` prevents duplicate edges.
+  2. **Transactional Service & Trigger Validation:** Inside `BEGIN IMMEDIATE`, `LinkRepository` verifies existence of both endpoints within the same `project_id`, backed by SQLite `BEFORE INSERT` / `BEFORE UPDATE` triggers querying `tasks`, `ideas`, and `memory_entries` (`RAISE(ABORT, 'ORPHAN_ENTITY_LINK')` if missing).
+  3. **Cycle Prevention & Lifecycle Guarantees:**
+     - **Acyclicity:** `LinkRepository` executes iterative DFS reachability checks before inserting directed causal edges (`derived_from`, `blocks`, `depends_on`), rejecting cycles with `CYCLE_DETECTED`.
+     - **Archival & Restoration:** Archiving or restoring a `Task`, `Idea`, or deprecating a `MemoryEntry` **preserves all `EntityLink` rows intact**; filtered active queries simply exclude archived targets when requested.
+     - **Permanent Deletion:** `MemoryEntry` cannot be hard-deleted via normal operations (only deprecated/superseded). When a human permanently deletes a `Task` (`ui_task_delete`), `TaskService` runs `DELETE FROM entity_links` in the same transaction (enforced additionally by `AFTER DELETE` cleanup triggers on `tasks`, `ideas`, and `memory_entries` so dangling edges cannot survive) and captures removed-link references in an audit `TimelineEvent`.
+- **Memory–Task & Memory–Idea Preservation Rule:** One `MemoryEntry` can link to **multiple** `Task`s and `Idea`s (`M:N`), and creating an `Idea` or `Task` from a `MemoryEntry` **never converts, deletes, or drops provenance/revision history from** the `MemoryEntry`. (Distinction: creating an entity from Memory links to immutable knowledge; promoting an `Idea` transitions the `Idea`'s own lifecycle to `promoted` while still preserving its identity and history.)
 
 ### 3.6 `MemoryThemeSchema`
 
@@ -137,12 +148,13 @@ erDiagram
   - `id` (`mem-*` or preserved `dec-*`), `projectId` (FK), `themeId`, `schemaVersion`, `canonicalKey` (normalized deterministic key for dup/conflict matching).
   - `title`, `payloadJson` (validated against `MemoryThemeSchema`), `tags[]`.
   - `status`: `proposed | active | deprecated | superseded | rejected`.
-  - `reliability`: `observed | verified | approved`.
-  - `humanVerified` (`boolean`), `approvedBy` (`string | null`), `approvedAt` (`timestamp | null`).
+  - `reliability`: `observed | verified | approved` (sole authoritative reliability dimension; replaces redundant V1/early `humanVerified` flag).
+  - `approvedBy` (`string | null`), `approvedAt` (`timestamp | null`).
   - `supersededById` (`string | null`, FK self-ref), `currentRevision` (`int >= 1`).
   - `pinned` (`boolean`), `legacyId` (`string | null`), `createdBy`, `updatedBy`, `createdAt`, `updatedAt`.
 - **Attributes (`MemoryConflict`):** `id`, `projectId`, `entryAId`, `entryBId`, `conflictType` (`duplicate_candidate | semantic_contradiction | canonical_key_collision`), `reason`, `status` (`open | resolved | dismissed`), `resolutionNote`, `resolvedBy`, `createdAt`, `resolvedAt`.
 - **Invariants:**
+  - **Approval Metadata Invariant:** `(reliability = 'approved') <=> (approvedBy IS NOT NULL AND approvedAt IS NOT NULL)` (enforced via SQL `CHECK` constraint and `MemoryService`).
   - Only `active` (and `verified`/`approved`, or explicitly requested `observed`) entries feed normal agent retrieval; `rejected`, `deprecated`, and `superseded` entries stay excluded from active context while remaining inspectable in history.
   - Agents can **never** overwrite an `approved` entry silently; corrections on governed/`approved` entries create a pending revision or `proposed` replacement requiring human review.
   - Superseding chains are strictly acyclic (DAG check before commit).

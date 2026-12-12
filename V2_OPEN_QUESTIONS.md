@@ -12,7 +12,7 @@
 
 - **Context:** In V1, `cards(type="note")` serves as both a general scratchpad and a knowledge injection mechanism (`pinned: true` surfaces in `project_get_context`), bypassing `Decision` human approval.
 - **Options:**
-  - **Option A (Recommended):** Unify Notes and Decisions into **Dynamic Project Memory** (`MemoryEntry`), mapping V1 Notes to theme `reference` (`human_verified = false` until reviewed) and deprecating standalone `Note` cards.
+  - **Option A (Recommended):** Unify Notes and Decisions into **Dynamic Project Memory** (`MemoryEntry`), mapping V1 Notes to theme `reference` (`reliability = "observed"`, `approvedBy = null` until reviewed) and deprecating standalone `Note` cards.
   - **Option B:** Keep lightweight unreviewed `Note` scratchpads outside `MemoryEntry`, but **forbid** them from injecting into `project_get_context` unless promoted to `MemoryEntry`.
 - **Decision Needed:** Should V2 eliminate `Note` as a separate tab/card type in favor of `Memory` (`reference` / `troubleshooting` themes), or retain a non-authoritative scratchpad?
 
@@ -63,20 +63,28 @@
 
 - **Context:** V1 serializes writes via an in-process `enqueue()` promise queue, assuming a single MCP server process per `dataDir`.
 - **Runtime assumptions requiring empirical verification:**
-  1. Does Antigravity spawn one MCP server per workspace window or one shared server globally across windows pointing to `${PLUGIN_DATA}`?
-  2. How do multiple concurrent Node `DatabaseSync` (`WAL`, `busy_timeout = 5000`, `BEGIN IMMEDIATE`) processes behave under simultaneous writes to the same project?
-  3. How cleanly does `bootId` + heartbeat lease recovery detect interrupted `ExecutionRun`s after `SIGKILL` / host crash without colliding with a live second window?
-- **Smallest Practical Experiment:** Spawn two concurrent Node `DatabaseSync` child processes against a shared temp `kanban_v2.db` running parallel `BEGIN IMMEDIATE` transactions + abrupt `SIGKILL` mid-run, and inspect Antigravity's plugin process spawning behavior across two open IDE windows.
+  1. Actual Antigravity process topology: one MCP server per workspace window vs. one shared server globally across windows pointing to `${PLUGIN_DATA}`?
+  2. Two independent Node `DatabaseSync` processes writing concurrently to a shared SQLite database in `WAL` mode (`busy_timeout = 5000`, `BEGIN IMMEDIATE`).
+  3. `SQLITE_BUSY` handling and jittered retry policy under contention.
+  4. Abrupt `SIGKILL` recovery (`PRAGMA quick_check`, WAL integrity, zero lost committed writes).
+  5. `bootId` + PID + heartbeat lease recovery: recovering crashed runs cleanly while **never falsely interrupting a still-live execution owned by another active process**.
+- **Smallest Practical Experiment (Spec Only):** Spawn two independent Node `DatabaseSync` (`>= 22.13.0`) child processes against a shared temp `kanban_v2.db` in `WAL` mode running parallel `BEGIN IMMEDIATE` transactions, abruptly terminate Process A mid-run with `SIGKILL` while Process B maintains active heartbeats, verify `PRAGMA quick_check`, lease recovery of only Process A's dead run, and zero false recovery of Process B's live run — alongside inspecting Antigravity's plugin process tree across two open IDE windows.
 
 ### TU-3: Cross-Platform Workspace Folder Selection
 
 - **Context:** V1 `kanban_pick_workspace` runs macOS `osascript` and errors on Linux/Windows.
-- **Investigation:** Check if Antigravity's host exposes a native folder-picker RPC; otherwise standardize OS fallbacks (`zenity`/`kdialog` on Linux, PowerShell `FolderBrowserDialog` on Windows) plus server-validated typed path input.
+- **Expected Cross-Platform Specification to Verify:**
+  - **Native Host Picker Check:** Verify whether Antigravity `ext-apps` exposes a host folder-picker RPC; if so, prefer it across all OSes.
+  - **Fallback Matrix:** macOS (`osascript` folder prompt), Linux (`zenity` / `kdialog`), Windows (PowerShell `FolderBrowserDialog`).
+  - **Validation, Cancellation & Headless Behavior:** User cancellation returns `{ cancelled: true, path: null }` without error; server validates selected paths exist and are directories; headless / remote SSH / CI / missing-GUI-tool environments fall back deterministically to validated manual path input in UI/settings (`{ fallbackRequired: true, reason }`).
 
 ### TU-4: Lexical (`FTS5`) vs. Semantic Memory Search Benchmark Gate
 
 - **Context:** V1 used substring matching (`searchBoardKnowledge`) and had unused FTS5 (`fts_entries`).
-- **Uncertainty:** Confirm via benchmark/retrieval evaluation whether SQLite FTS5 (`bm25` + prefix/trigram + canonical keys + structural facets) meets V2 memory retrieval and duplicate-detection accuracy without introducing native embedding extensions (`sqlite-vec` / ONNX). _(Note: Operational `ContextSnapshot` retention sizing is tracked as `POD-12` + engineering benchmark, not `TU-4`.)_
+- **Reproducible Benchmark Specification (Across All 7 Initial Themes):**
+  - Build a reproducible offline corpus (`200+` realistic `MemoryEntry` items balanced across `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`, `reference`, `troubleshooting`) containing known exact duplicates, synonymous paraphrases, and semantic contradictions without identical phrasing.
+  - Measure: (1) top-k recall (`k = 5, 10`), (2) duplicate detection rate, (3) semantic contradiction candidate detection rate, (4) false positives & false negatives, (5) P50/P95 search latency, and (6) behavior with synonyms and paraphrases.
+  - **Gate Rule:** Do **not** introduce vector databases or native embedding extensions unless measurable benchmark results demonstrate lexical `FTS5` + canonical keys + structural facets fail acceptance thresholds. _(Note: Operational `ContextSnapshot` retention sizing is tracked in `POD-12`, not `TU-4`.)_
 
 ---
 

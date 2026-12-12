@@ -49,7 +49,7 @@ Each Project configures:
 
 - **Workflow Preset / Columns:** Initialized from `Simple` (`To Do`, `In Progress`, `Review`, `Done`) or customized columns with validated `WorkflowColumn.role` mappings.
 - **Supervision Profile:**
-  - _Governed Memory Themes_ (default: `architecture`, `domain_rule`, `constraint`, `requirement`) always require human approval before gaining `approved` authority.
+  - _Governed Memory Themes_ (default: `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`) always require human approval before gaining `approved` authority.
   - _Operational Memory Themes_ (default: `reference`, `troubleshooting`) may be marked `verified` by agents when backed by evidence, with optional human review queue visibility.
 - **Default Context Budget:** Default token budget (e.g., `6000` tokens) for `project_get_context` and `session_start`.
 
@@ -143,7 +143,7 @@ stateDiagram-v2
   - Creates explicit `EntityLink(task, "derived_from", idea)` relationships.
   - Preserves the original Idea's identity (`id`), `explorationNotes`, `TimelineEvent`s, and `Conversation` history intact (never converted into or replaced by a Task).
 - **Restoration:** Archived Ideas can be restored anytime (`idea_update(archived: false)`), returning to `promoted` if linked `derived_from` tasks exist, or `captured` (or `exploring` if `explorationNotes` is non-empty).
-- **Relationships with Memory:** Ideas can link to `MemoryEntry` items (`EntityLink(idea, "relates_to" | "evidences", memory)`) when exploration uncovers durable constraints or architectural trade-offs.
+- **Relationships with Memory:** Ideas created from or linked to `MemoryEntry` items use explicit typed links (`EntityLink(idea, "derived_from", memory)` when derived from memory, or `EntityLink(idea, "relates_to" | "evidences", memory)` during exploration), keeping the `MemoryEntry`, its provenance, and its revisions intact across Idea promotion and archival.
 
 ---
 
@@ -177,8 +177,8 @@ Every `TimelineEvent` records `actorType` (`human | agent | system`), `actorId`,
   1. **Permanent Meaningful Project Events (`TimelineEvent` `milestone`/`normal`):** Retained indefinitely in active SQLite tables (or optionally cold-archived with intact index headers for multi-year projects).
   2. **Permanent Knowledge History (`MemoryRevision` & source provenance):** Retained indefinitely alongside every `MemoryEntry`.
   3. **Operational Execution Records (`ExecutionRun`, `SessionCheckpoint`):** Retained across active/completed tasks for execution continuity and debugging; never mixed into permanent decision deletion.
-  4. **Temporary / Bulky Snapshots (`ContextSnapshot`, `ContextRetrievalEvent`, `idempotency_keys`):** Governed by a Product-Owner-defined operational cleanup policy (`POD-12`, rather than an arbitrary unapproved cutoff) once execution forensic value expires.
-  5. **Shell Outputs & Technical Artifacts:** `audit` stdout/stderr blobs are size-capped inline at capture time (`actionRunner`) with full logs optionally written to disk artifacts (`<dataDir>/archives/...`), keeping project history fast without losing auditability.
+  4. **Temporary / Bulky Snapshots (`ContextSnapshot`, `ContextRetrievalEvent`, `idempotency_keys`):** Governed by an explicit Product-Owner-configured operational cleanup policy (`POD-12`; default is **non-destructive / disabled archival pruning** until PO selects an explicit retention count/age/size rule).
+  5. **Shell Outputs & Technical Artifacts:** `audit` stdout/stderr blobs are size-capped inline at capture time (`64 KiB` in `actionRunner.ts`, optionally offloaded to `<dataDir>/archives/...`); cold `.jsonl.gz` archival of aged `audit` logs retains SQLite index headers so archived events remain discoverable and restorable on demand without deleting meaningful project history.
 
 ---
 
@@ -198,7 +198,7 @@ flowchart TD
     Nav1 --> O3["Contextual Project Timeline"]
 
     Nav2 --> W1["Board (Lanes / List)"]
-    Nav2 --> W2["Ideas Library (Inbox / Exploring / Planned / Converted)"]
+    Nav2 --> W2["Ideas Library (Captured / Exploring / Promoted / Archived)"]
     Nav2 --> W3["Task & Idea Detail Drawers (incl. Entity Timeline & Secondary Agent Drawer)"]
 
     Nav3 --> M1["Theme Explorer (Architecture, Rules, Conventions, etc.)"]
@@ -219,7 +219,7 @@ flowchart TD
 1. **Overview:** Concise project landing view. Displays project summary, workspace/Git status, progress across workflow roles, **Attention Queue** (awaiting-review runs, blocked tasks, proposed memory/decisions, open memory contradictions, failed/uncertain instructions), and the **Project Timeline** (filterable by significance/category/actor).
 2. **Work (Central Operational Interface):** Houses two sub-views under one workspace:
    - **Board (`Lanes` / `List`):** The primary Kanban interface for active `Task` management, drag-and-drop or `← / →` progression, WIP telemetry, blocker badges, and stage actions.
-   - **Ideas:** Dedicated triage and exploration list (`Inbox`, `Exploring`, `Planned`, `Converted`, `Archived`) with one-click idea promotion into linked Tasks.
+   - **Ideas:** Dedicated triage and exploration list (`Captured`, `Exploring`, `Promoted`, `Archived`) with one-click idea promotion into linked Tasks (`idea_promote`).
    - **Task / Idea Detail Drawer:** Tabbed inspector (`Details`, `Links & Git`, `History & Agent` where entity Timeline and secondary `ExecutionRun`/`SessionCheckpoint` controls reside).
 3. **Project Memory:** First-class structured knowledge explorer grouped by **Theme**, showing reliability badges (`Observed`, `Verified`, `Approved`), canonical keys, provenance links, full revision history diffs, and the **Approval & Contradiction Queue**.
 4. **Chat:** Unified project-wide (`Project General`) and entity-scoped (`Task` / `Idea`) conversation threads paired with durable `InstructionDispatch` status and explicit human recovery (`Resend` / `Mark Acknowledged` for `delivery_unknown`).
