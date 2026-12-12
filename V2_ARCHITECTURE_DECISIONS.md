@@ -1,25 +1,25 @@
 # Kanban Gravity V2 — Architecture Decisions & Open Questions
 
-> **Purpose:** Consolidated Architecture Decision Records (ADRs) and unresolved Product-Owner / Technical decisions. Every major architectural choice classifies whether it is a **Product Vision Invariant**, a **Product Owner Approved Decision**, a **Recommended Unapproved Decision**, a **Technical Assumption Awaiting Investigation**, or a **Target Implementation Requirement**. Currently only `POD-03` (`Option A`, `2026-12-12`) holds Product Owner approval; zero ADRs are `Implemented`.
+> **Purpose:** Consolidated Architecture Decision Records (ADRs) and unresolved Product-Owner / Technical decisions. Every major architectural choice classifies whether it is a **Product Vision Invariant**, a **Product Owner Approved Decision**, a **Recommended Unapproved Decision**, a **Technical Assumption Awaiting Investigation**, or a **Target Implementation Requirement**. Currently **`POD-03` (`Option A`, `2026-12-12`)** and **`POD-10` (`Option A`, `2026-12-12`)** hold Product Owner approval; zero ADRs are `Implemented`.
 
 ---
 
 ## 1. Architecture Decision Records (Summary Matrix)
 
-| ID         | Decision Topic                      | Classification                                                      | Recommended / Decided Option                                                                                | Reversible? | PO / Technical Gate                                                            |
-| :--------- | :---------------------------------- | :------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------- | :---------- | :----------------------------------------------------------------------------- |
-| **ADR-01** | Authoritative Task Business Stage   | **Product Vision Invariant + PO Approved (`POD-03`, `2026-12-12`)** | `Task.columnId` → `WorkflowColumn.role` (customizable columns, 4 strict roles, min `1 backlog/active/done`) | Medium      | `POD-03` Approved (`2026-12-12`); deletion pending **`POD-02`**; unimplemented |
-| **ADR-02** | Persistence Architecture            | **Recommended + Tech Assumption (`TU-2`)**                          | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`, pending `TU-2`)                               | Hard        | **Tech gate `TU-2`** + **`POD-10`** (`POD-03` resolved)                        |
-| **ADR-03** | Dynamic Memory Storage              | **Recommended (Unapproved)**                                        | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                            | Medium      | **Pending PO (`POD-06` / `POD-07`)**                                           |
-| **ADR-04** | Memory Governance & V1 Notes        | **Recommended (Unapproved)**                                        | Unify Notes into Memory (`reference` theme) + tiered `(status, reliability)` approval (`POD-04`/`POD-06`)   | Medium      | **Pending PO (`POD-04` / `POD-06`)**                                           |
-| **ADR-05** | Search Architecture                 | **Technical Assumption (`TU-4`)**                                   | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by `TU-4`)                   | Easy        | **Tech gate `TU-4` benchmark** (Post-Milestone-1/M2)                           |
-| **ADR-06** | Session Continuity & Crash Recovery | **Product Vision Invariant + Tech (`TU-2`)**                        | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + `bootId`/lease recovery                    | Medium      | Vision baseline (§6); multi-process lease check `TU-2`                         |
-| **ADR-07** | Context Transparency                | **Product Vision Invariant**                                        | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)              | Easy        | Vision baseline (§7); retention pending `POD-12`                               |
-| **ADR-08** | Server-Side Authorization           | **Target Requirement + Tech Assumption (`TU-1`)**                   | Target invariant guards + verified host isolation or authenticated local UI IPC (`TU-1`, no HTML tokens)    | Medium      | **Blocking: Tech `TU-1` + PO `POD-09`**                                        |
-| **ADR-09** | MCP Contract Evolution              | **Recommended (Unapproved Target Contract)**                        | Target 37-tool V2 contract (`25` model + `12` UI-only planned; not yet implemented), optional alias flag    | Medium      | **Pending PO (`POD-11`)** + `TU-1` for `ui_*` boundary                         |
-| **ADR-10** | Orphaned V1 Runs Migration          | **Recommended (Unapproved)**                                        | Nullable `execution_runs.task_id` + preserved `legacy_task_id`                                              | Easy        | **Pending PO (`POD-10`)**                                                      |
-| **ADR-11** | UI State Sync & Navigation          | **Recommended (Unapproved)**                                        | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries            | Medium      | **Pending PO (`POD-01`)** + `TU-1` / `TU-3`                                    |
-| **ADR-12** | Plugin Distribution                 | **Target Implementation Requirement**                               | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)                  | Easy        | Engineering delivery requirement (no PO blocker)                               |
+| ID         | Decision Topic                      | Classification                                                      | Recommended / Decided Option                                                                                 | Reversible? | PO / Technical Gate                                                            |
+| :--------- | :---------------------------------- | :------------------------------------------------------------------ | :----------------------------------------------------------------------------------------------------------- | :---------- | :----------------------------------------------------------------------------- |
+| **ADR-01** | Authoritative Task Business Stage   | **Product Vision Invariant + PO Approved (`POD-03`, `2026-12-12`)** | `Task.columnId` → `WorkflowColumn.role` (customizable columns, 4 strict roles, min `1 backlog/active/done`)  | Medium      | `POD-03` Approved (`2026-12-12`); deletion pending **`POD-02`**; unimplemented |
+| **ADR-02** | Persistence Architecture            | **Recommended + Tech Assumption (`TU-2`)**                          | Modular monolith + normalized SQLite DAOs (`BEGIN IMMEDIATE`, pending `TU-2`)                                | Hard        | **Tech gate `TU-2`** (`POD-03` & `POD-10` approved)                            |
+| **ADR-03** | Dynamic Memory Storage              | **Recommended (Unapproved)**                                        | Schema-validated `payloadJson` + `MemoryThemeSchema` registry + `MemoryRevision`                             | Medium      | **Pending PO (`POD-06` / `POD-07`)**                                           |
+| **ADR-04** | Memory Governance & V1 Notes        | **Recommended (Unapproved)**                                        | Unify Notes into Memory (`reference` theme) + tiered `(status, reliability)` approval (`POD-04`/`POD-06`)    | Medium      | **Pending PO (`POD-04` / `POD-06`)**                                           |
+| **ADR-05** | Search Architecture                 | **Technical Assumption (`TU-4`)**                                   | SQLite FTS5 (`bm25`) + canonical keys + structural facets (no vector DB, gated by `TU-4`)                    | Easy        | **Tech gate `TU-4` benchmark** (Post-Milestone-1/M2)                           |
+| **ADR-06** | Session Continuity & Crash Recovery | **Product Vision Invariant + Tech (`TU-2`)**                        | Explicit `AgentSession` + `ExecutionRun` + `SessionCheckpoint` + `bootId`/lease recovery                     | Medium      | Vision baseline (§6); multi-process lease check `TU-2`                         |
+| **ADR-07** | Context Transparency                | **Product Vision Invariant**                                        | Explicit `ContextSnapshot` + `ContextRetrievalEvent` (`available/provided/retrieved/reported`)               | Easy        | Vision baseline (§7); retention pending `POD-12`                               |
+| **ADR-08** | Server-Side Authorization           | **Target Requirement + Tech Assumption (`TU-1`)**                   | Target invariant guards + verified host isolation or authenticated local UI IPC (`TU-1`, no HTML tokens)     | Medium      | **Blocking: Tech `TU-1` + PO `POD-09`**                                        |
+| **ADR-09** | MCP Contract Evolution              | **Recommended (Unapproved Target Contract)**                        | Target 37-tool V2 contract (`25` model + `12` UI-only planned; not yet implemented), optional alias flag     | Medium      | **Pending PO (`POD-11`)** + `TU-1` for `ui_*` boundary                         |
+| **ADR-10** | Orphaned V1 Runs Migration          | **PO Approved (`POD-10`, `2026-12-12`) — Unimplemented**            | Nullable `execution_runs.task_id` + `legacy_task_id` mutual exclusion + non-executable historical provenance | Easy        | **`POD-10` Approved (`2026-12-12`)**; implementation & `TU-2` pending          |
+| **ADR-11** | UI State Sync & Navigation          | **Recommended (Unapproved)**                                        | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + scoped cursor/revision queries             | Medium      | **Pending PO (`POD-01`)** + `TU-1` / `TU-3`                                    |
+| **ADR-12** | Plugin Distribution                 | **Target Implementation Requirement**                               | Self-contained bundle in `dist/` (remove `node_modules` symlink from `install-plugin.mjs`)                   | Easy        | Engineering delivery requirement (no PO blocker)                               |
 
 ---
 
@@ -98,12 +98,13 @@
 - **Alternatives:** Enable both V1 and V2 tools simultaneously by default (doubles tool schema token cost and causes model confusion).
 - **Reversibility:** Medium. **PO Approval Required:** **Yes.**
 
-### ADR-10: Migrating Orphaned V1 `AgentRun`s
+### ADR-10: Migrating Orphaned V1 `AgentRun`s _(PO Approved `POD-10`, Option A, `2026-12-12`)_
 
-- **Recommended Option:** Make `execution_runs.task_id` nullable when `legacy_task_id` is populated for V1 runs whose task card was hard-deleted via `kanban_delete_card`.
-- **Alternatives:** Synthesize archived "Tombstone Task" rows in `tasks` for each orphaned `task_id`.
-- **Trade-offs:** Nullable `task_id` (enforced via SQLite `CHECK (task_id IS NOT NULL OR legacy_task_id IS NOT NULL)`) avoids polluting the V2 `tasks` table with fake tasks while preserving 100% of historical runs.
-- **Reversibility:** Easy before cutover. **PO Approval Required:** **Yes.**
+- **Classification:** **Product Owner Approved (`POD-10`, Option A, `2026-12-12`)** — Implementation & technical validation pending (`TU-2`).
+- **Approved Option:** Make `execution_runs.task_id` `NULL` and preserve exact V1 task identity in `legacy_task_id` for V1 runs whose task card was hard-deleted via `kanban_delete_card`, under strict mutual exclusion (`(task_id IS NOT NULL AND legacy_task_id IS NULL) OR (task_id IS NULL AND legacy_task_id IS NOT NULL)`), keeping orphaned runs strictly **non-executable** (non-terminal V1 states map to non-executable `interrupted` while retaining original V1 state) and emitting mandatory `migration_anomalies` rows.
+- **Alternatives:** Synthesize archived "Tombstone Task" rows in `tasks` for each orphaned `task_id` (rejected by `POD-10` Guarantee 5).
+- **Trade-offs:** Strict mutual-exclusion nullable `task_id` avoids polluting `tasks` with artificial cards while preserving 100% of historical runs as read-only inspection records.
+- **Reversibility:** Easy before cutover. **PO Approval:** **`POD-10` Option A approved `2026-12-12`** (5 guarantees locked; implementation and `TU-2` pending).
 
 ---
 
@@ -111,11 +112,11 @@
 
 ### Product-Owner Decisions (`POD-01`–`POD-13`)
 
-Tracked in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) (**`POD-03` Option A `Approved` `2026-12-12`**; remaining 12 items `POD-01`, `POD-02`, `POD-04`–`POD-13` remain `Proposed` / pending PO approval):
+Tracked in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) (**`POD-03` & `POD-10` Option A `Approved` `2026-12-12`**; remaining 11 items `POD-01`, `POD-02`, `POD-04`–`POD-09`, `POD-11`–`POD-13` remain `Proposed` / pending PO approval):
 
 - **Product & UX (`POD-01`–`POD-03`):** 4-tab navigation (`POD-01`, `Proposed`), safe column deletion/reassignment rules (`POD-02`, `Proposed`), and customizable columns mapped to 4 normalized roles (**`POD-03`, `Approved` Option A `2026-12-12`**, unimplemented).
 - **Domain & Memory (`POD-04`–`POD-07`, `POD-13`):** Unifying V1 `Note`s into `MemoryEntry` (`reference`), repeated `Idea` promotion (no internal Idea subtasks) & `Memory ↔ Task` `EntityLink`s (`POD-05`), tiered memory approval & contradiction policy (`POD-06`), V2.0 custom-theme extension boundaries (`POD-07`), and `MemoryEntry → Idea` promotion & tri-entity lineage preservation (`POD-13`).
-- **Supervision, Security, Migration & Retention (`POD-08`–`POD-12`):** Default supervision mode (`POD-08`), privileged human channel isolation pending `TU-1` (`POD-09`), orphaned V1 `AgentRun` migration (`POD-10`), clean 37-tool MCP break vs. `--legacy-aliases` (`POD-11`), and 5-tier operational cleanup vs. historical retention (`POD-12`).
+- **Supervision, Security, Migration & Retention (`POD-08`–`POD-12`):** Default supervision mode (`POD-08`, `Proposed`), privileged human channel isolation pending `TU-1` (`POD-09`, `Proposed`), orphaned V1 `AgentRun` migration (**`POD-10`, `Approved` Option A `2026-12-12`**, unimplemented), clean 37-tool MCP break vs. `--legacy-aliases` (`POD-11`, `Proposed`), and 5-tier operational cleanup vs. historical retention (`POD-12`, `Proposed`).
 
 ### Authoritative Technical Investigations (`TU-1`–`TU-4`)
 

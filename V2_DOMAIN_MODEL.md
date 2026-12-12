@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Definitive Domain Model
 
-> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: Partial (POD-03 Approved 2026-12-12; POD-01, POD-02, POD-04–POD-13 Proposed)` | `Technically Validated: Partial (TU-1–TU-4 Open)` | `Implementation Authorized: No`  
+> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: Partial (POD-03 & POD-10 Approved 2026-12-12; POD-01, POD-02, POD-04–POD-09, POD-11–POD-13 Proposed)` | `Technically Validated: Partial (TU-1–TU-4 Open)` | `Implementation Authorized: No`  
 > **Purpose:** Establish one unambiguous, contradiction-free domain model separating **business state**, **agent execution state**, **durable project knowledge**, **temporary session context**, and **historical events**.
 
 ---
@@ -84,8 +84,8 @@ erDiagram
   - **Strict Role Enum & Multiplicity (Rules 3–4):** Every column maps to exactly one of the four normalized roles (`backlog | active | review | done`); arbitrary user-defined roles are forbidden, while multiple columns may share the same role.
   - **Display Name Isolation:** A column’s display `title` never determines business stage semantics; agents and backend services rely strictly on `WorkflowColumn.role`.
   - **Advisory WIP Limits (Rule 6):** `wipLimit` is optional and advisory only; exceeding it emits a warning (`wipWarning`) without blocking `task_move`.
-  - **Stage Actions Governance (Rule 7):** Configured `agent_prompt` or `shell_command` stage actions on column entry never bypass `AuthorizationService`, supervision rules, or approval requirements (`shell_command` remains human-gated via `TU-1` / `POD-09`).
-  - **Role Change & Deletion Integrity (Rule 8 & pending `POD-02`):** Changing a column's `role` requires explicit human confirmation (explaining that every task in that column acquires a new business stage) and runs inside one SQLite transaction with `TimelineEvent` audit logging. Column deletion & task reassignment mechanics preserve FK/history integrity and remain constrained by pending Product Owner decision **`POD-02`** (unapproved). Ideas and Memory never reference `columnId`.
+  - **Stage Actions Governance (Rule 7):** Configured `agent_prompt` and `shell_command` stage actions follow distinct authorization/supervision contracts (`agent_prompt` eligible for autonomous/supervised execution per pending `POD-08`, unable to bypass `done`/governance; `shell_command` unconditionally subject to human authorization/approval per pending `POD-08`/`POD-09`/`TU-1` and never authorized by column entry alone).
+  - **Role Change & Deletion Integrity (Rule 8 & pending `POD-02`):** Every change to a column's normalized `role` (regardless of source or destination role) requires explicit human confirmation (explaining that every task in that column acquires a new business stage) and runs inside one SQLite transaction with `TimelineEvent` audit logging; display-name edits and reordering do not require role-change confirmation. Column deletion & task reassignment mechanics preserve FK/history integrity and remain constrained by pending Product Owner decision **`POD-02`** (unapproved). Ideas and Memory never reference `columnId`.
 - **Persistence:** `workflow_columns` table (`PK (project_id, id)`).
 
 ### 3.3 `Task` (+ `TaskChecklistItem`, `GitLink`)
@@ -188,11 +188,13 @@ erDiagram
 
 ### 3.11 `ExecutionRun`
 
-- **Responsibility:** Tracks a concrete execution attempt against a `Task` inside an `AgentSession`.
+- **Responsibility:** Tracks a concrete execution attempt against a `Task` inside an `AgentSession` (plus strictly read-only historical provenance for orphaned V1 migrated runs per approved **`POD-10`**, Option A, `2026-12-12`).
 - **Ownership:** `SessionService`.
-- **Attributes:** `id` (`run-*`), `projectId` (FK), `sessionId` (FK → `agent_sessions`), `taskId` (nullable FK → `tasks` only for V1 migrated orphans with `legacyTaskId`), `legacyTaskId`, `parentRunId` (nullable self-FK for retries/resumes), `status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), `startedAt`, `lastActivityAt`, `completedAt`, `summary`, `result`, `error`, `blockerReason`, `touchedFilesJson`, `gitBranch`, `gitCommitSha`.
+- **Attributes:** `id` (`run-*`), `projectId` (FK), `sessionId` (FK → `agent_sessions`), `taskId` (nullable FK → `tasks`, `NULL` strictly for orphaned V1 migrated runs), `legacyTaskId` (`string | null`, exact V1 task reference, **not** a Task FK), `parentRunId` (nullable self-FK for retries/resumes), `status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), `startedAt`, `lastActivityAt`, `completedAt`, `summary`, `result`, `error`, `blockerReason`, `touchedFilesJson`, `gitBranch`, `gitCommitSha`.
 - **Invariants:**
-  - Partial unique index enforces at most **one** concurrency-exclusive run (`queued | running | blocked`) per `(project_id, task_id)`.
+  - **Task Reference Mutual Exclusion (`POD-10` Approved Guarantee 2):** `(taskId !== null && legacyTaskId === null) || (taskId === null && legacyTaskId !== null)`. An `ExecutionRun` never holds both a V2 `taskId` and a `legacyTaskId` simultaneously, and V2 never invents synthetic/Tombstone `Task`s.
+  - **Orphaned Run Non-Executability (`POD-10` Approved Guarantee 3):** Any migrated run with `taskId === null` (`legacyTaskId !== null`) is permanently non-executable historical data—excluded from active Kanban workflows, never auto-resumed or treated as active (`session_start` / `ui_run_approve` reject with `ORPHANED_HISTORICAL_RUN`), and never triggers actions against a nonexistent Task. Non-terminal V1 states (`queued | running | blocked | awaiting_review`) on orphaned runs map to a non-executable historical representation (`interrupted` with original V1 state preserved in migration provenance), while terminal `approved` / `failed` retain historical meaning without implying new V2 execution or approval.
+  - Partial unique index enforces at most **one** concurrency-exclusive run (`queued | running | blocked`) per `(project_id, task_id)` (scoped to linked V2 tasks where `task_id IS NOT NULL`).
   - Startup crash recovery / lease expiry transitions any stale `running` run (whose `bootId` is dead or `lastActivityAt` exceeded lease) to `interrupted`—even when the task still exists and is active.
   - `awaiting_review → approved` requires server-verified human authorization.
 
