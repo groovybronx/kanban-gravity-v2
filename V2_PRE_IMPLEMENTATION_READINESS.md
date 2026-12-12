@@ -26,7 +26,7 @@ All 12 repository files were read in full and cross-checked independently:
 4. [V2_DOMAIN_MODEL.md](./V2_DOMAIN_MODEL.md) — 14 entities, state separation matrix, `EntityLink` polymorphic integrity, lifecycle DAGs.
 5. [V2_TARGET_ARCHITECTURE.md](./V2_TARGET_ARCHITECTURE.md) — Modular monolith stack, SQLite concurrency/crash recovery, context transparency, security evidence breakdown, 37-tool target MCP contract, 14 acceptance criteria.
 6. [V2_ARCHITECTURE_DECISIONS.md](./V2_ARCHITECTURE_DECISIONS.md) — `ADR-01`–`ADR-12` + `TU-1`–`TU-4` linkage.
-7. [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) — `POD-01`–`POD-13` (all `Status: Proposed`).
+7. [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) — `POD-01`–`POD-13` (`POD-03` and `POD-10` `Status: Approved`; the remaining 11 decisions `Status: Proposed`).
 8. [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md) — Classification guide, `OQ-1`–`OQ-5`, `TU-1`–`TU-4` experiments, `Alt-1`–`Alt-3`.
 9. [V2_DATA_MIGRATION_STRATEGY.md](./V2_DATA_MIGRATION_STRATEGY.md) — Non-destructive backup, staged checkpoint, 14-item mapping, reconciliation, rollback.
 10. [V2_LEGACY_AUDIT.md](./V2_LEGACY_AUDIT.md) — Read-only V1 codebase audit (`groovybronx/kanban-gravity@1e386649`), verified consistent and unmodified.
