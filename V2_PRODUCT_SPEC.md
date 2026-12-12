@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Consolidated Product Specification
 
-> **Specification Maturity:** Specification Complete: Yes | Product Owner Approved: No (pending `POD-01`–`POD-13` in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
+> **Specification Maturity:** Specification Complete: Yes | Product Owner Approved: Partial (`POD-03` Option A Approved `2026-12-12`; `POD-01`, `POD-02`, `POD-04`–`POD-13` `Proposed` in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](./V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
 > **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>  
 > **Supersedes:** V1 functional assumptions in `docs/PRD.md` (from `groovybronx/kanban-gravity`)
 
@@ -47,7 +47,7 @@ A **Project** is the top-level isolation boundary and workspace anchor. It owns:
 
 Each Project configures:
 
-- **Workflow Preset / Columns:** Initialized from `Simple` (`To Do`, `In Progress`, `Review`, `Done`) or customized columns with validated `WorkflowColumn.role` mappings.
+- **Workflow Preset / Columns (`POD-03` Approved Option A, `2026-12-12`):** Initialized from the 4-column default (`To Do` [`backlog`], `In Progress` [`active`], `Review` [`review`], `Done` [`done`]) or customized columns mapped to the 4 normalized `WorkflowColumn.role` values.
 - **Supervision Profile:**
   - _Governed Memory Themes_ (default: `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`) always require human approval before gaining `approved` authority.
   - _Operational Memory Themes_ (default: `reference`, `troubleshooting`) may be marked `verified` by agents when backed by evidence, with optional human review queue visibility.
@@ -71,22 +71,28 @@ Each Project configures:
 
 **Non-negotiable V2 Rule:** Kanban Gravity V2 eliminates the V1 dual-state conflict (`card.columnId` vs. `card.taskStatus`).
 
-- **Business Stage Authority:** A task's `columnId` and that column's normalized `WorkflowColumn.role` (`backlog | active | review | done`) are the **sole authoritative representation** of the task's business stage. Any `stageRole` shown in APIs or UI is derived directly from `WorkflowColumn.role`.
-- **Technical Execution Separation:** Agent execution state lives exclusively on `ExecutionRun.status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`).
-- **Completion Gate:** Completing an `ExecutionRun` (`awaiting_review`) may advance an unblocked task into a `review` column, **never** into a `done` column. A task enters `done` only through explicit human action (`task_move` from human UI or `ui_task_complete` / explicit `moveToDone` confirmation).
+- **Business Stage Authority:** `Task.columnId` references the task's current `WorkflowColumn`, and that column's normalized `WorkflowColumn.role` (`backlog | active | review | done`) is the **sole authoritative representation** of the task's business stage. Displayed column names never determine business stage; agents and backend services rely strictly on normalized roles rather than column titles. Any `stageRole` shown in APIs or UI is derived directly from `WorkflowColumn.role`—never stored as a competing `Task.status` field.
+- **Technical Execution Separation:** Agent execution state lives exclusively on `ExecutionRun.status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), remaining independent of `Task` business stages.
+- **Completion & Governance Gate:** Completing an `ExecutionRun` (`awaiting_review`) may advance an unblocked task into a `review` column, **never** into a `done` column. Column customization or entering a column must **never** bypass server-side authorization, supervision policies, or memory governance. A task enters `done` only through explicit human action (`task_move` from human UI or `ui_task_complete` / explicit `moveToDone` confirmation).
 
-### 3.2 Initial & Custom Workflow Columns
+### 3.2 Initial & Custom Workflow Columns _(Approved `POD-03`, Option A, `2026-12-12`)_
 
-- **Default V2 Initial Workflow (`Simple`):**
+- **Rule 1 — Default Workflow:**
   1. `To Do` (`role: "backlog"`)
   2. `In Progress` (`role: "active"`)
   3. `Review` (`role: "review"`)
   4. `Done` (`role: "done"`)
-- **Custom Workflows:** Users may add, rename, reorder, set WIP limits (`1..99`), or attach stage actions (`agent_prompt` or `shell_command`) to columns, provided every column declares a valid `WorkflowColumn.role` (`backlog | active | review | done`) and at least one `backlog`/`active` and one `done` column exist.
-- **Column Deletion & Reassignment Rules:**
+- **Rules 2–5 — Customizable Columns, Strict Roles & Minimum Valid Workflow:**
+  - Users may add, rename, reorder, and delete workflow columns (deletion/reassignment UX remains subject to pending Product Owner decision **`POD-02`**, not yet approved).
+  - Every `WorkflowColumn` must declare exactly one normalized `role` from `{ backlog, active, review, done }`; users cannot create arbitrary roles.
+  - Multiple columns may share the same normalized `role` (e.g., `Development`, `Testing`, `Integration` all mapped to `active`).
+  - Every valid workflow must retain at least **one `backlog`**, **one `active`**, and **one `done`** column; `review` columns are optional.
+- **Rule 6 — WIP Limits:** WIP limits (`1..99 | null`) are optional and advisory; exceeding a WIP limit produces a visible warning (`wipWarning`) without automatically preventing a task from being moved.
+- **Rule 7 — Stage Actions:** Columns may configure `agent_prompt` or `shell_command` stage actions. Entering a column must **never** bypass server-side authorization, supervision policies, or approval requirements (`shell_command` requires authenticated human triggering per `TU-1` / `POD-09`). Trigger conditions, idempotency keys, and failure handling must be fully specified before implementation.
+- **Rule 8 — Changing a Column’s Role:** Changing a column's normalized `role` requires explicit human confirmation explaining that every task in that column will acquire a different business stage. The change executes transactionally inside SQLite and records `TimelineEvent` (`WorkflowColumnRoleChanged`) audit history.
+- **Column Deletion & Reassignment Rules _(Target behavior — pending explicit PO approval of `POD-02`)_:**
   - _Column with active tasks (`archivedAt === null`):_ Deletion is rejected by default (`COLUMN_NOT_EMPTY`) unless the user explicitly selects a destination `reassignToColumnId` in the UI; all active tasks are atomically moved to that destination in one transaction with `TimelineEvent` records (`TaskMoved` / `WorkflowColumnRemoved`).
   - _Column with only archived tasks (`archivedAt !== null`):_ Deletion does not trap the user; archived tasks are safely reassigned to a fallback column (`reassignArchivedToColumnId`, defaulting after confirmation to the nearest column sharing the same `role`, or `backlog`), preserving each archived task's `legacyColumnTitle` and `legacyColumnRole` metadata.
-- **Role Change Rules:** Changing a column's `WorkflowColumn.role` immediately updates the derived `stageRole` of all tasks in that column. Changing a non-`done` column containing active tasks into `role: "done"` triggers an explicit human confirmation warning listing the affected task count before saving.
 
 ### 3.3 Task Lifecycle & Blockers
 

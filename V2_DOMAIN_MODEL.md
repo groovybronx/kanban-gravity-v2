@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Definitive Domain Model
 
-> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: No` (pending `POD-04`, `POD-05`, `POD-10`, `POD-13`) | `Technically Validated: Partial` | `Implementation Authorized: No`  
+> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: Partial (POD-03 Approved 2026-12-12; POD-01, POD-02, POD-04–POD-13 Proposed)` | `Technically Validated: Partial (TU-1–TU-4 Open)` | `Implementation Authorized: No`  
 > **Purpose:** Establish one unambiguous, contradiction-free domain model separating **business state**, **agent execution state**, **durable project knowledge**, **temporary session context**, and **historical events**.
 
 ---
@@ -73,15 +73,19 @@ erDiagram
   - Archived projects reject mutating operations on child tasks, ideas, memory, and sessions (read-only).
 - **Persistence:** `projects` table (`id` PK).
 
-### 3.2 `WorkflowColumn`
+### 3.2 `WorkflowColumn` _(Customizable Per Approved `POD-03`, Option A, `2026-12-12`)_
 
-- **Responsibility:** Defines a project's Kanban stages, normalized semantic roles, soft WIP caps, and optional stage triggers.
+- **Responsibility:** Defines a project's Kanban stages, normalized semantic roles, optional advisory WIP caps, and optional stage triggers.
 - **Ownership:** `ProjectService`.
 - **Attributes:** `id`, `projectId` (FK → `projects.id`), `title`, `role` (`backlog | active | review | done`), `color`, `sortOrder` (`int >= 0`), `wipLimit` (`int 1..99 | null`), `actionJson` (`agent_prompt | shell_command | null`).
-- **Cardinality:** `Project (1) ↔ (1..N) WorkflowColumn`.
-- **Invariants:**
-  - Every project must retain at least 1 `WorkflowColumn`, and column `id`s are unique per project.
-  - Deleting a column with active tasks requires an explicit `reassignToColumnId` (otherwise rejected with `COLUMN_NOT_EMPTY`). Deleting a column with only archived tasks requires reassigning them to a fallback valid column (storing `legacyColumnTitle`/`legacyColumnRole` on the archived task) so referential integrity holds without trapping users. Ideas and Memory never reference `columnId`.
+- **Cardinality:** `Project (1) ↔ (3..N) WorkflowColumn` (default 4-column workflow; multiple columns may share any normalized `role`).
+- **Mandatory Invariants (`POD-03` Rules 1–8 + §3 Invariants):**
+  - **Minimum Valid Workflow (Rule 5):** Every valid project workflow must retain at least **one `backlog`**, **one `active`**, and **one `done`** column (`review` is optional), with unique column `id`s per project.
+  - **Strict Role Enum & Multiplicity (Rules 3–4):** Every column maps to exactly one of the four normalized roles (`backlog | active | review | done`); arbitrary user-defined roles are forbidden, while multiple columns may share the same role.
+  - **Display Name Isolation:** A column’s display `title` never determines business stage semantics; agents and backend services rely strictly on `WorkflowColumn.role`.
+  - **Advisory WIP Limits (Rule 6):** `wipLimit` is optional and advisory only; exceeding it emits a warning (`wipWarning`) without blocking `task_move`.
+  - **Stage Actions Governance (Rule 7):** Configured `agent_prompt` or `shell_command` stage actions on column entry never bypass `AuthorizationService`, supervision rules, or approval requirements (`shell_command` remains human-gated via `TU-1` / `POD-09`).
+  - **Role Change & Deletion Integrity (Rule 8 & pending `POD-02`):** Changing a column's `role` requires explicit human confirmation (explaining that every task in that column acquires a new business stage) and runs inside one SQLite transaction with `TimelineEvent` audit logging. Column deletion & task reassignment mechanics preserve FK/history integrity and remain constrained by pending Product Owner decision **`POD-02`** (unapproved). Ideas and Memory never reference `columnId`.
 - **Persistence:** `workflow_columns` table (`PK (project_id, id)`).
 
 ### 3.3 `Task` (+ `TaskChecklistItem`, `GitLink`)
@@ -98,9 +102,10 @@ erDiagram
   - `TaskChecklistItem`: `id`, `taskId`, `projectId`, `text`, `done`, `sortOrder`.
   - `GitLink`: `id`, `projectId`, `taskId`, `runId?`, `branch`, `commitSha`, `shortSha`, `subject`, `author`, `committedAt`, `verifiedByGit` (`boolean`), `verifiedAt` (`timestamp | null`).
 - **Invariants:**
-  - `Task` never stores a separate `taskStatus` field; `columnId` is authoritative.
+  - `Task.columnId` references the task's current `WorkflowColumn`, whose `role` solely determines business stage (`Task` never stores a competing `taskStatus` field, and column display names never override `role`).
+  - Agents and services determine stage behavior strictly from `WorkflowColumn.role`, while `ExecutionRun` / `AgentRun` technical states remain independent of `Task` business stage.
   - Only non-archived `Task`s may enter active `ExecutionRun`s or be moved across columns.
-  - Entering a `role: "done"` column requires explicit human authorization.
+  - Entering a `role: "done"` column (or custom column actions) never bypasses explicit human authorization, supervision, or memory governance.
 - **Persistence:** `tasks` (`PK (project_id, id)`), `task_checklist_items`, `git_links`.
 
 ### 3.4 `Idea`

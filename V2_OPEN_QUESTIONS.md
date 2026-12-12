@@ -34,10 +34,10 @@
   - **Option B (Compatibility Shim):** Expose V2 tools plus a temporary deprecated V1 alias layer mapping old names to V2 services for 1 minor release. Risk: doubles tool-context token overhead for models.
 - **Decision Needed:** Confirm clean break on MCP tool names vs. temporary compatibility shim.
 
-### OQ-4 (`→ POD-03`): Task Workflow Presets vs. Fixed Board Columns
+### OQ-4 (`→ POD-03` — **Approved `2026-12-12`, Option A**): Task Workflow Presets vs. Fixed Board Columns
 
 - **Context:** V1 supports `simple` (4 cols), `advanced` (7 cols), and fully custom columns mapped via `Column.role` (`backlog | active | review | done`).
-- **Decision Needed:** Keep V1's customizable `WorkflowColumn` + `Column.role` system in V2 (recommended), or simplify to fixed canonical task stages?
+- **Resolution:** Product Owner explicitly approved **`POD-03` Option A (`2026-12-12`)** with all 8 design rules (default 4 columns, customizable columns across 4 strict roles, multiple columns per role, minimum `1 backlog + 1 active + 1 done`, advisory WIP limits, guarded stage actions, confirmed/transactional role changes). Column deletion/reassignment UX (`POD-02`) and implementation remain pending.
 
 ### OQ-5 (`→ POD-05`, `POD-13`): Scope of `Idea` Promotion & `Memory` Lineage
 
