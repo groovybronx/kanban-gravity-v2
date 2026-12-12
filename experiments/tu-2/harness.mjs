@@ -19,14 +19,15 @@ const arg = (k, fallback) => args.get('--' + k) ?? fallback;
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const now = () => performance.now();
 
-function openDb(path) {
+function openDb(path, enableWal = false) {
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=1500; PRAGMA foreign_keys=ON;');
+  if (enableWal) db.exec('PRAGMA journal_mode=WAL;');
+  db.exec('PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=1500; PRAGMA foreign_keys=ON;');
   return db;
 }
 
 function initDb(path) {
-  const db = openDb(path);
+  const db = openDb(path, true);
   db.exec(`
     CREATE TABLE IF NOT EXISTS operations (
       op_id TEXT PRIMARY KEY, worker_id TEXT NOT NULL, seq INTEGER NOT NULL,
