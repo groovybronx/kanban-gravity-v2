@@ -8,11 +8,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { fork } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const script = new URL(import.meta.url).pathname;
+const script = fileURLToPath(import.meta.url);
 const args = new Map(process.argv.slice(2).map((v, i, a) => v.startsWith('--') ? [v, a[i + 1] && !a[i + 1].startsWith('--') ? a[i + 1] : 'true'] : null).filter(Boolean));
 const arg = (k, fallback) => args.get('--' + k) ?? fallback;
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -44,7 +45,7 @@ function isBusy(err) {
   // Node's SQLite error shape can vary by runtime version. Retry only an explicit
   // SQLITE_BUSY signal; never retry arbitrary SQL, constraint, or I/O errors.
   return err?.errcode === 5 || err?.code === 'SQLITE_BUSY' ||
-    /SQLITE_BUSY|database is busy/i.test(String(err?.message ?? ''));
+    /SQLITE_BUSY|database is (?:busy|locked)/i.test(String(err?.message ?? ''));
 }
 
 function send(message) {
@@ -54,7 +55,7 @@ function send(message) {
 async function workerMain() {
   const mode = arg('mode', 'write');
   const dbPath = arg('db');
-  const workerId = arg('worker', 'worker');
+  const workerId = arg('worker-id', 'worker');
   if (!dbPath) throw new Error('Missing --db');
   const db = openDb(dbPath);
 
@@ -144,6 +145,7 @@ async function waitForMessage(child, type, timeoutMs = 15000) {
 }
 
 async function waitExit(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return { code: child.exitCode, signal: child.signalCode };
   return await new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
 }
 
