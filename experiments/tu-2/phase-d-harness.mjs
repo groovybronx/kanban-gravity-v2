@@ -1352,11 +1352,22 @@ async function runCoordinator() {
       const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 40 });
       const lockHeld = await wBlocker.waitForEvent("lock-held", 5000);
       assert(lockHeld.pid === idBlocker.pid, "D7: blocker lock-held barrier must identify blocker");
+      const heartbeatAttemptStartedAt = Date.now();
+      assert(
+        heartbeatAttemptStartedAt > acqB.expiresAt &&
+          heartbeatAttemptStartedAt <= acqB.expiresAt + CONFIG.gracePeriodMs,
+        "D7: heartbeat must be attempted after lease expiry but within grace",
+      );
       const heartbeatPromise = wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
       const acquirePromise = wA.call("ACQUIRE", { projectId });
       const [hbB, acqA] = await Promise.all([heartbeatPromise, acquirePromise]);
       await lockPromise;
       assert(hbB.ok, "D7: B heartbeat should succeed after observed lock contention");
+      const heartbeatCommittedAt = hbB.expiresAt - CONFIG.leaseDurationMs;
+      assert(
+        heartbeatCommittedAt <= acqB.expiresAt + CONFIG.gracePeriodMs,
+        "D7: heartbeat must commit before grace expires",
+      );
       assert(
         !acqA.ok && ["OWNER_ALIVE", "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"].includes(acqA.reason),
         `D7: A must not recover while B is live and heartbeat is delayed, got ${JSON.stringify(acqA)}`,
@@ -1370,6 +1381,8 @@ async function runCoordinator() {
         identities: { A: idA, B: idB, Blocker: idBlocker },
         hbB,
         acqA,
+        heartbeatAttemptStartedAt,
+        heartbeatCommittedAt,
         heartbeatAttemptedAfterLeaseExpiry: true,
         heartbeatAttemptedWithinGrace: true,
         blockerHeldAt: lockHeld.lockHeldAt,
