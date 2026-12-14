@@ -804,7 +804,7 @@ async function runCoordinator() {
 
     // D1 — Fresh heartbeat from a live owner
     {
-      const projectId = "proj-d2";
+      const projectId = "proj-d1";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -812,13 +812,16 @@ async function runCoordinator() {
         wB.call("IDENTITY"),
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok && acqB.fencingToken === 1, "D2: B should acquire");
+      assert(acqB.ok && acqB.fencingToken === 1, "D1: B should acquire");
       await wB.call("START_HEARTBEAT", { projectId, token: acqB.fencingToken });
       await sleep(200);
+      const freshLease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      const heartbeatAgeMs = Date.now() - freshLease.heartbeat_at;
+      assert(heartbeatAgeMs <= CONFIG.heartbeatIntervalMs * 2, `D1: heartbeat must be fresh, age=${heartbeatAgeMs}ms`);
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         !acqA.ok && acqA.reason === "OWNER_ALIVE",
-        `D2: A must not recover a confirmed live owner, got ${JSON.stringify(acqA)}`,
+        `D1: A must not recover a confirmed live owner, got ${JSON.stringify(acqA)}`,
       );
       await wB.call("STOP_HEARTBEAT");
       await terminateWorker(wA);
@@ -827,7 +830,38 @@ async function runCoordinator() {
         status: "PASS",
         identities: { A: idA, B: idB },
         acqB,
+        heartbeatAgeMs,
         acqA,
+        events: getScenarioEvents(db, projectId),
+      };
+    }
+
+    // D2 — Heartbeat delayed but still inside the grace period
+    {
+      const projectId = "proj-d2";
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([wA.call("IDENTITY"), wB.call("IDENTITY")]);
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok, "D2: B should acquire");
+      await sleep(CONFIG.leaseDurationMs + Math.floor(CONFIG.gracePeriodMs / 3));
+      const lease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      const heartbeatAgeMs = Date.now() - lease.heartbeat_at;
+      assert(
+        Date.now() > lease.lease_expires_at &&
+          Date.now() <= lease.lease_expires_at + CONFIG.gracePeriodMs,
+        `D2: delayed heartbeat must still be inside grace, age=${heartbeatAgeMs}ms`,
+      );
+      const acqA = await wA.call("ACQUIRE", { projectId });
+      assert(!acqA.ok && acqA.reason === "OWNER_ALIVE", "D2: live owner must be retained inside grace");
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.D2_LIVE_OWNER_WITHIN_GRACE = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        acqB,
+        acqA,
+        heartbeatAgeMs,
         events: getScenarioEvents(db, projectId),
       };
     }
@@ -889,7 +923,7 @@ async function runCoordinator() {
 
     // D6 — Live sibling retained after TTL expiry
     {
-      const projectId = "proj-d3";
+      const projectId = "proj-d6";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -897,36 +931,38 @@ async function runCoordinator() {
         wB.call("IDENTITY"),
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok && acqB.fencingToken === 1, "D3: B should acquire");
+      assert(acqB.ok && acqB.fencingToken === 1, "D6: B should acquire");
 
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
+      const expiredLease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      assert(Date.now() > expiredLease.lease_expires_at + CONFIG.gracePeriodMs, "D6: lease must be beyond grace");
 
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
       assert(
         !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
-        `D3: expired lease must not evict live B, got ${JSON.stringify(deniedWhileAlive)}`,
+        `D6: expired lease must not evict live B, got ${JSON.stringify(deniedWhileAlive)}`,
       );
       const pingB = await wB.call("PING");
-      assert(pingB.alive, "D3: B must still be alive");
+      assert(pingB.alive, "D6: B must still be alive");
       await terminateWorker(wB);
       await waitForWorkerExit(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         acqA.ok && acqA.fencingToken === 2,
-        `D3: A should acquire token 2 only after B exits, got ${JSON.stringify(acqA)}`,
+        `D6: A should acquire token 2 only after B exits, got ${JSON.stringify(acqA)}`,
       );
 
       const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "stale-d3");
-      assert(!writeB.ok && writeB.reason === "STALE_OWNER", "D3: stale B write must be fenced");
+      assert(!writeB.ok && writeB.reason === "STALE_OWNER", "D6: stale B write must be fenced");
       const hbB = renewHeartbeat(db, projectId, idB, acqB.fencingToken);
-      assert(!hbB.ok && hbB.reason === "STALE_OWNER", "D3: stale B heartbeat must be fenced");
+      assert(!hbB.ok && hbB.reason === "STALE_OWNER", "D6: stale B heartbeat must be fenced");
 
       const writeA = await wA.call("WRITE", {
         projectId,
         token: acqA.fencingToken,
-        payload: "valid-d3",
+        payload: "valid-d6",
       });
-      assert(writeA.ok, `D3: A write must succeed`);
+      assert(writeA.ok, `D6: A write must succeed`);
 
       await terminateWorker(wA);
       await terminateWorker(wB);
