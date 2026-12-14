@@ -42,7 +42,7 @@
 | [V2_PRODUCT_SPEC.md](./docs/specs/V2_PRODUCT_SPEC.md)               | **PRD** — Product vision, Project, Board & Tasks, Ideas, Timeline, 4-tab UX, retention tiers                                                                                 |
 | [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md)                 | Dynamic Project Memory — 7 built-in themes, `(status, reliability)` governance, 4-layer dedup, FTS5 retrieval                                                                |
 | [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md)               | Definitive Domain Model — 14 entities, state separation matrix, `EntityLink`, lifecycle state machines                                                                       |
-| [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) | Target Technical Architecture — Modular monolith, SQLite WAL concurrency, Session Continuity, `ContextSnapshot`, Authorization, 37-tool MCP contract, 14 acceptance criteria |
+| [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) | Target Technical Architecture — Modular monolith, SQLite WAL concurrency, Session Continuity, `ContextSnapshot`, Authorization, 37-tool MCP contract, 13 active acceptance criteria (`#14` retired) |
 
 ### Governance & Decisions (`docs/governance/`)
 

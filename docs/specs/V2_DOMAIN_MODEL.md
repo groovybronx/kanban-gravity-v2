@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Definitive Domain Model
 
-> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: Partial (POD-03 & POD-10 Approved 2026-12-12; POD-01, POD-02, POD-04–POD-09, POD-11–POD-13 Proposed)` | `Technically Validated: Partial (TU-1–TU-4 Open)` | `Implementation Authorized: No`  
+> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: Partial (POD-03 Approved 2026-12-12; POD-10 Superseded 2026-12-14; POD-01, POD-02, POD-04–POD-09, POD-11–POD-13 Proposed)` | `Technically Validated: Partial (TU-1–TU-4 Open)` | `Implementation Authorized: No`  
 > **Purpose:** Establish one unambiguous, contradiction-free domain model separating **business state**, **agent execution state**, **durable project knowledge**, **temporary session context**, and **historical events**.
 
 ---
@@ -132,6 +132,7 @@ erDiagram
   Because SQLite foreign keys cannot reference multiple target tables from `(target_type, target_id)` or `(source_type, source_id)`, referential integrity is enforced through **three complementary mechanisms**:
   1. **Relational SQL Constraints:** `CHECK (source_type != target_type OR source_id != target_id)` prevents self-links; `UNIQUE(project_id, source_type, source_id, target_type, target_id, relation)` prevents duplicate edges.
   2. **Transactional Service & Trigger Validation:** Inside `BEGIN IMMEDIATE`, `LinkRepository` verifies existence of both endpoints within the same `project_id`, backed by SQLite `BEFORE INSERT` / `BEFORE UPDATE` triggers querying `tasks`, `ideas`, and `memory_entries` (`RAISE(ABORT, 'ORPHAN_ENTITY_LINK')` if missing).
+     - **Staging by milestone:** M1 creates `entity_links` with triggers that validate only `task` and `idea` endpoints and reject `memory` endpoints, without querying `memory_entries` (that table does not exist until M2). The M2 migration that creates `memory_entries` replaces these triggers with the full three-table versions and then permits `memory` endpoints. M1 verification covers the task/idea links, including the `Task → Idea` link created by `idea_promote`; M2 verification covers memory links against the upgraded schema.
   3. **Cycle Prevention & Lifecycle Guarantees:**
      - **Acyclicity:** `LinkRepository` executes iterative DFS reachability checks before inserting directed causal edges (`derived_from`, `blocks`, `depends_on`), rejecting cycles with `CYCLE_DETECTED`.
      - **Archival & Restoration:** Archiving or restoring a `Task`, `Idea`, or deprecating a `MemoryEntry` **preserves all `EntityLink` rows intact**; filtered active queries simply exclude archived targets when requested.
@@ -188,12 +189,13 @@ erDiagram
 
 ### 3.11 `ExecutionRun`
 
-- **Responsibility:** Tracks a concrete execution attempt against a `Task` inside an `AgentSession` (plus strictly read-only historical provenance for orphaned V1 migrated runs per approved **`POD-10`**, Option A, `2026-12-12`).
+> **Superseded (`2026-12-14`):** The orphaned V1 run rules below (`POD-10`) no longer apply. V2 starts on a clean greenfield SQLite database with no V1 → V2 import. `execution_runs.task_id` is required and there is no `legacy_task_id` column, XOR constraint, or `ORPHANED_HISTORICAL_RUN` rejection path.
+
+- **Responsibility:** Tracks a concrete execution attempt against a `Task` inside an `AgentSession`.
 - **Ownership:** `SessionService`.
-- **Attributes:** `id` (`run-*`), `projectId` (FK), `sessionId` (FK → `agent_sessions`), `taskId` (nullable FK → `tasks`, `NULL` strictly for orphaned V1 migrated runs), `legacyTaskId` (`string | null`, exact V1 task reference, **not** a Task FK), `parentRunId` (nullable self-FK for retries/resumes), `status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), `startedAt`, `lastActivityAt`, `completedAt`, `summary`, `result`, `error`, `blockerReason`, `touchedFilesJson`, `gitBranch`, `gitCommitSha`.
+- **Attributes:** `id` (`run-*`), `projectId` (FK), `sessionId` (FK → `agent_sessions`), `taskId` (required FK → `tasks`), `parentRunId` (nullable self-FK for retries/resumes), `status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), `startedAt`, `lastActivityAt`, `completedAt`, `summary`, `result`, `error`, `blockerReason`, `touchedFilesJson`, `gitBranch`, `gitCommitSha`.
 - **Invariants:**
-  - **Task Reference Mutual Exclusion (`POD-10` Approved Guarantee 2):** `(taskId !== null && legacyTaskId === null) || (taskId === null && legacyTaskId !== null)`. An `ExecutionRun` never holds both a V2 `taskId` and a `legacyTaskId` simultaneously, and V2 never invents synthetic/Tombstone `Task`s.
-  - **Orphaned Run Non-Executability (`POD-10` Approved Guarantee 3):** Any migrated run with `taskId === null` (`legacyTaskId !== null`) is permanently non-executable historical data—excluded from active Kanban workflows, never auto-resumed or treated as active (`session_start` / `ui_run_approve` reject with `ORPHANED_HISTORICAL_RUN`), and never triggers actions against a nonexistent Task. Non-terminal V1 states (`queued | running | blocked | awaiting_review`) on orphaned runs map to a non-executable historical representation (`interrupted` with original V1 state preserved in migration provenance), while terminal `approved` / `failed` retain historical meaning without implying new V2 execution or approval.
+  - **Task Reference Required:** Every `ExecutionRun` references exactly one existing V2 `Task` via `taskId` (`NOT NULL`). V2 never creates placeholder or Tombstone `Task`s.
   - Partial unique index enforces at most **one** concurrency-exclusive run (`queued | running | blocked`) per `(project_id, task_id)` (scoped to linked V2 tasks where `task_id IS NOT NULL`).
   - Startup crash recovery / lease expiry transitions any stale `running` run (whose `bootId` is dead or `lastActivityAt` exceeded lease) to `interrupted`—even when the task still exists and is active.
   - `awaiting_review → approved` requires server-verified human authorization.
