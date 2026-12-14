@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { DatabaseSync } from "node:sqlite";
-import { fork } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -741,13 +741,21 @@ async function runCoordinator() {
     assert(worker.exited || worker.child.exitCode !== null, `Worker ${worker.label} did not exit`);
   }
 
+  const revisionResult = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: path.resolve(__dirname, "../.."),
+    encoding: "utf8",
+  });
   const report = {
     timestamp: new Date().toISOString(),
     nodeVersion: process.version,
     platform: `${os.platform()} ${os.release()}`,
     dbRef: "private-temp-root/phase-d.sqlite",
     runId,
-    invocation: "node experiments/tu-2/phase-d-harness.mjs",
+    invocation: {
+      command: "node experiments/tu-2/phase-d-harness.mjs",
+      arguments: process.argv.slice(2),
+      sourceRevision: revisionResult.status === 0 ? revisionResult.stdout.trim() : null,
+    },
     config: CONFIG,
     scenarios: {},
     verdict: "RUNNING",
