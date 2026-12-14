@@ -1,6 +1,10 @@
-# Kanban Gravity V2 — Data Migration Strategy
+# Kanban Gravity V2 — Data Migration Strategy _(Archived / Descoped)_
 
-> **Objective:** Preserve 100% of V1 historical data from `kanban.db` (and any unmigrated `boards.json`) into `kanban_v2.db` with explicit provenance, zero silent merges or deletions, Git metadata re-verification safeguards, and source-record reconciliation.
+> [!WARNING]
+> **Status: DESCOPED / ARCHIVED (`2026-12-14` Product Owner Decision — Greenfield V2 DB).**  
+> Kanban Gravity V2 will launch on a clean greenfield SQLite database without a V1 → V2 data migration importer. Milestone 4 (`M4`), `POD-10`, `ADR-10`, and Acceptance Criterion `#14` are descoped/superseded. This document is preserved intact strictly as historical design reference.
+
+> **Original Objective (Historical):** Preserve 100% of V1 historical data from `kanban.db` (and any unmigrated `boards.json`) into `kanban_v2.db` with explicit provenance, zero silent merges or deletions, Git metadata re-verification safeguards, and source-record reconciliation.
 
 ---
 
