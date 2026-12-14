@@ -12,7 +12,6 @@ import {
   CycleDetectedError,
   NotFoundError,
   OrphanEntityLinkError,
-  UnsupportedEntityTypeError,
   ValidationError,
 } from "../../../shared/errors.js";
 import { asRow, requireString } from "./rowHelpers.js";
@@ -44,8 +43,7 @@ function nodeKey(entityType: EntityType, entityId: string): string {
 
 export class LinkRepository {
   /**
-   * Verifies that an endpoint exists in the same project.
-   * In Milestone 1, memory_entries does not exist yet so memory endpoints are explicitly rejected.
+   * Verifies that an endpoint exists in the same project across tasks, ideas, and memory_entries.
    */
   public assertEndpointExists(
     db: DatabaseSync,
@@ -53,10 +51,12 @@ export class LinkRepository {
     entityType: EntityType,
     entityId: string,
   ): void {
-    if (entityType === "memory") {
-      throw new UnsupportedEntityTypeError("memory", { projectId, entityId });
-    }
-    const table = entityType === "task" ? "tasks" : "ideas";
+    const table =
+      entityType === "task"
+        ? "tasks"
+        : entityType === "idea"
+          ? "ideas"
+          : "memory_entries";
     const row = db
       .prepare(`SELECT id FROM ${table} WHERE project_id = ? AND id = ?;`)
       .get(projectId, entityId);

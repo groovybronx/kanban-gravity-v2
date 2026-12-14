@@ -1,4 +1,5 @@
 import type { SqlMigration } from "./types.js";
+import { MIGRATION_0002_M2_DYNAMIC_MEMORY } from "./0002_m2_dynamic_memory.js";
 
 /**
  * Milestone 1 Core Storage & Work Domain DDL:
@@ -251,4 +252,5 @@ END;
 
 export const ALL_MIGRATIONS: ReadonlyArray<SqlMigration> = [
   MIGRATION_0001_M1_CORE_WORK_DOMAIN,
+  MIGRATION_0002_M2_DYNAMIC_MEMORY,
 ];
