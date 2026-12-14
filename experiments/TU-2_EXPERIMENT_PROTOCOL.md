@@ -150,18 +150,20 @@ Candidate test data:
 - Process A performs recovery scans while B remains alive.
 - The recovery decision is executed transactionally and records the exact evidence and reason.
 
-Scenarios:
+Scenarios (these IDs are the protocol acceptance cases; supplemental harness cases must use separate IDs):
 
 | Scenario | Setup | Required result |
 |---|---|---|
 | D1 | A and B alive; B heartbeat fresh; A scans | B's run remains running |
 | D2 | A and B alive; B heartbeat delayed but still inside configured grace | B's run remains running |
-| D3 | B is terminated; heartbeat becomes older than lease; A scans | B's run may become interrupted only after liveness and lease policy both classify it stale |
+| D3 | B is terminated; heartbeat becomes older than lease; A scans | B's run may become interrupted only after independent liveness and lease policy both classify it stale |
 | D4 | B is terminated and a replacement process starts with a new instance ID | Old B run is recoverable; replacement process does not inherit ownership implicitly |
-| D5 | PID value is simulated/reused but process-start identity differs | Old process must not be mistaken for the new process |
-| D6 | Both processes are alive but have different server instance IDs and the same OS boot ID | Neither process may mark the other's run stale merely because IDs differ |
+| D5 | PID value is genuinely reused and process-start identity differs | Old process must not be mistaken for the new process; synthetic PID metadata alone is not a pass |
+| D6 | Both processes are alive on the same OS boot but have different server instance IDs | Neither process may mark the other's run stale merely because IDs differ |
 | D7 | Heartbeat writer is temporarily delayed by SQLite contention | Recovery must not falsely interrupt a live owner during the defined grace period |
-| D8 | Recovery scan races with a heartbeat update | Transactional ordering must produce one deterministic outcome; no stale decision based on an obsolete read |
+| D8 | Recovery scan races with a heartbeat update in both orderings | Transactional ordering must produce one deterministic outcome; no stale decision based on an obsolete read |
+
+Initial acquisition races, stale-write fencing and write-vs-takeover ordering are supplemental cases and must not be labelled D1–D8.
 
 The harness must include an independent liveness oracle for the child processes (parent-observed process state plus process-start identity where supported). The test must not use the same heartbeat value both as the only evidence of death and as the only evidence that the lease is healthy.
 
