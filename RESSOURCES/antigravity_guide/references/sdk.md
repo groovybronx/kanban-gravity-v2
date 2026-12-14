@@ -85,10 +85,15 @@ async for call in response.tool_calls:
 You can easily spin up a terminal-based interactive chat loop with the agent:
 
 ```python
+import asyncio
 from google.antigravity import Agent, LocalAgentConfig, CapabilitiesConfig
 from google.antigravity.utils.interactive import run_interactive_loop
 
-config = LocalAgentConfig(capabilities=CapabilitiesConfig())
-async with Agent(config) as agent:
-    await run_interactive_loop(agent)
+async def main():
+    config = LocalAgentConfig(capabilities=CapabilitiesConfig())
+    async with Agent(config) as agent:
+        await run_interactive_loop(agent)
+
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
