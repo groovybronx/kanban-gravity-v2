@@ -1,0 +1,73 @@
+# Kanban Gravity V2 — Implementation Roadmap
+
+> **Source of Truth for Execution Order:** Synthesized from [V2_PRE_IMPLEMENTATION_READINESS.md](./docs/governance/V2_PRE_IMPLEMENTATION_READINESS.md#11-milestone-dependency-matrix), [V2_REUSE_STRATEGY.md](./docs/legacy/V2_REUSE_STRATEGY.md#2-dependency-order-for-v2-construction), and [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md#7-acceptance-criteria--verification-plan).  
+> **Current Status (`2026-12-14`):** Specification complete · **`TU-2` M1 SQLite gate met** (`D5` explicitly `NOT_TESTED`, deferred to M3 by PO) · **M4 (`V1 → V2 Migration`) DESCOPED** (Greenfield V2 DB decision `2026-12-14`) · **Ready for explicit PO authorization to start M1**.
+
+---
+
+## 1. Milestone Overview (`M1` → `M6`)
+
+Development follows a strict bottom-up dependency order so every upper layer builds on verified storage, domain invariants, and security boundaries:
+
+| Milestone | Scope                                                                                                                                                                                       | Required PO Decisions                                                                  | Required Technical Gates                                                                                           | Acceptance Criteria             | Current Status                                     |
+| :-------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- | :------------------------------ | :------------------------------------------------- |
+| **M1**    | **Core Storage, Migrations & Work Domain** (`Project`, `WorkflowColumn`, `Task`, `TaskChecklistItem`, `Idea`, `EntityLink`, `TimelineEvent`)                                                | `POD-03` ✅ (`POD-05`, `POD-13` non-blocking; `POD-10` superseded by Greenfield V2 DB) | **`TU-2` M1 SQLite gate** ✅ (`81b2499`)                                                                           | `#1`, `#13`                     | **Ready for PO M1 GO**                             |
+| **M2**    | **Dynamic Project Memory & FTS5 Engine** (`MemoryThemeSchema`, `MemoryEntry`, `MemoryRevision`, `MemoryConflict`, 4-Layer Dedup, FTS5 retrieval)                                            | **`POD-04`**, **`POD-06`** (`POD-07` deferrable UI)                                    | `ADR-05` numerical thresholds & 7-theme FTS5 benchmark                                                             | `#2`–`#7`                       | Blocked on M1 + `POD-04`, `POD-06`                 |
+| **M3**    | **Session Continuity, Context Transparency & Authorization** (`AgentSession`, `ExecutionRun`, `SessionCheckpoint`, `ContextSnapshot`, `AuthorizationService`, `GitService`, `actionRunner`) | **`POD-09`**, `POD-08`, `POD-12`                                                       | **`TU-1`** (auth/IPC/session ID), **`TU-2` `D5`** (portable OS process-start identity/liveness — deferred from M1) | `#8`, `#9`, `#11`, `#12`        | Blocked on M1 + `TU-1`, `POD-09`, `D5` design      |
+| **M4**    | ~~V1 → V2 Non-Destructive Data Migration Importer~~ _(Greenfield V2 DB — no V1 → V2 data migration)_                                                                                        | ~~`POD-04`~~, ~~`POD-10`~~ _(Superseded `2026-12-14`)_                                 | N/A                                                                                                                | ~~`#14`~~ _(Descoped)_          | **DESCOPED** _(Greenfield V2 DB, PO `2026-12-14`)_ |
+| **M5**    | **Target 37-Tool MCP Server, Privileged Human Channel, Agent Rules & Packaging** (`25` model + `12` UI tools, self-contained `dist/` bundle)                                                | **`POD-09`**, **`POD-11`**                                                             | **`TU-1`** (host isolation or authenticated local UI IPC)                                                          | `InMemoryTransport` suite       | Blocked on M3 + `TU-1`, `POD-09`, `POD-11`         |
+| **M6**    | **React 19 UI (`Overview \| Work \| Project Memory \| Chat`) & Tests**                                                                                                                      | **`POD-01`**, **`POD-02`**, `POD-07`                                                   | **`TU-1`** (live sync & auth IPC), **`TU-3`** (cross-platform folder picker)                                       | `#10` + `jsdom`/Testing Library | Blocked on M5 + `POD-01`, `POD-02`, `TU-1`, `TU-3` |
+
+---
+
+## 2. Detailed Milestone Breakdown
+
+### Milestone 1 — Core Storage, Migrations & Work Domain
+
+- **Primary Specs:** [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md), [V2_PRODUCT_SPEC.md](./docs/specs/V2_PRODUCT_SPEC.md) (§1–§5), [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) (§1–§2), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-01`, `ADR-02`).
+- **Deliverables:**
+  1. TypeScript strict project scaffold (`package.json`, `tsconfig.json`, test runner, Zod domain schemas).
+  2. `SqliteTransactionManager` (`node:sqlite` `DatabaseSync`, `WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `BEGIN IMMEDIATE`, `5000 ms` `busy_timeout` ceiling clamped per retry to remaining `retryDeadlineMs`, bounded `SQLITE_BUSY` retry).
+  3. Schema migration runner & M1 DDL: `projects`, `workflow_columns` (`POD-03` Option A: `>= 1 backlog/active/done`, 4 strict roles), `tasks`, `task_checklist_items`, `ideas`, `entity_links` (with polymorphic integrity triggers), and `timeline_events` _(note: `POD-10` orphaned V1 `execution_runs.legacy_task_id` XOR schema is superseded by the `2026-12-14` Greenfield V2 DB decision)_.
+  4. Core DAOs & domain services (`ProjectService`, `WorkflowService`, `TaskService`, `IdeaService`, `TimelineService`, `EntityLinkService`) with unit/integration tests verifying `PRAGMA foreign_key_check` and Acceptance `#1`, `#13`.
+
+### Milestone 2 — Dynamic Project Memory & FTS5 Engine
+
+- **Primary Specs:** [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-03`, `ADR-04`, `ADR-05`).
+- **Pre-entry Gates:** PO sign-off on **`POD-04`** (V1 `Note` unification) and **`POD-06`** (tiered memory approval).
+- **Deliverables:** `memory_theme_schemas` registry (7 built-in schemas), `memory_entries`, immutable `memory_revisions`, `memory_conflicts`, 9-operation governance matrix, 4-layer dedup/conflict detector, FTS5 (`bm25`) 3-tier retrieval, and `ADR-05` benchmark sign-off.
+
+### Milestone 3 — Session Continuity, Context Transparency & Authorization
+
+- **Primary Specs:** [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) (§3–§5), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-06`, `ADR-07`, `ADR-08`).
+- **Pre-entry Gates:** **`TU-1`** empirical probe + **`POD-09`** (for privileged human channel); portable OS process-start identity/liveness (`TU-2` **`D5`**) and monotonic `heartbeat_seq` design.
+- **Deliverables:** `AgentSession`, `ExecutionRun` lease/fencing recovery, `SessionCheckpoint`, `ContextSnapshot` & `ContextRetrievalEvent`, `AuthorizationService`, read-only `GitService`, and reused/hardened `actionRunner`.
+
+### Milestone 4 — ~~V1 → V2 Non-Destructive Data Migration Importer~~ _(DESCOPED — Greenfield V2 DB)_
+
+- **Status:** **DESCOPED (`2026-12-14` Product Owner Decision).** Kanban Gravity V2 starts on a clean greenfield SQLite database without a V1 → V2 data migration importer.
+- **Historical Reference:** [V2_DATA_MIGRATION_STRATEGY.md](./docs/legacy/V2_DATA_MIGRATION_STRATEGY.md) (archived), `POD-10` / `ADR-10` (superseded), and Acceptance `#14` (descoped). Milestone numbering (`M1`–`M3`, `M5`–`M6`) is preserved for cross-document traceability.
+
+### Milestone 5 — Target 37-Tool MCP Server, Privileged Channel & Packaging
+
+- **Primary Specs:** [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) (§6), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-09`, `ADR-12`).
+- **Pre-entry Gates:** **`TU-1`**, **`POD-09`**, **`POD-11`** (`--legacy-aliases` vs. clean 37-tool default).
+- **Deliverables:** 25 model tools + 12 UI-only tools behind verified human channel, updated plugin `AGENTS.md` / `SKILL.md`, self-contained `dist/` bundle (`ADR-12`), and `InMemoryTransport` acceptance test suite.
+
+### Milestone 6 — React 19 UI & End-to-End Verification
+
+- **Primary Specs:** [V2_PRODUCT_SPEC.md](./docs/specs/V2_PRODUCT_SPEC.md) (§6), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-11`).
+- **Pre-entry Gates:** **`POD-01`** (4-tab shell), **`POD-02`** (column deletion reassignment UX), **`TU-1`** (live sync/IPC), **`TU-3`** (cross-platform folder picker).
+- **Deliverables:** React 19 UI (`Overview | Work | Project Memory | Chat`), contextual Timeline, `ui_pick_workspace` cross-platform fallback, and `jsdom` + Testing Library suite.
+
+---
+
+## 3. Technical Probes & Post-M3 Maintenance
+
+| Probe / Gate | Scope                                                                                                           | Current Status                                                                                                                                                                                                                                                             |
+| :----------- | :-------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`TU-2`**   | Multi-Window SQLite Contention, `SIGKILL` recovery & Lease/Fencing                                              | **M1 Gate Met (`81b2499`)** — Phases A (IDE R1–R3), B/B5, C (`C1`–`C3` + `C4` probe → kill → retry), Phase D (`D1`–`D4`, `D6`–`D8B` + IPC `T1`–`T7`) verified. **`D5` (OS PID reuse) remains explicitly `NOT_TESTED` (not validated; deferred to M3 by PO `2026-12-14`).** |
+| **`TU-1`**   | Antigravity Host Reality (`["app"]` isolation, caller identity, session ID, iframe CSP loopback, notifications) | **Open (Not Run)** — Gates M3 privileged auth, M5, M6.                                                                                                                                                                                                                     |
+| **`TU-3`**   | Cross-Platform Workspace Picker (`osascript` / PowerShell / `zenity` / headless fallback)                       | **Open (Not Run)** — Gates M6.                                                                                                                                                                                                                                             |
+| **`TU-4`**   | `ContextSnapshot` Retention & Cold-Archival Policy (`ADR-07`, `POD-12`)                                         | **Open (Not Run)** — Post-M3 operational pruning (does not block M1–M3).                                                                                                                                                                                                   |
+| **`ADR-05`** | Lexical `FTS5` vs. Semantic Search 6-Metric Benchmark                                                           | **Open (Not Run)** — Numerical thresholds & benchmark required before M2 sign-off / V2.1 vector evaluation.                                                                                                                                                                |

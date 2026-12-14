@@ -45,3 +45,35 @@ When working on Kanban Gravity V2:
 7. When documentation, implementation status or technical assumptions conflict, explicitly report the discrepancy rather than silently choosing one.
 
 **Fundamental distinction: V1 explains where the project comes from. V2 defines where the project is going and where all new development must happen.**
+
+---
+
+## 4. Documentation Map & Source-of-Truth Navigation
+
+Use this index to locate the authoritative document for any question before planning or implementing work:
+
+| If you need...                                                                                        | Authoritative Document                                                                                                                            |
+| :---------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Execution order, milestones (`M1`→`M6`) & active gates**                                            | [ROADMAP.md](./ROADMAP.md)                                                                                                                        |
+| **Pre-implementation GO / NO-GO status & blockers**                                                   | [docs/governance/V2_PRE_IMPLEMENTATION_READINESS.md](./docs/governance/V2_PRE_IMPLEMENTATION_READINESS.md)                                        |
+| **Product Specification (PRD — vision, Board, Ideas, Timeline, 4-tab UX)**                            | [docs/specs/V2_PRODUCT_SPEC.md](./docs/specs/V2_PRODUCT_SPEC.md)                                                                                  |
+| **Dynamic Project Memory (7 themes, governance, dedup, FTS5)**                                        | [docs/specs/V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md)                                                                                    |
+| **Domain Model (14 entities, invariants, state machines)**                                            | [docs/specs/V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md)                                                                                  |
+| **Technical Architecture (SQLite, Continuity, Auth, 37-tool MCP, Acceptance #1–#14)**                 | [docs/specs/V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md)                                                                    |
+| **Product Owner Decisions (`POD-01`–`POD-13`)**                                                       | [docs/governance/V2_PRODUCT_OWNER_DECISIONS.md](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md)                                                  |
+| **Architecture Decision Records (`ADR-01`–`ADR-12`)**                                                 | [docs/governance/V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md)                                                    |
+| **Open Questions (`OQ-1`–`OQ-5`), Technical Probes (`TU-1`–`TU-4`) & Alternatives (`Alt-1`–`Alt-4`)** | [docs/governance/V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md)                                                                    |
+| **Cross-Document Consolidation Review**                                                               | [docs/governance/V2_FINAL_SPECIFICATION_REVIEW.md](./docs/governance/V2_FINAL_SPECIFICATION_REVIEW.md)                                            |
+| **V1 Legacy Audit (read-only reference)**                                                             | [docs/legacy/V2_LEGACY_AUDIT.md](./docs/legacy/V2_LEGACY_AUDIT.md)                                                                                |
+| **Reuse vs. Rebuild Strategy & Build Order**                                                          | [docs/legacy/V2_REUSE_STRATEGY.md](./docs/legacy/V2_REUSE_STRATEGY.md)                                                                            |
+| **V1 → V2 Data Migration Strategy** _(Archived / Descoped — Greenfield V2 DB, `2026-12-14`)_          | [docs/legacy/V2_DATA_MIGRATION_STRATEGY.md](./docs/legacy/V2_DATA_MIGRATION_STRATEGY.md)                                                          |
+| **Empirical `TU-2` Protocol, Harnesses & Archived Evidence**                                          | [experiments/TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md) & [experiments/tu-2/README.md](./experiments/tu-2/README.md) |
+
+---
+
+## 5. Development Workflow Rules
+
+1. **Follow the Milestone Order:** Implement strictly in the `M1` → `M6` dependency order defined in [ROADMAP.md](./ROADMAP.md). Do not start a milestone whose blocking `POD-*` decisions or `TU-*` probes are unresolved.
+2. **Branch & PR Discipline:** Never commit directly to `main`. Create a dedicated branch per milestone or cohesive change and open a Pull Request to `main`.
+3. **Keep Governance Honest:** Never claim an untested limit as validated (for example, `TU-2` `D5` OS PID reuse remains `NOT_TESTED` until explicitly designed and verified in M3).
+4. **Keep Documentation Synchronized:** When a milestone completes, a `POD-*` is approved, or a `TU-*` probe finishes, update [ROADMAP.md](./ROADMAP.md) and the affected `docs/governance/` records in the same PR.
