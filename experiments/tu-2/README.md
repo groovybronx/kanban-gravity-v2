@@ -1,6 +1,6 @@
-# TU-2 disposable SQLite harness
+# TU-2 disposable SQLite and lease/fencing experiments
 
-This harness is an experimental aid for **TU-2 only** (hardened for **Phases B, B5, and C**; Phase D remains a decision-model fixture only). It is not V2 application code, does not alter V2 schemas, and does not authorize implementation.
+These scripts are experimental aids for **TU-2 only**: `harness.mjs` exercises Phases B, B5, and C (plus a supplemental Phase D decision-model fixture), while `phase-d-harness.mjs` exercises real multi-process lease ownership, liveness observations, and fencing for Phase D. They are not V2 application code, do not alter V2 schemas, and do not authorize implementation.
 
 ## Safety boundary and evidence preservation
 
@@ -44,7 +44,7 @@ Optional protocol-bounded tuning flags (parent mode rejects values below the pro
 - `--busy-timeout <ms>` — minimum `5000` (default `5000`).
 - `--repetitions <n>` — minimum `3` (default `3`).
 
-The harness prints environment metadata, per-run PRAGMA and SQLite version inspections, Phase B workload comparisons (`B1`–`B4`), Phase B5 busy-timeout overflow proof, Phase C recovery reports (`C1`–`C4`), Phase D model checks, and a final `summary` JSON line pointing to the archived report under `experiments/tu-2/reports/`. Do not treat a successful local run as proof of Antigravity's actual process topology.
+`harness.mjs` prints environment metadata, per-run PRAGMA and SQLite version inspections, Phase B workload comparisons (`B1`–`B4`), Phase B5 busy-timeout overflow proof, Phase C recovery reports (`C1`–`C4`), a supplemental Phase D model check, and a final `summary` JSON line pointing to the archived report under `experiments/tu-2/reports/`. Run `phase-d-harness.mjs` separately for the real multi-process lease/fencing cases described below. Do not treat a successful local run as proof of Antigravity's actual process topology.
 
 ## What is exercised
 
