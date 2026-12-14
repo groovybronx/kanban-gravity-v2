@@ -137,13 +137,91 @@ describe("TaskService & Checklist (Acceptance #1 M1 scope + Done Gate + WIP warn
       }),
     ).rejects.toBeInstanceOf(DoneGateViolationError);
 
-    // Human can move to done.
+    // Human without confirmDoneMove: true and system actor are also blocked by Done Gate.
+    await expect(
+      env.taskService.moveTask(project.id, t1.id, {
+        targetColumnId: "col_done",
+        actorType: "human",
+        actorId: "human",
+      }),
+    ).rejects.toBeInstanceOf(DoneGateViolationError);
+
+    await expect(
+      env.taskService.moveTask(project.id, t1.id, {
+        targetColumnId: "col_done",
+        actorType: "system",
+        actorId: "system",
+        confirmDoneMove: true,
+      }),
+    ).rejects.toBeInstanceOf(DoneGateViolationError);
+
+    // Human with explicit confirmDoneMove: true can move to done.
     const toDone = await env.taskService.moveTask(project.id, t1.id, {
       targetColumnId: "col_done",
       actorType: "human",
       actorId: "human",
+      confirmDoneMove: true,
     });
     expect(toDone.task.stageRole).toBe("done");
+  });
+
+  it("rejects edits/blocking on archived tasks, enforces dense task ordering on move, and rejects invalid dueDate / unknown keys", async () => {
+    env = await createTestWorkspaceEnv();
+    const { project } = await env.projectService.createProject({
+      slug: "dense-order",
+      name: "Dense Order",
+      keyPrefix: "DNS",
+    });
+
+    const t1 = await env.taskService.createTask(project.id, { title: "First" });
+    const t2 = await env.taskService.createTask(project.id, {
+      title: "Second",
+    });
+    const t3 = await env.taskService.createTask(project.id, { title: "Third" });
+
+    // Moving t3 to sortOrder 0 must shift t1 and t2 cleanly with zero ties.
+    await env.taskService.moveTask(project.id, t3.id, {
+      targetColumnId: "col_todo",
+      sortOrder: 0,
+    });
+    const ordered = env.taskService.listTasks(project.id, {
+      columnId: "col_todo",
+    });
+    expect(ordered.map((t) => [t.id, t.sortOrder])).toEqual([
+      [t3.id, 0],
+      [t1.id, 1],
+      [t2.id, 2],
+    ]);
+
+    // Invalid ISO timestamp and unknown keys are rejected.
+    await expect(
+      env.taskService.createTask(project.id, {
+        title: "Bad date",
+        dueDate: "tomorrow",
+      }),
+    ).rejects.toThrow(/ISO-8601/i);
+
+    await expect(
+      env.workflowService.updateColumn(project.id, "col_todo", {
+        sortOrderTypo: 1,
+      } as unknown as Record<string, unknown>),
+    ).rejects.toThrow(/Unrecognized key/i);
+
+    // Archived tasks reject updateTask and setBlocked.
+    await env.taskService.setArchived(project.id, t1.id, true);
+    await expect(
+      env.taskService.updateTask(project.id, t1.id, {
+        title: "Mutated while archived",
+      }),
+    ).rejects.toBeInstanceOf(InvariantViolationError);
+    await expect(
+      env.taskService.setBlocked(
+        project.id,
+        t1.id,
+        true,
+        "Blocked while archived",
+      ),
+    ).rejects.toBeInstanceOf(InvariantViolationError);
   });
 
   it("handles blockers, archive/restore (preserving links), and hard delete (cleaning up links + audit event)", async () => {

@@ -43,38 +43,43 @@ export const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   ]),
 );
 
-export const RecordTimelineEventInputSchema = z.object({
-  projectId: z.string().min(1),
-  category: TimelineCategorySchema,
-  eventType: z.string().min(1).max(120),
-  significance: TimelineSignificanceSchema.default("normal"),
-  actorType: ActorTypeSchema.default("system"),
-  actorId: z.string().min(1).default("system"),
-  summary: z.string().min(1).max(1000),
-  entityType: TimelineEntityTypeSchema.nullable().default(null),
-  entityId: z.string().min(1).nullable().default(null),
-  legacyEntityId: z.string().min(1).nullable().default(null),
-  sessionId: z.string().min(1).nullable().default(null),
-  runId: z.string().min(1).nullable().default(null),
-  payload: z.record(z.string(), JsonValueSchema).default({}),
-});
+export const RecordTimelineEventInputSchema = z
+  .object({
+    projectId: z.string().min(1),
+    category: TimelineCategorySchema,
+    eventType: z.string().min(1).max(120),
+    significance: TimelineSignificanceSchema.default("normal"),
+    actorType: ActorTypeSchema.default("system"),
+    actorId: z.string().min(1).default("system"),
+    summary: z.string().min(1).max(1000),
+    entityType: TimelineEntityTypeSchema.nullable().default(null),
+    entityId: z.string().min(1).nullable().default(null),
+    legacyEntityId: z.string().min(1).nullable().default(null),
+    sessionId: z.string().min(1).nullable().default(null),
+    runId: z.string().min(1).nullable().default(null),
+    payload: z.record(z.string(), JsonValueSchema).default({}),
+  })
+  .strict();
 export type RecordTimelineEventInput = z.input<
   typeof RecordTimelineEventInputSchema
 >;
 
-export const ListTimelineInputSchema = z.object({
-  limit: z.number().int().min(1).max(100).default(50),
-  offset: z.number().int().min(0).optional(),
-  cursor: z
-    .object({
-      createdAt: IsoTimestampSchema,
-      id: z.string().min(1),
-    })
-    .optional(),
-  category: TimelineCategorySchema.optional(),
-  entityType: TimelineEntityTypeSchema.optional(),
-  entityId: z.string().min(1).optional(),
-});
+export const ListTimelineInputSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).default(50),
+    offset: z.number().int().min(0).optional(),
+    cursor: z
+      .object({
+        createdAt: IsoTimestampSchema,
+        id: z.string().min(1),
+      })
+      .strict()
+      .optional(),
+    category: TimelineCategorySchema.optional(),
+    entityType: TimelineEntityTypeSchema.optional(),
+    entityId: z.string().min(1).optional(),
+  })
+  .strict();
 export type ListTimelineInput = z.input<typeof ListTimelineInputSchema>;
 
 export interface ListTimelineResult {

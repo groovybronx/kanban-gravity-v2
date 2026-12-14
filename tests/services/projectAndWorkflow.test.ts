@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ArchivedProjectError,
   ColumnNotEmptyError,
+  DoneGateViolationError,
   InvariantViolationError,
   RoleChangeConfirmationRequiredError,
 } from "../../src/server/index.js";
@@ -170,5 +171,40 @@ describe("ProjectService & WorkflowService (POD-03 Option A)", () => {
     await expect(
       env.taskService.createTask(p1.id, { title: "Should fail" }),
     ).rejects.toBeInstanceOf(ArchivedProjectError);
+  });
+
+  it("blocks non-human actors from bypassing Done Gate via column role change or column deletion reassignment", async () => {
+    env = await createTestWorkspaceEnv();
+    const { project } = await env.projectService.createProject({
+      slug: "col-gate",
+      name: "Column Gate",
+      keyPrefix: "CGT",
+    });
+
+    const extraReview = await env.workflowService.addColumn(project.id, {
+      title: "QA",
+      role: "review",
+    });
+    await env.taskService.createTask(project.id, {
+      columnId: extraReview.id,
+      title: "Waiting QA",
+    });
+
+    await expect(
+      env.workflowService.updateColumn(project.id, extraReview.id, {
+        role: "done",
+        confirmRoleChange: true,
+        actorType: "agent",
+        actorId: "agent-1",
+      }),
+    ).rejects.toBeInstanceOf(DoneGateViolationError);
+
+    await expect(
+      env.workflowService.deleteColumn(project.id, extraReview.id, {
+        reassignToColumnId: "col_done",
+        actorType: "agent",
+        actorId: "agent-1",
+      }),
+    ).rejects.toBeInstanceOf(DoneGateViolationError);
   });
 });

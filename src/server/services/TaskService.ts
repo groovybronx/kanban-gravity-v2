@@ -28,7 +28,11 @@ import {
 } from "../storage/repositories/TaskRepository.js";
 import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
 import { TimelineService } from "./TimelineService.js";
-import { assertProjectWritable, parseInput } from "./validation.js";
+import {
+  assertProjectWritable,
+  parseInput,
+  truncateSummary,
+} from "./validation.js";
 
 function mergeStringArray(
   current: ReadonlyArray<string>,
@@ -255,6 +259,12 @@ export class TaskService {
     return this.txManager.runInTransaction((db) => {
       assertProjectWritable(db, this.projectRepo, projectId);
       const existing = this.taskRepo.requireById(db, projectId, taskId);
+      if (existing.archivedAt !== null) {
+        throw new InvariantViolationError(
+          `Archived task "${taskId}" is read-only. Restore it first.`,
+          { projectId, taskId },
+        );
+      }
       const now = new Date().toISOString();
 
       const updatedRow: TaskRowRecord = {
@@ -414,16 +424,26 @@ export class TaskService {
         input.targetColumnId,
       );
 
-      // Done Gate (non-negotiable): agents may never move a task into a terminal "done" column.
-      if (targetColumn.role === "done" && input.actorType === "agent") {
+      // Done Gate (non-negotiable): entering a terminal "done" column requires explicit human action AND confirmation.
+      if (
+        targetColumn.role === "done" &&
+        (input.actorType !== "human" || !input.confirmDoneMove)
+      ) {
         throw new DoneGateViolationError(taskId, targetColumn.id);
       }
 
       const nextSortOrder =
-        input.sortOrder ??
-        (targetColumn.id === existing.columnId
-          ? existing.sortOrder
-          : this.taskRepo.getNextSortOrder(db, projectId, targetColumn.id));
+        input.sortOrder !== undefined
+          ? this.taskRepo.resequenceColumnForMove(
+              db,
+              projectId,
+              targetColumn.id,
+              taskId,
+              input.sortOrder,
+            )
+          : targetColumn.id === existing.columnId
+            ? existing.sortOrder
+            : this.taskRepo.getNextSortOrder(db, projectId, targetColumn.id);
 
       const now = new Date().toISOString();
       this.taskRepo.update(db, {
@@ -494,6 +514,12 @@ export class TaskService {
     return this.txManager.runInTransaction((db) => {
       assertProjectWritable(db, this.projectRepo, projectId);
       const existing = this.taskRepo.requireById(db, projectId, taskId);
+      if (existing.archivedAt !== null) {
+        throw new InvariantViolationError(
+          `Archived task "${taskId}" is read-only. Restore it first.`,
+          { projectId, taskId },
+        );
+      }
       const now = new Date().toISOString();
       const normalizedReason = blocked ? (blockerReason?.trim() ?? null) : null;
 
@@ -511,9 +537,11 @@ export class TaskService {
         significance: "normal",
         actorType: actor?.actorType ?? "human",
         actorId: actor?.actorId ?? "human",
-        summary: blocked
-          ? `Task ${taskId} blocked: ${normalizedReason ?? ""}`
-          : `Task ${taskId} unblocked.`,
+        summary: truncateSummary(
+          blocked
+            ? `Task ${taskId} blocked: ${normalizedReason ?? ""}`
+            : `Task ${taskId} unblocked.`,
+        ),
         entityType: "task",
         entityId: taskId,
         payload: { blocked, blockerReason: normalizedReason },

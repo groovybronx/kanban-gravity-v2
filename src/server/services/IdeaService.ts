@@ -18,7 +18,11 @@ import { LinkRepository } from "../storage/repositories/LinkRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
 import { TaskService } from "./TaskService.js";
 import { TimelineService } from "./TimelineService.js";
-import { assertProjectWritable, parseInput } from "./validation.js";
+import {
+  assertProjectWritable,
+  parseInput,
+  truncateSummary,
+} from "./validation.js";
 
 export interface PromoteIdeaExecutionHooks {
   /** Optional seam for deterministic mid-transaction fault-injection testing (Acceptance #13). */
@@ -284,7 +288,9 @@ export class IdeaService {
         significance: "milestone",
         actorType: input.actorType,
         actorId: input.actorId,
-        summary: `Idea ${ideaId} promoted into ${createdTasks.length} task(s): ${createdTasks.map((t) => t.id).join(", ")}.`,
+        summary: truncateSummary(
+          `Idea ${ideaId} promoted into ${createdTasks.length} task(s): ${createdTasks.map((t) => t.id).join(", ")}.`,
+        ),
         entityType: "idea",
         entityId: ideaId,
         payload: {

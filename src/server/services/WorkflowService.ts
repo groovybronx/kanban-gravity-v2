@@ -11,6 +11,7 @@ import {
 } from "../../shared/schemas/index.js";
 import {
   ColumnNotEmptyError,
+  DoneGateViolationError,
   InvariantViolationError,
   RoleChangeConfirmationRequiredError,
   ValidationError,
@@ -141,16 +142,23 @@ export class WorkflowService {
       const roleChanged =
         input.role !== undefined && input.role !== existing.role;
 
-      if (
-        input.role !== undefined &&
-        input.role !== existing.role &&
-        !input.confirmRoleChange
-      ) {
-        throw new RoleChangeConfirmationRequiredError(
-          columnId,
-          existing.role,
-          input.role,
-        );
+      if (input.role !== undefined && input.role !== existing.role) {
+        if (input.actorType !== "human") {
+          if (input.role === "done") {
+            throw new DoneGateViolationError(`column:${columnId}`, columnId);
+          }
+          throw new InvariantViolationError(
+            `Only a human may change workflow column "${columnId}" role.`,
+            { columnId, actorType: input.actorType },
+          );
+        }
+        if (!input.confirmRoleChange) {
+          throw new RoleChangeConfirmationRequiredError(
+            columnId,
+            existing.role,
+            input.role,
+          );
+        }
       }
 
       const updated: WorkflowColumn = {
@@ -230,7 +238,17 @@ export class WorkflowService {
             { columnId },
           );
         }
-        this.workflowRepo.requireById(db, projectId, input.reassignToColumnId);
+        const reassignCol = this.workflowRepo.requireById(
+          db,
+          projectId,
+          input.reassignToColumnId,
+        );
+        if (reassignCol.role === "done" && input.actorType !== "human") {
+          throw new DoneGateViolationError(
+            `column:${columnId}`,
+            reassignCol.id,
+          );
+        }
         this.workflowRepo.reassignActiveTasks(
           db,
           projectId,

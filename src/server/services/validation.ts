@@ -33,3 +33,10 @@ export function assertProjectWritable(
   }
   return project;
 }
+
+export function truncateSummary(text: string, maxLength = 1000): string {
+  if (text.length <= maxLength) {
+    return text;
+  }
+  return `${text.slice(0, maxLength - 3)}...`;
+}

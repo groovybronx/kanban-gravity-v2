@@ -1,7 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   unlinkSync,
@@ -88,12 +89,28 @@ function readPragmaNumber(row: unknown, key: string): number {
   return row[key];
 }
 
-function hasIsTransaction(db: DatabaseSync): boolean {
-  const candidate = db as DatabaseSync & { readonly isTransaction?: boolean };
+function getIsTransactionState(db: DatabaseSync): boolean | undefined {
+  const candidate = db as DatabaseSync & { readonly isTransaction?: unknown };
   return typeof candidate.isTransaction === "boolean"
     ? candidate.isTransaction
-    : false;
+    : undefined;
 }
+
+function isThenable(value: unknown): boolean {
+  return (
+    (typeof value === "object" || typeof value === "function") &&
+    value !== null &&
+    "then" in value &&
+    typeof (value as { readonly then?: unknown }).then === "function"
+  );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export type SyncTransactionCallback<T> =
+  T extends PromiseLike<unknown> ? never : T;
 
 /**
  * Manages a single SQLite DatabaseSync connection following ADR-02 and TU-2 verified guarantees:
@@ -252,7 +269,9 @@ export class SqliteTransactionManager {
    * Retries the full transaction on retryable SQLITE_BUSY up to maxAttempts and retryDeadlineMs,
    * clamping PRAGMA busy_timeout per attempt to the remaining deadline.
    */
-  public async runInTransaction<T>(fn: (db: DatabaseSync) => T): Promise<T> {
+  public async runInTransaction<T>(
+    fn: (db: DatabaseSync) => SyncTransactionCallback<T>,
+  ): Promise<T> {
     const db = this.requireDb();
     const opStarted = performance.now();
     let lastError: Error | null = null;
@@ -277,30 +296,39 @@ export class SqliteTransactionManager {
 
       let inTx = false;
       let commitAttempted = false;
+      let committed = false;
+      let hasAttemptError = false;
+      let result!: T;
+      let retryableError: {
+        readonly primaryError: Error;
+        readonly message: string;
+      } | null = null;
 
       try {
         db.exec(`PRAGMA busy_timeout = ${attemptBusyTimeout};`);
         db.exec("BEGIN IMMEDIATE;");
         inTx = true;
 
-        const result = fn(db);
+        const candidate = fn(db);
+        if (isThenable(candidate)) {
+          throw new InvariantViolationError(
+            "runInTransaction callbacks must be synchronous; async callbacks are not supported.",
+          );
+        }
+        result = candidate;
 
         commitAttempted = true;
         db.exec("COMMIT;");
         inTx = false;
-
-        // Restore configured ceiling after a clamped retry succeeds.
-        if (attemptBusyTimeout !== this.busyTimeoutMs) {
-          db.exec(`PRAGMA busy_timeout = ${this.busyTimeoutMs};`);
-        }
-        return result;
+        committed = true;
       } catch (err: unknown) {
+        hasAttemptError = true;
         const primaryError = toError(err);
         lastError = primaryError;
 
-        const txStillActive = hasIsTransaction(db)
-          ? true
-          : inTx && !commitAttempted;
+        const txState = getIsTransactionState(db);
+        const txStillActive =
+          txState !== undefined ? txState : inTx && !commitAttempted;
         if (txStillActive) {
           try {
             db.exec("ROLLBACK;");
@@ -334,18 +362,36 @@ export class SqliteTransactionManager {
           throw primaryError;
         }
 
+        retryableError = { primaryError, message: classified.message };
+      } finally {
+        if (attemptBusyTimeout !== this.busyTimeoutMs && !this.closed) {
+          try {
+            db.exec(`PRAGMA busy_timeout = ${this.busyTimeoutMs};`);
+          } catch (restoreErr: unknown) {
+            if (!hasAttemptError) {
+              throw restoreErr;
+            }
+          }
+        }
+      }
+
+      if (committed) {
+        return result;
+      }
+
+      if (retryableError !== null) {
         const elapsedAfterFailure = performance.now() - opStarted;
         const remainingBeforeBackoff =
           this.retryDeadlineMs - elapsedAfterFailure;
         if (attempt + 1 >= this.maxAttempts || remainingBeforeBackoff <= 0) {
           throw new SqliteContentionError(
-            `SQLite transaction failed with SQLITE_BUSY after ${attempt + 1} attempt(s): ${classified.message}`,
+            `SQLite transaction failed with SQLITE_BUSY after ${attempt + 1} attempt(s): ${retryableError.message}`,
             {
               attempts: attempt + 1,
               retryDeadlineMs: this.retryDeadlineMs,
               elapsedMs: Math.round(elapsedAfterFailure),
             },
-            primaryError,
+            retryableError.primaryError,
           );
         }
 
@@ -356,7 +402,7 @@ export class SqliteTransactionManager {
           throw new SqliteContentionError(
             `SQLite transaction retry deadline exhausted before backoff on attempt ${attempt + 1}.`,
             { attempts: attempt + 1, retryDeadlineMs: this.retryDeadlineMs },
-            primaryError,
+            retryableError.primaryError,
           );
         }
 
@@ -371,8 +417,7 @@ export class SqliteTransactionManager {
     );
   }
 
-  public checkIntegrity(): IntegrityCheckResult {
-    const db = this.requireDb();
+  public static checkIntegrityOnDb(db: DatabaseSync): IntegrityCheckResult {
     const quickRows = db.prepare("PRAGMA quick_check;").all();
     const quickMessages: string[] = [];
     for (const row of quickRows) {
@@ -407,38 +452,54 @@ export class SqliteTransactionManager {
     };
   }
 
+  public checkIntegrity(): IntegrityCheckResult {
+    return SqliteTransactionManager.checkIntegrityOnDb(this.requireDb());
+  }
+
   /**
-   * Non-destructively copies the intact SQLite triplet (db, -wal, -shm if present)
-   * into rotated .bak files before schema upgrades. Never mutates source DB in-place.
+   * Creates a transactionally consistent, self-contained SQLite backup using VACUUM INTO
+   * with a collision-resistant filename and symlink check. Never mutates source DB in-place.
    */
   public backupDatabase(backupDir?: string): string | null {
     if (this.dbPath === ":memory:" || !existsSync(this.dbPath)) {
       return null;
     }
 
+    const db = this.requireDb();
     const targetDir = backupDir ?? join(dirname(this.dbPath), "backups");
     mkdirSync(targetDir, { recursive: true });
+    if (lstatSync(targetDir).isSymbolicLink()) {
+      throw new InvariantViolationError(
+        `Refusing to write SQLite backup into symlinked directory "${targetDir}".`,
+      );
+    }
 
     const baseName = basename(this.dbPath);
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const backupMainPath = join(targetDir, `${baseName}.${stamp}.bak`);
+    const uniqueSuffix = randomUUID().slice(0, 8);
+    const backupMainPath = join(
+      targetDir,
+      `${baseName}.${stamp}.${uniqueSuffix}.bak`,
+    );
 
-    copyFileSync(this.dbPath, backupMainPath);
-    for (const suffix of ["-wal", "-shm"] as const) {
-      const sidecarSrc = `${this.dbPath}${suffix}`;
-      if (existsSync(sidecarSrc)) {
-        copyFileSync(sidecarSrc, `${backupMainPath}${suffix}`);
-      }
+    if (existsSync(backupMainPath)) {
+      throw new InvariantViolationError(
+        `Backup destination "${backupMainPath}" already exists.`,
+      );
     }
+
+    db.prepare("VACUUM INTO ?;").run(backupMainPath);
 
     this.pruneOldBackups(targetDir, baseName);
     return backupMainPath;
   }
 
   private pruneOldBackups(targetDir: string, baseName: string): void {
-    const prefix = `${baseName}.`;
+    const pattern = new RegExp(
+      `^${escapeRegExp(baseName)}\\.\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z\\.[0-9a-f]{8}\\.bak$`,
+    );
     const entries = readdirSync(targetDir)
-      .filter((name) => name.startsWith(prefix) && name.endsWith(".bak"))
+      .filter((name) => pattern.test(name))
       .sort();
 
     while (entries.length > this.maxBackups) {
@@ -447,14 +508,8 @@ export class SqliteTransactionManager {
         break;
       }
       const oldestMain = join(targetDir, oldest);
-      for (const candidate of [
-        oldestMain,
-        `${oldestMain}-wal`,
-        `${oldestMain}-shm`,
-      ]) {
-        if (existsSync(candidate)) {
-          unlinkSync(candidate);
-        }
+      if (existsSync(oldestMain) && !lstatSync(oldestMain).isSymbolicLink()) {
+        unlinkSync(oldestMain);
       }
     }
   }
@@ -464,7 +519,7 @@ export class SqliteTransactionManager {
       return;
     }
     try {
-      if (hasIsTransaction(this.db)) {
+      if (getIsTransactionState(this.db) === true) {
         this.db.exec("ROLLBACK;");
       }
     } finally {

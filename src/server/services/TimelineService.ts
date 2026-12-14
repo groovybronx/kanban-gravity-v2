@@ -10,19 +10,23 @@ import {
 } from "../../shared/schemas/index.js";
 import { ValidationError } from "../../shared/errors.js";
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
+import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
 import { TimelineRepository } from "../storage/repositories/TimelineRepository.js";
 import { parseInput } from "./validation.js";
 
 export class TimelineService {
   private readonly txManager: SqliteTransactionManager;
   private readonly timelineRepo: TimelineRepository;
+  private readonly projectRepo: ProjectRepository;
 
   public constructor(
     txManager: SqliteTransactionManager,
     timelineRepo: TimelineRepository = new TimelineRepository(),
+    projectRepo: ProjectRepository = new ProjectRepository(),
   ) {
     this.txManager = txManager;
     this.timelineRepo = timelineRepo;
+    this.projectRepo = projectRepo;
   }
 
   /**
@@ -76,9 +80,10 @@ export class TimelineService {
       rawQuery,
       "ListTimelineInput",
     );
-    return this.txManager.runReadOnly((db) =>
-      this.timelineRepo.list(db, projectId, query),
-    );
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      return this.timelineRepo.list(db, projectId, query);
+    });
   }
 
   public searchEvents(
@@ -91,8 +96,20 @@ export class TimelineService {
       throw new ValidationError("Timeline search query must be non-empty.");
     }
     const clampedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
-    return this.txManager.runReadOnly((db) =>
-      this.timelineRepo.search(db, projectId, trimmed, clampedLimit),
-    );
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      try {
+        return this.timelineRepo.search(db, projectId, trimmed, clampedLimit);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (/fts5|syntax error|unterminated|no such column/i.test(message)) {
+          throw new ValidationError(
+            `Invalid timeline search query "${trimmed}": ${message}`,
+            { query: trimmed },
+          );
+        }
+        throw err;
+      }
+    });
   }
 }

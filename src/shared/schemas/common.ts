@@ -94,19 +94,29 @@ export const SlugSchema = z
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be lowercase kebab-case");
 
-export const IsoTimestampSchema = z.string().min(1);
+export const IsoTimestampSchema = z
+  .string()
+  .datetime({
+    offset: true,
+    message:
+      "Timestamp must be a valid ISO-8601 datetime with timezone offset (e.g. Z)",
+  });
 
 export const StageActionSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("agent_prompt"),
-    promptTemplate: z.string().min(1).max(4000),
-    description: z.string().max(500).optional(),
-  }),
-  z.object({
-    type: z.literal("shell_command"),
-    command: z.string().min(1).max(2000),
-    timeoutMs: z.number().int().min(1000).max(300000).optional(),
-    description: z.string().max(500).optional(),
-  }),
+  z
+    .object({
+      type: z.literal("agent_prompt"),
+      promptTemplate: z.string().min(1).max(4000),
+      description: z.string().max(500).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal("shell_command"),
+      command: z.string().min(1).max(2000),
+      timeoutMs: z.number().int().min(1000).max(300000).optional(),
+      description: z.string().max(500).optional(),
+    })
+    .strict(),
 ]);
 export type StageAction = z.infer<typeof StageActionSchema>;

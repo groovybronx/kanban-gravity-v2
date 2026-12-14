@@ -26,13 +26,15 @@ export const EntityLinkSchema = z.object({
 });
 export type EntityLink = z.infer<typeof EntityLinkSchema>;
 
-export const CreateEntityLinkInputSchema = z.object({
-  sourceType: EntityTypeSchema,
-  sourceId: z.string().min(1),
-  targetType: EntityTypeSchema,
-  targetId: z.string().min(1),
-  relation: EntityLinkRelationSchema,
-  actorType: ActorTypeSchema.default("human"),
-  actorId: z.string().min(1).default("human"),
-});
+export const CreateEntityLinkInputSchema = z
+  .object({
+    sourceType: EntityTypeSchema,
+    sourceId: z.string().min(1),
+    targetType: EntityTypeSchema,
+    targetId: z.string().min(1),
+    relation: EntityLinkRelationSchema,
+    actorType: ActorTypeSchema.default("human"),
+    actorId: z.string().min(1).default("human"),
+  })
+  .strict();
 export type CreateEntityLinkInput = z.input<typeof CreateEntityLinkInputSchema>;

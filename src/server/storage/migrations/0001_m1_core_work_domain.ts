@@ -233,6 +233,19 @@ BEGIN
   INSERT INTO fts_timeline(rowid, summary, event_type, entity_id)
   VALUES (NEW.rowid, NEW.summary, NEW.event_type, COALESCE(NEW.entity_id, ''));
 END;
+
+CREATE TRIGGER trg_timeline_events_fts_delete
+AFTER DELETE ON timeline_events
+BEGIN
+  INSERT INTO fts_timeline(fts_timeline, rowid, summary, event_type, entity_id)
+  VALUES ('delete', OLD.rowid, OLD.summary, OLD.event_type, COALESCE(OLD.entity_id, ''));
+END;
+
+CREATE TRIGGER trg_timeline_events_append_only_update
+BEFORE UPDATE ON timeline_events
+BEGIN
+  SELECT RAISE(ABORT, 'TIMELINE_APPEND_ONLY');
+END;
 `,
 };
 

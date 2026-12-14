@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { NotFoundError, ValidationError } from "../../src/server/index.js";
 import {
   createTestWorkspaceEnv,
   type TestWorkspaceEnv,
@@ -50,5 +51,18 @@ describe("TimelineService (append-only pagination & FTS5 search)", () => {
     expect(matches).toHaveLength(1);
     expect(matches[0]?.eventType).toBe("TaskCreated");
     expect(matches[0]?.summary).toContain("tokenizer");
+
+    // Missing project throws NotFoundError instead of returning empty list.
+    expect(() => env?.timelineService.listEvents("prj_missing")).toThrow(
+      NotFoundError,
+    );
+    expect(() =>
+      env?.timelineService.searchEvents("prj_missing", "tokenizer"),
+    ).toThrow(NotFoundError);
+
+    // Malformed FTS5 query maps to ValidationError instead of raw SQLite error.
+    expect(() =>
+      env?.timelineService.searchEvents(project.id, "foo OR"),
+    ).toThrow(ValidationError);
   });
 });

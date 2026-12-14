@@ -1,7 +1,7 @@
 # Milestone 1 Walkthrough — Core Storage, Migrations & Work Domain
 
 > **Milestone:** `M1` · **Branch:** `feat/m1-core-storage-domain` (from `main` at `9267618`) · **Date:** `2026-12-14`  
-> **Status:** Implemented & Verified (`npm run typecheck`, `npm run build`, `npm test` — **6/6 test files, 19/19 tests passing**).  
+> **Status:** Implemented & Verified (`npm run typecheck`, `npm run build`, `npm test` — **6/6 test files, 23/23 tests passing**).  
 > **Implementation Plan:** [M1_IMPLEMENTATION_PLAN.md](./M1_IMPLEMENTATION_PLAN.md)
 
 ---
@@ -47,14 +47,14 @@
 ```bash
 npm run typecheck   # PASS — 0 errors
 npm run build       # PASS — clean dist/ emit
-npm test            # PASS — 6 test files, 19/19 tests (1.03s)
+npm test            # PASS — 6 test files, 23/23 tests (962ms)
 ```
 
-| Test Suite                                                                               | Tests | Key Invariants Verified                                                                                                                                                                                       |
-| :--------------------------------------------------------------------------------------- | :---: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [sqliteTransactionManager.test.ts](../../tests/storage/sqliteTransactionManager.test.ts) |   5   | PRAGMAs (`WAL`, `NORMAL`, `foreign_keys`, `5000 ms`), `SQLITE_BUSY` retry + deadline clamping, distinct non-retryable `SQLITE_LOCKED`, mid-tx rollback                                                        |
-| [migrationRunner.test.ts](../../tests/storage/migrationRunner.test.ts)                   |   3   | Fresh M1 init, idempotent re-run, SHA-256 checksum mismatch, pre-upgrade `.bak` backup, `quick_check` & `foreign_key_check`                                                                                   |
-| [projectAndWorkflow.test.ts](../../tests/services/projectAndWorkflow.test.ts)            |   4   | Default 4 columns (`POD-03`), min-role guard, `confirmRoleChange` + `WorkflowColumnRoleChanged`, `COLUMN_NOT_EMPTY` + reassignment + archived legacy metadata, archived project read-only                     |
-| [taskAndChecklist.test.ts](../../tests/services/taskAndChecklist.test.ts)                |   3   | **Acceptance `#1` (M1 scope)**: `<PREFIX>-<N>`, non-`done` create, derived `stageRole`, incremental checklist toggle + tag append, soft `wipWarning`, agent Done Gate, blockers, archive/delete link audit    |
-| [ideaAndEntityLinks.test.ts](../../tests/services/ideaAndEntityLinks.test.ts)            |   3   | Idea lifecycle & repeatable promotion, M1 `entity_links` triggers (`ORPHAN_ENTITY_LINK` + `memory` rejection), DFS `CYCLE_DETECTED`, **Acceptance `#13` (M1 fault-injection)** mid-tx `idea_promote` rollback |
-| [timeline.test.ts](../../tests/services/timeline.test.ts)                                |   1   | Cursor pagination and `fts_timeline` FTS5 search                                                                                                                                                              |
+| Test Suite                                                                               | Tests | Key Invariants Verified                                                                                                                                                                                                                                                                                |
+| :--------------------------------------------------------------------------------------- | :---: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [sqliteTransactionManager.test.ts](../../tests/storage/sqliteTransactionManager.test.ts) |   6   | PRAGMAs (`WAL`, `NORMAL`, `foreign_keys`, `5000 ms`), `SQLITE_BUSY` retry + deadline clamping, distinct non-retryable `SQLITE_LOCKED`, mid-tx rollback, async callback rejection, `busy_timeout` restoration                                                                                           |
+| [migrationRunner.test.ts](../../tests/storage/migrationRunner.test.ts)                   |   4   | Fresh M1 init, idempotent re-run, SHA-256 checksum mismatch, pre-upgrade `VACUUM INTO` `.bak` backup, unknown/newer version rejection, concurrent startup safety, `quick_check` & `foreign_key_check`                                                                                                  |
+| [projectAndWorkflow.test.ts](../../tests/services/projectAndWorkflow.test.ts)            |   5   | Default 4 columns (`POD-03`), min-role guard, `confirmRoleChange` + `WorkflowColumnRoleChanged`, `COLUMN_NOT_EMPTY` + reassignment + archived legacy metadata, archived project read-only, non-human Done Gate on column role change/reassignment                                                      |
+| [taskAndChecklist.test.ts](../../tests/services/taskAndChecklist.test.ts)                |   4   | **Acceptance `#1` (M1 scope)**: `<PREFIX>-<N>`, non-`done` create, derived `stageRole`, incremental checklist toggle + tag append, soft `wipWarning`, strict human+`confirmDoneMove` Done Gate, dense ordering on move, archived task read-only guard, strict ISO-8601 & `.strict()` schema validation |
+| [ideaAndEntityLinks.test.ts](../../tests/services/ideaAndEntityLinks.test.ts)            |   3   | Idea lifecycle & repeatable promotion, M1 `entity_links` triggers (`ORPHAN_ENTITY_LINK` + `memory` rejection), DFS `CYCLE_DETECTED`, **Acceptance `#13` (M1 fault-injection)** mid-tx `idea_promote` rollback                                                                                          |
+| [timeline.test.ts](../../tests/services/timeline.test.ts)                                |   1   | Cursor pagination and `fts_timeline` FTS5 search                                                                                                                                                                                                                                                       |

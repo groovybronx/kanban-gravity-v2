@@ -86,5 +86,31 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
     expect(upgrade.applied[0]?.version).toBe(2);
     expect(upgrade.backupPath).not.toBeNull();
     expect(existsSync(upgrade.backupPath ?? "")).toBe(true);
+
+    // Older build with smaller migration catalog rejects already-upgraded DB.
+    const olderRunner = new MigrationRunner(tx, ALL_MIGRATIONS);
+    await expect(olderRunner.run()).rejects.toThrow(
+      /unknown or newer migration/i,
+    );
+  });
+
+  it("handles concurrent startup MigrationRunner.run() calls cleanly", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kbg-mig-concurrent-"));
+    const dbPath = join(dir, "concurrent.db");
+    const tx1 = await SqliteTransactionManager.open({ dbPath });
+    const tx2 = await SqliteTransactionManager.open({ dbPath });
+    cleanups.push(() => {
+      tx1.close();
+      tx2.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    const runner1 = new MigrationRunner(tx1, ALL_MIGRATIONS);
+    const runner2 = new MigrationRunner(tx2, ALL_MIGRATIONS);
+    const [res1, res2] = await Promise.all([runner1.run(), runner2.run()]);
+
+    const totalApplied = res1.applied.length + res2.applied.length;
+    expect(totalApplied).toBe(1);
+    expect(tx1.checkIntegrity().quickCheckOk).toBe(true);
   });
 });

@@ -43,86 +43,104 @@ export const TaskSchema = z.object({
 export type Task = z.infer<typeof TaskSchema>;
 
 export const ChecklistOperationSchema = z.discriminatedUnion("op", [
-  z.object({
-    op: z.literal("add"),
-    id: z.string().min(1).optional(),
-    text: z.string().trim().min(1).max(500),
-    done: z.boolean().default(false),
-    sortOrder: z.number().int().min(0).optional(),
-  }),
-  z.object({
-    op: z.literal("toggle"),
-    itemId: z.string().min(1),
-    done: z.boolean().optional(),
-  }),
-  z.object({
-    op: z.literal("updateText"),
-    itemId: z.string().min(1),
-    text: z.string().trim().min(1).max(500),
-  }),
-  z.object({
-    op: z.literal("remove"),
-    itemId: z.string().min(1),
-  }),
-  z.object({
-    op: z.literal("reorder"),
-    orderedItemIds: z.array(z.string().min(1)),
-  }),
+  z
+    .object({
+      op: z.literal("add"),
+      id: z.string().min(1).optional(),
+      text: z.string().trim().min(1).max(500),
+      done: z.boolean().default(false),
+      sortOrder: z.number().int().min(0).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("toggle"),
+      itemId: z.string().min(1),
+      done: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("updateText"),
+      itemId: z.string().min(1),
+      text: z.string().trim().min(1).max(500),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("remove"),
+      itemId: z.string().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("reorder"),
+      orderedItemIds: z.array(z.string().min(1)),
+    })
+    .strict(),
 ]);
 export type ChecklistOperation = z.input<typeof ChecklistOperationSchema>;
 
-export const CreateTaskInputSchema = z.object({
-  columnId: z.string().min(1).optional(),
-  title: z.string().trim().min(1).max(200),
-  description: z.string().max(16000).default(""),
-  acceptanceCriteria: z.string().max(8000).default(""),
-  priority: TaskPrioritySchema.default("medium"),
-  tags: z.array(z.string().trim().min(1).max(64)).default([]),
-  linkedFiles: z.array(z.string().trim().min(1).max(512)).default([]),
-  assignee: z.string().trim().min(1).max(120).nullable().default(null),
-  dueDate: IsoTimestampSchema.nullable().default(null),
-  checklist: z
-    .array(
-      z.object({
-        text: z.string().trim().min(1).max(500),
-        done: z.boolean().default(false),
-      }),
-    )
-    .default([]),
-  actorType: ActorTypeSchema.default("human"),
-  actorId: z.string().min(1).default("human"),
-});
+export const CreateTaskInputSchema = z
+  .object({
+    columnId: z.string().min(1).optional(),
+    title: z.string().trim().min(1).max(200),
+    description: z.string().max(16000).default(""),
+    acceptanceCriteria: z.string().max(8000).default(""),
+    priority: TaskPrioritySchema.default("medium"),
+    tags: z.array(z.string().trim().min(1).max(64)).default([]),
+    linkedFiles: z.array(z.string().trim().min(1).max(512)).default([]),
+    assignee: z.string().trim().min(1).max(120).nullable().default(null),
+    dueDate: IsoTimestampSchema.nullable().default(null),
+    checklist: z
+      .array(
+        z
+          .object({
+            text: z.string().trim().min(1).max(500),
+            done: z.boolean().default(false),
+          })
+          .strict(),
+      )
+      .default([]),
+    actorType: ActorTypeSchema.default("human"),
+    actorId: z.string().min(1).default("human"),
+  })
+  .strict();
 export type CreateTaskInput = z.input<typeof CreateTaskInputSchema>;
 
-export const UpdateTaskInputSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
-  description: z.string().max(16000).optional(),
-  acceptanceCriteria: z.string().max(8000).optional(),
-  priority: TaskPrioritySchema.optional(),
-  /** Full replacement of tags (mutually optional with addTags/removeTags). */
-  tags: z.array(z.string().trim().min(1).max(64)).optional(),
-  /** Incremental tag append without clobbering existing tags. */
-  addTags: z.array(z.string().trim().min(1).max(64)).optional(),
-  /** Incremental tag removal without clobbering remaining tags. */
-  removeTags: z.array(z.string().trim().min(1).max(64)).optional(),
-  linkedFiles: z.array(z.string().trim().min(1).max(512)).optional(),
-  addLinkedFiles: z.array(z.string().trim().min(1).max(512)).optional(),
-  removeLinkedFiles: z.array(z.string().trim().min(1).max(512)).optional(),
-  assignee: z.string().trim().min(1).max(120).nullable().optional(),
-  dueDate: IsoTimestampSchema.nullable().optional(),
-  checklistOps: z.array(ChecklistOperationSchema).optional(),
-  actorType: ActorTypeSchema.default("human"),
-  actorId: z.string().min(1).default("human"),
-});
+export const UpdateTaskInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(16000).optional(),
+    acceptanceCriteria: z.string().max(8000).optional(),
+    priority: TaskPrioritySchema.optional(),
+    /** Full replacement of tags (mutually optional with addTags/removeTags). */
+    tags: z.array(z.string().trim().min(1).max(64)).optional(),
+    /** Incremental tag append without clobbering existing tags. */
+    addTags: z.array(z.string().trim().min(1).max(64)).optional(),
+    /** Incremental tag removal without clobbering remaining tags. */
+    removeTags: z.array(z.string().trim().min(1).max(64)).optional(),
+    linkedFiles: z.array(z.string().trim().min(1).max(512)).optional(),
+    addLinkedFiles: z.array(z.string().trim().min(1).max(512)).optional(),
+    removeLinkedFiles: z.array(z.string().trim().min(1).max(512)).optional(),
+    assignee: z.string().trim().min(1).max(120).nullable().optional(),
+    dueDate: IsoTimestampSchema.nullable().optional(),
+    checklistOps: z.array(ChecklistOperationSchema).optional(),
+    actorType: ActorTypeSchema.default("human"),
+    actorId: z.string().min(1).default("human"),
+  })
+  .strict();
 export type UpdateTaskInput = z.input<typeof UpdateTaskInputSchema>;
 
-export const MoveTaskInputSchema = z.object({
-  targetColumnId: z.string().min(1),
-  sortOrder: z.number().int().min(0).optional(),
-  confirmDoneMove: z.boolean().default(false),
-  actorType: ActorTypeSchema.default("human"),
-  actorId: z.string().min(1).default("human"),
-});
+export const MoveTaskInputSchema = z
+  .object({
+    targetColumnId: z.string().min(1),
+    sortOrder: z.number().int().min(0).optional(),
+    confirmDoneMove: z.boolean().default(false),
+    actorType: ActorTypeSchema.default("human"),
+    actorId: z.string().min(1).default("human"),
+  })
+  .strict();
 export type MoveTaskInput = z.input<typeof MoveTaskInputSchema>;
 
 export const WipWarningSchema = z.object({

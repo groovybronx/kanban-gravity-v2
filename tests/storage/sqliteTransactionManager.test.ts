@@ -203,4 +203,26 @@ describe("SqliteTransactionManager (ADR-02 / TU-2 contract)", () => {
     expect(countRow.cnt).toBe(0);
     expect(tx.checkIntegrity().quickCheckOk).toBe(true);
   });
+
+  it("rejects async callbacks and restores busy_timeout after failed transactions", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kbg-tx-restore-"));
+    const dbPath = join(dir, "restore.db");
+    const tx = await SqliteTransactionManager.open({
+      dbPath,
+      busyTimeoutMs: 5000,
+      retryDeadlineMs: 100,
+    });
+    cleanups.push(() => {
+      tx.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    await expect(
+      tx.runInTransaction((() =>
+        Promise.resolve(42)) as unknown as () => never),
+    ).rejects.toThrow(/synchronous/i);
+
+    // Even after a failed transaction with clamped deadline, busy_timeout is restored to 5000 ms.
+    expect(tx.getPragmaStatus().busyTimeout).toBe(5000);
+  });
 });

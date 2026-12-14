@@ -4,7 +4,7 @@ import {
   InvariantViolationError,
   MigrationChecksumError,
 } from "../../../shared/errors.js";
-import type { SqliteTransactionManager } from "../SqliteTransactionManager.js";
+import { SqliteTransactionManager } from "../SqliteTransactionManager.js";
 import type {
   AppliedMigrationRecord,
   MigrationRunResult,
@@ -80,11 +80,37 @@ export class MigrationRunner {
       `);
     });
 
+    const knownByVersion = new Map<
+      number,
+      { readonly migration: SqlMigration; readonly checksum: string }
+    >();
+    for (const migration of this.migrations) {
+      knownByVersion.set(migration.version, {
+        migration,
+        checksum: computeChecksum(migration.sql),
+      });
+    }
+
     const existing = this.txManager.runReadOnly((db) =>
       readAppliedMigrations(db),
     );
     const appliedByVersion = new Map<number, AppliedMigrationRecord>();
     for (const rec of existing) {
+      const known = knownByVersion.get(rec.version);
+      if (known === undefined) {
+        throw new InvariantViolationError(
+          `Database contains unknown or newer migration version ${rec.version} (${rec.name}) not supported by this build.`,
+          { version: rec.version, name: rec.name },
+        );
+      }
+      if (rec.checksum !== known.checksum) {
+        throw new MigrationChecksumError(
+          rec.version,
+          known.migration.name,
+          rec.checksum,
+          known.checksum,
+        );
+      }
       appliedByVersion.set(rec.version, rec);
     }
 
@@ -93,24 +119,16 @@ export class MigrationRunner {
       readonly checksum: string;
     }> = [];
     for (const migration of this.migrations) {
-      const checksum = computeChecksum(migration.sql);
-      const already = appliedByVersion.get(migration.version);
-      if (already) {
-        if (already.checksum !== checksum) {
-          throw new MigrationChecksumError(
-            migration.version,
-            migration.name,
-            already.checksum,
-            checksum,
-          );
-        }
-      } else {
-        pending.push({ migration, checksum });
+      if (!appliedByVersion.has(migration.version)) {
+        pending.push({
+          migration,
+          checksum: computeChecksum(migration.sql),
+        });
       }
     }
 
     if (pending.length === 0) {
-      this.assertIntegrityClean();
+      this.txManager.runReadOnly((db) => this.assertIntegrityCleanOnDb(db));
       return {
         applied: [],
         alreadyAppliedCount: existing.length,
@@ -127,23 +145,54 @@ export class MigrationRunner {
     const newlyApplied: AppliedMigrationRecord[] = [];
     for (const { migration, checksum } of pending) {
       const appliedAt = new Date().toISOString();
-      await this.txManager.runInTransaction((db) => {
+      const didApply = await this.txManager.runInTransaction((db) => {
+        // Re-read schema_migrations inside BEGIN IMMEDIATE so concurrent startup windows
+        // do not re-apply a migration that another process just committed.
+        const currentRows = readAppliedMigrations(db);
+        const alreadyInTx = currentRows.find(
+          (row) => row.version === migration.version,
+        );
+        if (alreadyInTx !== undefined) {
+          if (alreadyInTx.checksum !== checksum) {
+            throw new MigrationChecksumError(
+              migration.version,
+              migration.name,
+              alreadyInTx.checksum,
+              checksum,
+            );
+          }
+          return false;
+        }
+
+        for (const rec of currentRows) {
+          if (!knownByVersion.has(rec.version)) {
+            throw new InvariantViolationError(
+              `Database contains unknown or newer migration version ${rec.version} (${rec.name}) not supported by this build.`,
+              { version: rec.version, name: rec.name },
+            );
+          }
+        }
+
         db.exec(migration.sql);
         db.prepare(
           `INSERT INTO schema_migrations (version, name, applied_at, checksum)
            VALUES (?, ?, ?, ?);`,
         ).run(migration.version, migration.name, appliedAt, checksum);
+
+        // Verify integrity and foreign keys BEFORE COMMIT so failures roll back atomically.
+        this.assertIntegrityCleanOnDb(db);
+        return true;
       });
 
-      newlyApplied.push({
-        version: migration.version,
-        name: migration.name,
-        appliedAt,
-        checksum,
-      });
+      if (didApply) {
+        newlyApplied.push({
+          version: migration.version,
+          name: migration.name,
+          appliedAt,
+          checksum,
+        });
+      }
     }
-
-    this.assertIntegrityClean();
 
     return {
       applied: newlyApplied,
@@ -152,8 +201,8 @@ export class MigrationRunner {
     };
   }
 
-  private assertIntegrityClean(): void {
-    const integrity = this.txManager.checkIntegrity();
+  private assertIntegrityCleanOnDb(db: DatabaseSync): void {
+    const integrity = SqliteTransactionManager.checkIntegrityOnDb(db);
     if (!integrity.quickCheckOk) {
       throw new InvariantViolationError(
         "SQLite PRAGMA quick_check failed after migration.",

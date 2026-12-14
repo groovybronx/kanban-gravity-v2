@@ -144,6 +144,59 @@ export class TaskRepository {
     );
   }
 
+  /**
+   * Assigns dense, tie-free sort_order values (0..N-1) in targetColumnId when moving
+   * movedTaskId to desiredSortOrder, returning the clamped sort_order assigned to movedTaskId.
+   */
+  public resequenceColumnForMove(
+    db: DatabaseSync,
+    projectId: string,
+    columnId: string,
+    movedTaskId: string,
+    desiredSortOrder: number,
+  ): number {
+    const rows = db
+      .prepare(
+        `SELECT id, sort_order FROM tasks
+         WHERE project_id = ? AND column_id = ? AND archived_at IS NULL AND id != ?
+         ORDER BY sort_order ASC, id ASC;`,
+      )
+      .all(projectId, columnId, movedTaskId);
+
+    const siblings = rows.map((raw) => {
+      const row = asRow(raw, "tasks.resequenceColumnForMove");
+      return {
+        id: requireString(row, "id", "tasks.resequenceColumnForMove"),
+        sortOrder: requireNumber(
+          row,
+          "sort_order",
+          "tasks.resequenceColumnForMove",
+        ),
+      };
+    });
+
+    const clampedIndex = Math.max(
+      0,
+      Math.min(desiredSortOrder, siblings.length),
+    );
+    const updateStmt = db.prepare(
+      "UPDATE tasks SET sort_order = ? WHERE project_id = ? AND id = ?;",
+    );
+
+    for (let i = 0; i < siblings.length; i += 1) {
+      const sibling = siblings[i];
+      if (!sibling) {
+        continue;
+      }
+      const nextOrder = i < clampedIndex ? i : i + 1;
+      if (sibling.sortOrder !== nextOrder) {
+        updateStmt.run(nextOrder, projectId, sibling.id);
+      }
+    }
+
+    return clampedIndex;
+  }
+
   public listChecklist(
     db: DatabaseSync,
     projectId: string,
