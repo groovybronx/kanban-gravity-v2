@@ -593,8 +593,3 @@ describe("ADR-05 Benchmark: 7-Theme FTS5 Retrieval & 4-Layer Dedup (210-entry co
     expect(p95).toBeLessThanOrEqual(50);
   });
 });
-(falsePositiveRate).toBeLessThanOrEqual(0.15);
-    expect(p50).toBeLessThanOrEqual(15);
-    expect(p95).toBeLessThanOrEqual(50);
-  });
-});

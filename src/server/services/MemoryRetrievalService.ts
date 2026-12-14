@@ -343,25 +343,9 @@ export class MemoryRetrievalService {
         estimatedTokens += itemTokens;
       }
 
-      return {
-        detail: input.detail,
-        items,
-        openConflicts: relevantConflicts,
-        totalMatched,
-        estimatedTokens,
-        truncated,
-      };
-    });
-  }
-}
-,
-        estimatedTokens,
-        truncated,
-      };
-    });
-  }
-}
-st conflict of relevantConflicts) {
+      const emittedIds = new Set(items.map((item) => item.id));
+      const emittedConflicts: MemoryConflict[] = [];
+      for (const conflict of relevantConflicts) {
         if (
           !emittedIds.has(conflict.entryAId) &&
           !emittedIds.has(conflict.entryBId)
