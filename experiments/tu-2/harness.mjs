@@ -2156,6 +2156,7 @@ async function verifyLedgerMain() {
   if (!dbCheck.integrityPassed || (exactSpec && !exactOperation?.partsMatch)) {
     process.exitCode = 1;
   }
+  if (typeof process.disconnect === "function" && process.connected) process.disconnect();
 }
 
 async function verifyInFreshProcess(dbPath, rootDir, busyTimeoutMs, expectedCounts, exactSpec = null) {
