@@ -24,7 +24,7 @@ Le code actuel ajoute une observation indépendante de vivacité côté coordina
 | D2 | Un heartbeat retardé dans la période de grâce ne permet pas d'évincer un processus vivant | À réexécuter |
 | D3 | Un propriétaire confirmé mort et dont le lease est expiré peut être récupéré | À réexécuter |
 | D4 | Un processus de remplacement reçoit une nouvelle instance et ne reprend pas implicitement l'identité de l'ancien | À réexécuter |
-| D5 | Les métadonnées PID/start synthétiques ne constituent pas une preuve OS de PID reuse | Limitation explicitement documentée |
+| D5 | Réutilisation réelle d'un PID OS avec identité de démarrage différente | **NOT TESTED** — aucune identité de démarrage OS portable n'est collectée par ce harness |
 | D6 | Deux processus vivants sur le même hôte ne s'évincèrent pas parce que leurs instance IDs diffèrent | À réexécuter |
 | D7 | Une contention SQLite retarde le heartbeat sans autoriser une récupération prématurée | À réexécuter |
 | D8-A | Le heartbeat est validé avant une récupération qui utilise un snapshot obsolète : le CAS doit refuser | À réexécuter |
