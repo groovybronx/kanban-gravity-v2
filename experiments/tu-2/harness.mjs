@@ -1975,6 +1975,10 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
         ? 1
         : 0;
     scenarioDetails.exactLedgerReconciliation = exact;
+    scenarioDetails.reconciliation =
+      accounting.outcomeUnknownReconciledCommitted === 1
+        ? "verified committed in fresh process"
+        : "unreconciled or mismatched in fresh process";
   }
   const walShmAfterRecovery = await inspectWalShm(safePath);
 
@@ -2347,7 +2351,6 @@ async function main() {
       command: "node experiments/tu-2/harness.mjs",
       arguments: process.argv.slice(2),
       sourceRevision,
-      retryJitterSeed: experimentId,
     },
     startedAt,
     finishedAt,
@@ -2372,7 +2375,9 @@ async function main() {
         phaseB5RetryDeadlineMs: busyTimeoutMs + B5_HOLD_MARGIN_MS + 10000,
         backoff:
           "min(250, 8 * 2^attempt) + deterministic FNV-derived jitter (0..16 ms)",
-        jitterKey: "experimentId/workerId/sequence/attempt",
+        jitterKey: "workerId:sequence:attempt",
+        jitterAlgorithm:
+          "FNV-1a 32-bit (offset 2166136261, prime 16777619) mod 17",
         startupOpenBackoff: "10 + min(20, attempt * 3) ms",
         retryableSqlitePrimaryCodes: [5],
       },

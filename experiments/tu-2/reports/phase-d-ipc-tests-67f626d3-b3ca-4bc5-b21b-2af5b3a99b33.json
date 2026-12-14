@@ -85,7 +85,7 @@
       "startedAt": "2026-12-14T17:13:43.398Z",
       "durationMs": 64,
       "details": {
-        "rejectedMessage": "Worker T6-BadDb failed before READY (exit(code=1,signal=null)) | pid=7965 | exitCode=1 | signal=null | lastStage=worker_boot | workerError=uncaughtException:ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite' | stderr=[worker 7965] uncaughtException at stage=worker_boot: Error: ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:428:21)\n    at runWorker (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:540:22)\n    at file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiment...",
+        "rejectedMessage": "Worker T6-BadDb failed before READY (exit(code=1,signal=null)) | pid=7965 | exitCode=1 | signal=null | lastStage=worker_boot | workerError=uncaughtException:ENOENT: no such file or directory, lstat 'private-temp-root/does-not-exist.sqlite' | stderr=[worker 7965] uncaughtException at stage=worker_boot: Error: ENOENT: no such file or directory, lstat 'private-temp-root/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file://<repo>/experiments/tu-2/phase-d-harness.mjs:428:21)\n    at runWorker (file://<repo>/experiments/tu-2/phase-d-harness.mjs:540:22)\n    at file://<repo>/experiment...",
         "exitCode": 1,
         "lastStage": "worker_boot",
         "uncaughtErrorCount": 1,
@@ -120,9 +120,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T1"
         ],
@@ -164,9 +164,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T1"
             ]
@@ -243,9 +243,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T2"
         ],
@@ -303,9 +303,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T2"
             ]
@@ -414,9 +414,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T3-A"
         ],
@@ -482,9 +482,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T3-A"
             ]
@@ -609,9 +609,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T3-B"
         ],
@@ -677,9 +677,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T3-B"
             ]
@@ -804,9 +804,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T4"
         ],
@@ -856,9 +856,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T4"
             ]
@@ -961,9 +961,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T5"
         ],
@@ -1005,9 +1005,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T5"
             ]
@@ -1094,9 +1094,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite",
+          "private-temp-root/does-not-exist.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T6-BadDb"
         ],
@@ -1115,14 +1115,14 @@
         "disconnected": true,
         "exited": true,
         "stdout": "",
-        "stderr": "[worker 7965] uncaughtException at stage=worker_boot: Error: ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:428:21)\n    at runWorker (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:540:22)\n    at file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:2400:5\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)\n    at node:internal/modules/esm/loader:383:11\n    at TracingChannel.traceSync (node:diagnostics_channel:557:14)\n    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)\n",
+        "stderr": "[worker 7965] uncaughtException at stage=worker_boot: Error: ENOENT: no such file or directory, lstat 'private-temp-root/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file://<repo>/experiments/tu-2/phase-d-harness.mjs:428:21)\n    at runWorker (file://<repo>/experiments/tu-2/phase-d-harness.mjs:540:22)\n    at file://<repo>/experiments/tu-2/phase-d-harness.mjs:2400:5\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)\n    at node:internal/modules/esm/loader:383:11\n    at TracingChannel.traceSync (node:diagnostics_channel:557:14)\n    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)\n",
         "uncaughtErrors": [
           {
             "at": "2026-12-14T17:13:43.460Z",
             "kind": "uncaughtException",
             "stage": "worker_boot",
-            "message": "ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite'",
-            "stack": "Error: ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:428:21)\n    at runWorker (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:540:22)\n    at file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:2400:5\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)\n    at node:internal/modules/esm/loader:383:11\n    at TracingChannel.traceSync (node:diagnostics_channel:557:14)\n    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)"
+            "message": "ENOENT: no such file or directory, lstat 'private-temp-root/does-not-exist.sqlite'",
+            "stack": "Error: ENOENT: no such file or directory, lstat 'private-temp-root/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file://<repo>/experiments/tu-2/phase-d-harness.mjs:428:21)\n    at runWorker (file://<repo>/experiments/tu-2/phase-d-harness.mjs:540:22)\n    at file://<repo>/experiments/tu-2/phase-d-harness.mjs:2400:5\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)\n    at node:internal/modules/esm/loader:383:11\n    at TracingChannel.traceSync (node:diagnostics_channel:557:14)\n    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)"
           }
         ],
         "sendErrors": [],
@@ -1137,9 +1137,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite",
+              "private-temp-root/does-not-exist.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T6-BadDb"
             ]
@@ -1172,7 +1172,7 @@
             "type": "worker_error",
             "kind": "uncaughtException",
             "stage": "worker_boot",
-            "message": "ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/does-not-exist.sqlite'"
+            "message": "ENOENT: no such file or directory, lstat 'private-temp-root/does-not-exist.sqlite'"
           },
           {
             "seq": 6,
@@ -1208,9 +1208,9 @@
         "spawnArgs": [
           "--worker",
           "--db",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+          "private-temp-root/phase-d.sqlite",
           "--root",
-          "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+          "private-temp-root",
           "--label",
           "T7"
         ],
@@ -1258,9 +1258,9 @@
             "spawnArgs": [
               "--worker",
               "--db",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2/phase-d.sqlite",
+              "private-temp-root/phase-d.sqlite",
               "--root",
-              "/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-0ohyK2",
+              "private-temp-root",
               "--label",
               "T7"
             ]

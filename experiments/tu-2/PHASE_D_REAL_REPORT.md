@@ -2,10 +2,10 @@
 
 ## Statut de preuve
 
-**Exécuté sur le harness IPC corrigé — verdict `PARTIAL_UNTESTED_D5` (run `659e12b5-969d-4c73-b031-9cdb8fb6ca1b`, 2026-12-14).**
+**Exécuté sur le harness IPC corrigé — verdict `PARTIAL_UNTESTED_D5` (run `22cf9090-25b0-4353-8adb-0180d5e17d63`, 2026-12-14).**
 
 - **IPC validation suite (T1–T7)**: `PASS` (`reports/phase-d-ipc-tests-67f626d3-b3ca-4bc5-b21b-2af5b3a99b33.json`), 7/7 tests passing, 0 active workers remaining.
-- **Phase D run (completed)**: `PARTIAL_UNTESTED_D5` (`reports/phase-d-real-report-659e12b5-969d-4c73-b031-9cdb8fb6ca1b.json`), 34/34 workers reached `READY`, 16/16 executed scenarios `PASS` (`D1`, `D2`, `D3`, `D4`, `D6`, `D7`, `D8A`, `D8B` + 8 supplemental scenarios), `D5` explicitly `NOT_TESTED`, `quick_check: ok`, `foreign_key_check: ok`, `55` lease events, `4` protected writes, `0` active workers remaining.
+- **Phase D run (completed)**: `PARTIAL_UNTESTED_D5` (`reports/phase-d-real-report-22cf9090-25b0-4353-8adb-0180d5e17d63.json`), 34/34 workers reached `READY`, 16/16 executed scenarios `PASS` (`D1`, `D2`, `D3`, `D4`, `D6`, `D7`, `D8A`, `D8B` + 8 supplemental scenarios), `D5` explicitly `NOT_TESTED`, `quick_check: ok`, `foreign_key_check: ok`, `55` lease events, `4` protected writes (full `persistedWrites` ledger archived), `0` active workers remaining.
 - **Observed D8-A same-millisecond flake (preserved evidence)**: `reports/phase-d-real-failure-ea451e64-8684-4924-a3cb-c6601eafb964.json` captured a genuine non-IPC timing race in `D8_A_HEARTBEAT_FIRST` where `ACQUIRE` and `HEARTBEAT` executed within the same millisecond (`1797268437830`), leaving `heartbeat_at` unchanged so `staleObservation` matched `current.heartbeat_at` and triggered `OWNER_ALIVE` instead of `LIVENESS_OBSERVATION_STALE_OR_UNKNOWN`. Business logic and scenarios were intentionally left unmodified during this IPC remediation.
 - **Historical archives preserved**: `phase-d-real-report.json` (pre-remediation) and `phase-d-real-failure-d09aceb3...json` / `phase-d-real-failure-aa383815...json` (pre-IPC-fix macOS path-check failures).
 

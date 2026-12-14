@@ -21,6 +21,168 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+const LOCAL_FILESYSTEMS = new Set([
+  "apfs",
+  "hfs",
+  "ext2",
+  "ext3",
+  "ext4",
+  "xfs",
+  "btrfs",
+  "zfs",
+  "tmpfs",
+  "ntfs",
+  "refs",
+]);
+
+const NETWORK_FILESYSTEMS = new Set([
+  "nfs",
+  "nfs4",
+  "smbfs",
+  "cifs",
+  "smb3",
+  "afpfs",
+  "webdav",
+  "fuse.sshfs",
+  "fuse.rclone",
+  "glusterfs",
+  "ceph",
+  "lustre",
+]);
+
+function normalizeRedactedPrefixes(prefixes) {
+  const unique = new Set();
+  for (const prefix of prefixes) {
+    if (typeof prefix !== "string" || prefix.length === 0) continue;
+    unique.add(prefix);
+    if (os.platform() === "darwin" && prefix.startsWith("/private/")) {
+      unique.add(prefix.slice("/private".length));
+    }
+    try {
+      const real = fs.realpathSync(prefix);
+      unique.add(real);
+      if (os.platform() === "darwin" && real.startsWith("/private/")) {
+        unique.add(real.slice("/private".length));
+      }
+    } catch {
+      // Ignore unresolvable paths during redaction setup.
+    }
+  }
+  return [...unique].sort((a, b) => b.length - a.length);
+}
+
+function sanitizeString(value, prefixes) {
+  let result = value;
+  for (const prefix of prefixes) {
+    if (result.includes(prefix)) {
+      result = result.split(prefix).join("private-temp-root");
+    }
+  }
+  return result;
+}
+
+function sanitizeReportData(value, prefixes) {
+  if (typeof value === "string") {
+    return sanitizeString(value, prefixes);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeReportData(item, prefixes));
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [key, val] of Object.entries(value)) {
+      out[key] = sanitizeReportData(val, prefixes);
+    }
+    return out;
+  }
+  return value;
+}
+
+function detectStorageInfo(targetPath) {
+  const syncedHint =
+    /(?:Mobile Documents|CloudStorage|Dropbox|OneDrive|Google Drive)/i.test(
+      targetPath,
+    );
+  const currentPlatform = os.platform();
+
+  if (currentPlatform === "darwin") {
+    const dfRes = spawnSync("df", ["-P", targetPath], { encoding: "utf8" });
+    const mountRes = spawnSync("mount", [], { encoding: "utf8" });
+    if (dfRes.status === 0 && mountRes.status === 0) {
+      const dfLines = dfRes.stdout.trim().split("\n");
+      const dataLine = dfLines[dfLines.length - 1] ?? "";
+      const parts = dataLine.trim().split(/\s+/);
+      const mountPoint = parts.slice(5).join(" ");
+      if (mountPoint) {
+        const mountLine = mountRes.stdout
+          .split("\n")
+          .find((line) => line.includes(` on ${mountPoint} (`));
+        const match = mountLine?.match(/\(([^)]+)\)\s*$/);
+        if (match) {
+          const tokens = match[1]
+            .split(",")
+            .map((t) => t.trim().toLowerCase())
+            .filter(Boolean);
+          const filesystem = tokens[0] ?? "unknown";
+          const flags = new Set(tokens.slice(1));
+          let storageType = "unknown";
+          if (syncedHint) {
+            storageType = "synced";
+          } else if (NETWORK_FILESYSTEMS.has(filesystem)) {
+            storageType = "network";
+          } else if (flags.has("local") || LOCAL_FILESYSTEMS.has(filesystem)) {
+            storageType = "local";
+          }
+          return {
+            filesystem,
+            storageType,
+            detectionMethod: "df+mount",
+          };
+        }
+      }
+    }
+    return {
+      filesystem: "unknown",
+      storageType: syncedHint ? "synced" : "unknown",
+      detectionMethod: "df+mount-failed",
+    };
+  }
+
+  if (currentPlatform === "linux") {
+    const dfRes = spawnSync("df", ["-PT", targetPath], { encoding: "utf8" });
+    if (dfRes.status === 0) {
+      const dfLines = dfRes.stdout.trim().split("\n");
+      const dataLine = dfLines[dfLines.length - 1] ?? "";
+      const parts = dataLine.trim().split(/\s+/);
+      const filesystem = (parts[1] ?? "unknown").toLowerCase();
+      let storageType = "unknown";
+      if (syncedHint) {
+        storageType = "synced";
+      } else if (NETWORK_FILESYSTEMS.has(filesystem)) {
+        storageType = "network";
+      } else if (LOCAL_FILESYSTEMS.has(filesystem)) {
+        storageType = "local";
+      }
+      return {
+        filesystem,
+        storageType,
+        detectionMethod: "df-PT",
+      };
+    }
+    return {
+      filesystem: "unknown",
+      storageType: syncedHint ? "synced" : "unknown",
+      detectionMethod: "df-PT-failed",
+    };
+  }
+
+  return {
+    filesystem: "unknown",
+    storageType: syncedHint ? "synced" : "unknown",
+    detectionMethod: "unsupported-platform",
+  };
+}
+
 function getProcessIdentity(
   label,
   overridePid = null,
@@ -810,6 +972,7 @@ function getScenarioEvents(db, projectId) {
 export function createWorkerManager({
   dbPath,
   tempRoot,
+  rawTempRoot = null,
   db = null,
   knownWorkers = new Map(),
   workerScriptPath = __filename,
@@ -820,6 +983,11 @@ export function createWorkerManager({
   const activeWorkers = new Set();
   const allWorkers = [];
   let workerSeq = 0;
+  const redactedPrefixes = normalizeRedactedPrefixes([
+    tempRoot,
+    rawTempRoot,
+    dbPath ? path.dirname(dbPath) : null,
+  ]);
 
   function spawnWorker(label, extraArgs = [], options = {}) {
     const workerDbPath = options.dbPath ?? dbPath;
@@ -834,6 +1002,9 @@ export function createWorkerManager({
       label,
       ...extraArgs,
     ];
+    const sanitizedSpawnArgs = spawnArgs.map((arg) =>
+      sanitizeString(arg, redactedPrefixes),
+    );
     const createdMs = Date.now();
     let eventSeq = 0;
     let msgCounter = 0;
@@ -845,7 +1016,7 @@ export function createWorkerManager({
       workerId: `${label}-${++workerSeq}`,
       label,
       pid: null,
-      spawnArgs,
+      spawnArgs: sanitizedSpawnArgs,
       createdAt: new Date(createdMs).toISOString(),
       spawnedAt: null,
       ipcOpenAt: null,
@@ -878,7 +1049,7 @@ export function createWorkerManager({
       });
     }
 
-    recordEvent("created", { label, spawnArgs });
+    recordEvent("created", { label, spawnArgs: sanitizedSpawnArgs });
 
     const child = fork(workerScriptPath, spawnArgs, {
       stdio: ["ignore", "pipe", "pipe", "ipc"],
@@ -1465,7 +1636,14 @@ async function runCoordinator() {
   initSchema(db);
   const sqliteVersion = db.prepare("SELECT sqlite_version() AS v").get().v;
 
-  const workerManager = createWorkerManager({ dbPath, tempRoot, db });
+  const workerManager = createWorkerManager({
+    dbPath,
+    tempRoot,
+    rawTempRoot,
+    db,
+  });
+  const redactedPrefixes = normalizeRedactedPrefixes([tempRoot, rawTempRoot]);
+  const storageInfo = detectStorageInfo(tempRoot);
   const { activeWorkers, spawnWorker, waitForWorkerExit, terminateWorker } =
     workerManager;
 
@@ -1478,6 +1656,8 @@ async function runCoordinator() {
     nodeVersion: process.version,
     sqliteVersion,
     platform: `${os.platform()} ${os.release()}`,
+    arch: os.arch(),
+    storage: storageInfo,
     dbRef: "private-temp-root/phase-d.sqlite",
     runId,
     invocation: {
@@ -2359,9 +2539,13 @@ async function runCoordinator() {
     report.totalEvents = db
       .prepare("SELECT COUNT(*) as c FROM lease_events")
       .get().c;
-    report.totalWrites = db
-      .prepare("SELECT COUNT(*) as c FROM protected_writes")
-      .get().c;
+    const persistedWrites = db
+      .prepare(
+        "SELECT write_id, project_id, writer_instance_id, fencing_token, payload, validated_at FROM protected_writes ORDER BY validated_at ASC, write_id ASC",
+      )
+      .all();
+    report.totalWrites = persistedWrites.length;
+    report.persistedWrites = persistedWrites;
     report.ipcDiagnostics = workerManager.getDiagnostics();
     report.executionStatus = "COMPLETED";
     report.verdict = report.protocolCoverage.D5.startsWith("NOT_TESTED")
@@ -2382,9 +2566,10 @@ async function runCoordinator() {
       reportsDir,
       `phase-d-real-report-${runId}.json`,
     );
+    const sanitizedReport = sanitizeReportData(report, redactedPrefixes);
     const reportFd = fs.openSync(reportJsonPath, "wx", 0o600);
     try {
-      fs.writeFileSync(reportFd, JSON.stringify(report, null, 2));
+      fs.writeFileSync(reportFd, JSON.stringify(sanitizedReport, null, 2));
     } finally {
       fs.closeSync(reportFd);
     }
@@ -2424,6 +2609,11 @@ async function runCoordinator() {
         writeCount: db
           .prepare("SELECT COUNT(*) AS count FROM protected_writes")
           .get().count,
+        persistedWrites: db
+          .prepare(
+            "SELECT write_id, project_id, writer_instance_id, fencing_token, payload, validated_at FROM protected_writes ORDER BY validated_at ASC, write_id ASC",
+          )
+          .all(),
         events: db
           .prepare("SELECT * FROM lease_events ORDER BY event_id")
           .all(),
@@ -2441,9 +2631,16 @@ async function runCoordinator() {
         reportsDir,
         `phase-d-real-failure-${runId}.json`,
       );
+      const sanitizedFailureReport = sanitizeReportData(
+        report,
+        redactedPrefixes,
+      );
       const failureFd = fs.openSync(failurePath, "wx", 0o600);
       try {
-        fs.writeFileSync(failureFd, JSON.stringify(report, null, 2));
+        fs.writeFileSync(
+          failureFd,
+          JSON.stringify(sanitizedFailureReport, null, 2),
+        );
       } finally {
         fs.closeSync(failureFd);
       }
