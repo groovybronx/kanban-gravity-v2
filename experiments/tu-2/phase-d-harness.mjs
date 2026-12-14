@@ -651,6 +651,11 @@ async function runCoordinator() {
         });
       },
       waitForEvent(eventName, timeoutMs = 10000) {
+        const queued = this.events.get(eventName);
+        if (queued && typeof queued !== "function") {
+          this.events.delete(eventName);
+          return Promise.resolve(queued);
+        }
         return new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
             this.events.delete(eventName);
@@ -686,9 +691,11 @@ async function runCoordinator() {
     child.on("message", (msg) => {
       if (msg.event) {
         const resolver = worker.events.get(msg.event);
-        if (resolver) {
+        if (typeof resolver === "function") {
           worker.events.delete(msg.event);
           resolver(msg);
+        } else {
+          worker.events.set(msg.event, msg);
         }
         return;
       }
