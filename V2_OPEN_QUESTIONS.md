@@ -21,8 +21,8 @@
 - **Context:** V1 required human approval for _all_ `Decision`s (`proposed -> approved`) and _none_ for `Note`s. In V2, agents actively enrich and correct structured memory.
 - **Options:**
   - **Option A (Recommended):** Theme-based approval policy:
-    - _Governed themes_ (`architecture`, `domain_rule`, `convention`, `constraint`, `requirement`): creation, correction, and deprecation enter `status: proposed` (`reliability: observed`) and require human approval (`status: active`, `reliability: approved`) before becoming authoritative.
-    - _Operational themes_ (`reference`, `troubleshooting`) and _non-contradictory enrichments_ (e.g., adding `evidencePaths` or examples): auto-active (`status: active`, `reliability: observed` or `verified` when backed by concrete evidence), surfaced in a digest for optional human confirmation.
+    - _Governed themes_ (`architecture`, `domain_rule`, `convention`, `constraint`, `requirement`): new entries and corrections enter `status: proposed` (`reliability: observed` or `verified` with evidence) and require human approval before becoming `status: active` + `reliability: approved`; deprecating or superseding a governed or `approved` entry likewise requires human approval and transitions to `status: deprecated` / `superseded` (never leaving a deprecated rule `active`).
+    - _Operational themes_ (`reference`, `troubleshooting`): agents may create and enrich entries autonomously into `status: active` (`reliability: verified` when backed by concrete evidence, otherwise `observed`). Non-contradictory additive enrichments on an already `approved` entry preserve `reliability: approved` without downgrading it, while surfacing a new `MemoryRevision` in the Attention digest.
   - **Option B:** Strict HITL on _every_ memory write (all creates/enrichments/corrections stay `proposed` until human approval). Risk: creates review fatigue and slows down autonomous sessions.
 - **Decision Needed:** Approve the tiered theme-based governance policy or mandate strict approval across all themes.
 
