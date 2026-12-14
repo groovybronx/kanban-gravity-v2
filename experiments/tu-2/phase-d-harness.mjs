@@ -765,7 +765,7 @@ async function runCoordinator() {
   try {
     // Supplemental — Concurrent initial acquisition
     {
-      const projectId = "proj-d1";
+      const projectId = "proj-supplemental-initial-acquire";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -931,7 +931,7 @@ async function runCoordinator() {
         wB.call("IDENTITY"),
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok && acqB.fencingToken === 1, "D6: B should acquire");
+      assert(acqB.ok && acqB.fencingToken === 1, "Supplemental dead-owner recovery: B should acquire");
 
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const expiredLease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
@@ -982,7 +982,7 @@ async function runCoordinator() {
 
     // Supplemental — Stale write fencing after owner exit
     {
-      const projectId = "proj-d4";
+      const projectId = "proj-supplemental-stale-write";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -992,17 +992,17 @@ async function runCoordinator() {
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
-      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D4: live B must be retained");
+      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "Supplemental stale write: live B must be retained");
       await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "D4: A recovers only after B exits");
+      assert(acqA.ok && acqA.fencingToken === 2, "Supplemental stale write: A recovers only after B exits");
 
       const lateWrites = [];
       for (let i = 0; i < 3; i++) {
         const res = protectedWrite(db, projectId, idB, acqB.fencingToken, `late-${i}`);
         assert(
           !res.ok && res.reason === "STALE_OWNER",
-          `D4: late write ${i} must be rejected`,
+          `Supplemental stale write: late write ${i} must be rejected`,
         );
         lateWrites.push(res);
       }
@@ -1012,7 +1012,7 @@ async function runCoordinator() {
         .all(projectId);
       assert(
         rows.length === 0,
-        `D4: expected 0 protected_writes, got ${rows.length}`,
+        `Supplemental stale write: expected 0 protected_writes, got ${rows.length}`,
       );
 
       await terminateWorker(wA);
@@ -1073,7 +1073,7 @@ async function runCoordinator() {
 
     // Supplemental — Dead-owner recovery with an already-running coordinator
     {
-      const projectId = "proj-d6";
+      const projectId = "proj-supplemental-dead-owner-existing-coordinator";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -1090,14 +1090,14 @@ async function runCoordinator() {
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         acqA.ok && acqA.fencingToken === 2,
-        "D6: A should recover project",
+        "Supplemental dead-owner recovery: A should recover project",
       );
       const writeA = await wA.call("WRITE", {
         projectId,
         token: acqA.fencingToken,
         payload: "after-kill",
       });
-      assert(writeA.ok, "D6: A write should succeed");
+      assert(writeA.ok, "Supplemental dead-owner recovery: A write should succeed");
 
       await terminateWorker(wA);
       report.scenarios.SUPPLEMENTAL_DEAD_OWNER_RECOVERY_EXISTING_COORDINATOR = {
@@ -1112,7 +1112,7 @@ async function runCoordinator() {
 
     // Supplemental — Concurrent recoveries
     {
-      const projectId = "proj-d7";
+      const projectId = "proj-supplemental-concurrent-recovery";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const wC = spawnWorker("C");
