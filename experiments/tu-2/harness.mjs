@@ -575,7 +575,7 @@ async function workerMain() {
           retryExhausted++;
           break;
         }
-        const attemptBusyTimeout = attempt === 0
+        const attemptBusyTimeout = maxAttempts === 0
           ? busyTimeoutMs
           : Math.max(0, Math.min(busyTimeoutMs, Math.floor(remainingBeforeAttempt)));
         db.exec(`PRAGMA busy_timeout=${attemptBusyTimeout};`);
