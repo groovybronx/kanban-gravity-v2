@@ -1443,6 +1443,9 @@ async function runCoordinator() {
     }
     try {
       report.partialEvidence = {
+        scenarioStatuses: Object.fromEntries(
+          Object.entries(report.scenarios).map(([name, value]) => [name, value.status]),
+        ),
         eventCount: db.prepare("SELECT COUNT(*) AS count FROM lease_events").get().count,
         writeCount: db.prepare("SELECT COUNT(*) AS count FROM protected_writes").get().count,
         events: db.prepare("SELECT * FROM lease_events ORDER BY event_id").all(),
