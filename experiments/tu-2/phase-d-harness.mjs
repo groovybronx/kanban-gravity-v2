@@ -60,7 +60,7 @@ function initSchema(db) {
       writer_instance_id TEXT NOT NULL,
       fencing_token INTEGER NOT NULL,
       payload TEXT NOT NULL,
-      committed_at INTEGER NOT NULL,
+      validated_at INTEGER NOT NULL,
       FOREIGN KEY (project_id) REFERENCES project_leases(project_id)
     );
 
@@ -362,7 +362,7 @@ function protectedWrite(db, projectId, actor, expectedToken, payload) {
 
     db.prepare(
       `
-      INSERT INTO protected_writes (write_id, project_id, writer_instance_id, fencing_token, payload, committed_at)
+      INSERT INTO protected_writes (write_id, project_id, writer_instance_id, fencing_token, payload, validated_at)
       VALUES (?, ?, ?, ?, ?, ?)
     `,
     ).run(
@@ -379,7 +379,7 @@ function protectedWrite(db, projectId, actor, expectedToken, payload) {
       payload,
     });
     db.exec("COMMIT;");
-    return { ok: true, writeId, fencingToken: expectedToken, committedAt: now };
+    return { ok: true, writeId, fencingToken: expectedToken, commitObservedAt: Date.now() };
   } catch (err) {
     try {
       db.exec("ROLLBACK;");
@@ -480,7 +480,7 @@ if (process.argv.includes("--worker")) {
         }
         db.prepare(
           `
-          INSERT INTO protected_writes (write_id, project_id, writer_instance_id, fencing_token, payload, committed_at)
+          INSERT INTO protected_writes (write_id, project_id, writer_instance_id, fencing_token, payload, validated_at)
           VALUES (?, ?, ?, ?, ?, ?)
         `,
         ).run(
@@ -510,7 +510,7 @@ if (process.argv.includes("--worker")) {
           return;
         }
         db.exec("COMMIT;");
-        const res = { ok: true, ...stagedTx, committedAt: Date.now() };
+        const res = { ok: true, ...stagedTx, commitObservedAt: Date.now() };
         stagedTx = null;
         process.send({ id: msg.id, result: res });
       } else if (msg.cmd === "HOLD_LOCK") {
@@ -1068,12 +1068,18 @@ async function runCoordinator() {
       const acqAPromise = wA.call("ACQUIRE", { projectId });
       await sleep(50);
       const commitB = await wB.call("COMMIT_STAGED");
-      const acqA = await acqAPromise;
+      const deniedWhileAlive = await acqAPromise;
 
       assert(commitB.ok, "D8-A: B commit must succeed");
       assert(
+        !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
+        "D8-A: a staged write must not permit takeover from a confirmed live B",
+      );
+      await terminateWorker(wB);
+      const acqA = await wA.call("ACQUIRE", { projectId });
+      assert(
         acqA.ok && acqA.fencingToken === 2,
-        "D8-A: A takeover must succeed with token 2 after B commit",
+        "D8-A: A takeover must succeed with token 2 only after B exits",
       );
 
       const writes = db
@@ -1100,6 +1106,7 @@ async function runCoordinator() {
         status: "PASS",
         identities: { A: idA, B: idB },
         commitB,
+        deniedWhileAlive,
         acqA,
         persistedWrites: writes,
         events,
@@ -1120,18 +1127,14 @@ async function runCoordinator() {
 
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
+      const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
+      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D8-B: live B must be retained");
+      await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(
-        acqA.ok && acqA.fencingToken === 2,
-        "D8-B: A must acquire token 2",
-      );
+      assert(acqA.ok && acqA.fencingToken === 2, "D8-B: A recovers after B exits");
 
-      // IPC barrier: B attempts write with old token 1 after A committed takeover
-      const writeB = await wB.call("WRITE", {
-        projectId,
-        token: acqB.fencingToken,
-        payload: "d8b-after-takeover",
-      });
+      // Simulate a delayed stale operation reaching the DB guard after owner exit.
+      const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "d8b-after-takeover");
       assert(
         !writeB.ok && writeB.reason === "STALE_OWNER",
         "D8-B: B write must be rejected with STALE_OWNER",
@@ -1157,6 +1160,7 @@ async function runCoordinator() {
       report.scenarios["D8-B"] = {
         status: "PASS",
         identities: { A: idA, B: idB },
+        deniedWhileAlive,
         acqA,
         writeB,
         persistedWrites: writes,
@@ -1245,8 +1249,9 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.PID_REUSE = {
+      report.scenarios.D10_DUPLICATE_PID_METADATA = {
         status: "PASS",
+        scope: "duplicate synthetic PID metadata with distinct instance IDs; not an OS PID-reuse identity test",
         identities: { A: idA, B: idB },
         deniedWhileAlive,
         writeB,
