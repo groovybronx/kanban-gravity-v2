@@ -388,14 +388,14 @@ function classifyContentionError(err) {
   const text = `${err?.errstr ?? ""} ${err?.message ?? ""}`;
   if (/SQLITE_LOCKED|database table is locked/i.test(text)) {
     return {
-      retryable: true,
+      retryable: false,
       kind: "SQLITE_LOCKED",
       errcode: null,
       primaryCode: 6,
       code: code || null,
     };
   }
-  if (/SQLITE_BUSY|database is (?:busy|locked)/i.test(text)) {
+  if (/SQLITE_BUSY|database is busy/i.test(text)) {
     return {
       retryable: true,
       kind: "SQLITE_BUSY",
