@@ -3136,5 +3136,8 @@
     "exact invocation",
     "source revision",
     "retry jitter seed"
-  ]
+  ],
+  "archiveStatus": "HISTORICAL_SUPERSEDED",
+  "archiveNotice": "This report predates the corrected B/C harness changes. Its recorded results are historical only and are not acceptance evidence for the corrected harness.",
+  "supersededBy": "Rerun the current experiments/tu-2/harness.mjs and experiments/tu-2/phase-d-harness.mjs; review the newly generated reports before assigning TU-2 status."
 }
