@@ -55,23 +55,20 @@ curl -sS "http://${ANTIGRAVITY_LS_ADDRESS}/healthz"
 
 Define and invoke the helper in the same shell command. Do not write executable helper code to a predictable shared temporary path such as `/tmp/lsrpc.sh`: another process could replace it before it is sourced.
 
+Now list the installed plugins, passing active workspace URIs in
+`workspaceUris` so workspace-scoped plugins are discovered (or '`{}`' when no
+workspace is active):
+
 ```bash
 : "${ANTIGRAVITY_LS_ADDRESS:=localhost:5387}"
-lsrpc() {  # usage: lsrpc <MethodName> <json-body>
+lsrpc() {
   curl -sS -X POST \
     "http://${ANTIGRAVITY_LS_ADDRESS}/exa.language_server_pb.LanguageServerService/$1" \
     -H "Content-Type: application/json" \
     -H "x-codeium-csrf-token: ${ANTIGRAVITY_CSRF_TOKEN}" \
     -d "$2"
 }
-```
-
-Now list the installed plugins, passing active workspace URIs in
-`workspaceUris` so workspace-scoped plugins are discovered (or `'{}'` when no
-workspace is active). Place the function definition and the `lsrpc` invocation in the same shell command; do not source a shared temporary script.
-
-```bash
-source /tmp/lsrpc.sh && lsrpc GetAllPlugins '{"workspaceUris":["file:///path/to/workspace"]}' | jq '[.plugins[]? | {
+lsrpc GetAllPlugins '{"workspaceUris":["file:///path/to/workspace"]}' | jq '[.plugins[]? | {
   name,
   dir: (.path | split("/") | last),
   disabled: (.disabled // false),
@@ -88,7 +85,7 @@ source /tmp/lsrpc.sh && lsrpc GetAllPlugins '{"workspaceUris":["file:///path/to/
 ### Windows (unsandboxed PowerShell)
 
 On Windows PowerShell, call `GetAllPlugins` directly with `Invoke-RestMethod`
-instead of writing `/tmp/lsrpc.sh`, and project the fields before printing so
+instead of using the Unix-only inline helper, and project the fields before printing so
 bundled `SKILL.md` text does not flood your context (use `@{}` when no workspace
 is active):
 
