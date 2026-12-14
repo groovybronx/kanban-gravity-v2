@@ -486,8 +486,12 @@ async function workerMain() {
   const insertPart = db.prepare(
     "INSERT INTO operation_parts(op_id, part_no, payload) VALUES (?, ?, ?)",
   );
-  const readOperation = db.prepare("SELECT op_id, worker_id, seq FROM operations WHERE op_id = ?");
-  const readParts = db.prepare("SELECT part_no, payload FROM operation_parts WHERE op_id = ? ORDER BY part_no");
+  const readOperation = db.prepare(
+    "SELECT op_id, worker_id, seq FROM operations WHERE op_id = ?",
+  );
+  const readParts = db.prepare(
+    "SELECT part_no, payload FROM operation_parts WHERE op_id = ? ORDER BY part_no",
+  );
 
   const waitForeverForSigkill = () => {
     setInterval(() => {}, 60000);
@@ -575,9 +579,13 @@ async function workerMain() {
           retryExhausted++;
           break;
         }
-        const attemptBusyTimeout = maxAttempts === 0
-          ? busyTimeoutMs
-          : Math.max(0, Math.min(busyTimeoutMs, Math.floor(remainingBeforeAttempt)));
+        const attemptBusyTimeout =
+          maxAttempts === 0
+            ? busyTimeoutMs
+            : Math.max(
+                0,
+                Math.min(busyTimeoutMs, Math.floor(remainingBeforeAttempt)),
+              );
         db.exec(`PRAGMA busy_timeout=${attemptBusyTimeout};`);
         try {
           db.exec("BEGIN IMMEDIATE");
@@ -597,8 +605,10 @@ async function workerMain() {
             insertedOperation?.worker_id === workerId &&
               insertedOperation?.seq === seq &&
               insertedParts.length === 3 &&
-              insertedParts.every((part, index) =>
-                part.part_no === index && part.payload === `${mode}-part-${index}`
+              insertedParts.every(
+                (part, index) =>
+                  part.part_no === index &&
+                  part.payload === `${mode}-part-${index}`,
               ),
             `Transaction-local operation validation failed for ${opId}`,
           );
@@ -646,9 +656,8 @@ async function workerMain() {
           if (!classified.retryable) {
             nonBusyErrors++;
             if (classified.kind === "SQLITE_LOCKED") {
-              // Preserve this distinct non-retryable class in the worker result.
+              // Preserve this distinct non-retryable class without conflating it with retry exhaustion.
               rolledBack++;
-              retryExhausted++;
               break;
             }
             throw new Error(
@@ -1040,10 +1049,15 @@ function verifyDatabaseIntegrityAndRelations(
           new Set(expectedOperationIds).size === expectedOperationIds.length &&
           expectedOperationIds.every((id) => observedOperationIds.includes(id));
     const hashIds = (ids) =>
-      createHash("sha256").update([...ids].sort().join("\\n")).digest("hex");
+      createHash("sha256")
+        .update([...ids].sort().join("\\n"))
+        .digest("hex");
 
     return {
-      integrityPassed: baseIntegrityOk && countsMatchExpected && exactAcknowledgedIdsMatch !== false,
+      integrityPassed:
+        baseIntegrityOk &&
+        countsMatchExpected &&
+        exactAcknowledgedIdsMatch !== false,
       baseIntegrityOk,
       pragmas,
       quickCheck: quickCheck.map((r) => r.quick_check),
@@ -1640,18 +1654,22 @@ async function runPhaseB5SinglePolicy(
   );
 
   const recognizedBusyObserved = contenderRes.observedErrorCodes.some(
-    (e) => e.primaryCode === 5 || e.primaryCode === 6,
+    (e) => e.primaryCode === 5,
   );
 
   const policyExpectationMet =
     policyName === "no-retry"
-      ? contenderRes.busyErrors + contenderRes.lockedErrors >= 1 &&
+      ? contenderRes.busyErrors >= 1 &&
+        contenderRes.lockedErrors === 0 &&
+        contenderRes.nonBusyErrors === 0 &&
         recognizedBusyObserved &&
         contenderRes.retries === 0 &&
         contenderRes.retryExhausted === 1 &&
         contenderRes.rolledBack === 1 &&
         contenderRes.committedAcknowledged === 0
-      : contenderRes.busyErrors + contenderRes.lockedErrors >= 1 &&
+      : contenderRes.busyErrors >= 1 &&
+        contenderRes.lockedErrors === 0 &&
+        contenderRes.nonBusyErrors === 0 &&
         recognizedBusyObserved &&
         contenderRes.retries >= 1 &&
         contenderRes.retryExhausted === 0 &&
@@ -1833,7 +1851,11 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       seq: 0,
       payloadPrefix: "committed-before-sigkill",
     };
-    scenarioDetails = { crashedWorkerPid: child.pid, exit, reconciliation: "pending fresh-process ledger verification" };
+    scenarioDetails = {
+      crashedWorkerPid: child.pid,
+      exit,
+      reconciliation: "pending fresh-process ledger verification",
+    };
   } else if (scenario === "C4-kill-holder-with-waiter") {
     const holderId = `${runId}-holder`;
     const waiterId = `${runId}-waiter`;
@@ -1914,7 +1936,8 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       waiterPid: waiterRes.pid,
       waiterExit,
       waiterStatus: "probe-then-retry-after-holder-kill",
-      limitation: "The harness does not observe entry into SQLite's busy handler; it proves a confirmed lock conflict followed by a retry after the holder is killed, not that the waiter was already blocked when the kill occurred.",
+      limitation:
+        "The harness does not observe entry into SQLite's busy handler; it proves a confirmed lock conflict followed by a retry after the holder is killed, not that the waiter was already blocked when the kill occurred.",
       contentionProbe: busyObs.probeError,
       restoredBusyTimeoutMs: busyObs.restoredBusyTimeoutMs,
       eventOrderMs: {
@@ -1945,14 +1968,20 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
   if (c3ExpectedOperation) {
     const exact = recoveryResult.exactOperation;
     accounting.outcomeUnknownReconciledCommitted =
-      exact?.exists && exact?.workerId === c3ExpectedOperation.workerId &&
-      exact?.seq === c3ExpectedOperation.seq && exact?.partsMatch === true ? 1 : 0;
+      exact?.exists &&
+      exact?.workerId === c3ExpectedOperation.workerId &&
+      exact?.seq === c3ExpectedOperation.seq &&
+      exact?.partsMatch === true
+        ? 1
+        : 0;
     scenarioDetails.exactLedgerReconciliation = exact;
   }
   const walShmAfterRecovery = await inspectWalShm(safePath);
 
-  const passed = recoveryCheck.integrityPassed &&
-    (!c3ExpectedOperation || accounting.outcomeUnknownReconciledCommitted === 1);
+  const passed =
+    recoveryCheck.integrityPassed &&
+    (!c3ExpectedOperation ||
+      accounting.outcomeUnknownReconciledCommitted === 1);
   const report = {
     scenario,
     runId,
@@ -2112,23 +2141,27 @@ async function archiveEvidenceReport(experimentId, reportPayload) {
     await mkdir(reportsDir, { mode: 0o700 });
   }
   if (realpathSync(reportsDir) !== reportsDir) {
-    throw new Error("Refusing reports directory that resolves through a symlink");
+    throw new Error(
+      "Refusing reports directory that resolves through a symlink",
+    );
   }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const fileName = `tu2-bc-report-${stamp}-${experimentId.slice(0, 8)}.json`;
   const reportPath = join(reportsDir, fileName);
-  await writeFile(
-    reportPath,
-    JSON.stringify(reportPayload, null, 2) + "\n",
-    { encoding: "utf8", flag: "wx", mode: 0o600 },
-  );
+  await writeFile(reportPath, JSON.stringify(reportPayload, null, 2) + "\n", {
+    encoding: "utf8",
+    flag: "wx",
+    mode: 0o600,
+  });
   return { fileName, relativePath: `experiments/tu-2/reports/${fileName}` };
 }
 
 async function verifyLedgerMain() {
   const rootDir = arg("root");
   const dbPath = arg("db");
-  const busyTimeoutMs = Number(arg("busy-timeout", String(MIN_BUSY_TIMEOUT_MS)));
+  const busyTimeoutMs = Number(
+    arg("busy-timeout", String(MIN_BUSY_TIMEOUT_MS)),
+  );
   const expectedCounts = JSON.parse(arg("expected-counts", "{}"));
   const exactArg = arg("exact-operation", null);
   const exactSpec = exactArg ? JSON.parse(exactArg) : null;
@@ -2142,27 +2175,37 @@ async function verifyLedgerMain() {
   if (exactSpec) {
     const { db } = openDb(dbPath, rootDir, busyTimeoutMs);
     try {
-      const operation = db.prepare(
-        "SELECT op_id, worker_id, seq FROM operations WHERE op_id = ?",
-      ).get(exactSpec.opId);
-      const parts = db.prepare(
-        "SELECT part_no, payload FROM operation_parts WHERE op_id = ? ORDER BY part_no",
-      ).all(exactSpec.opId);
+      const operation = db
+        .prepare("SELECT op_id, worker_id, seq FROM operations WHERE op_id = ?")
+        .get(exactSpec.opId);
+      const parts = db
+        .prepare(
+          "SELECT part_no, payload FROM operation_parts WHERE op_id = ? ORDER BY part_no",
+        )
+        .all(exactSpec.opId);
       exactOperation = {
         exists: Boolean(operation),
         workerId: operation?.worker_id ?? null,
         seq: operation?.seq ?? null,
         parts,
-        partsMatch: parts.length === 3 && parts.every((part, index) =>
-          part.part_no === index &&
-          part.payload === `${exactSpec.payloadPrefix}-part-${index}`
-        ),
+        partsMatch:
+          parts.length === 3 &&
+          parts.every(
+            (part, index) =>
+              part.part_no === index &&
+              part.payload === `${exactSpec.payloadPrefix}-part-${index}`,
+          ),
       };
     } finally {
       db.close();
     }
   }
-  const message = { type: "verifier-result", verifierPid: process.pid, dbCheck, exactOperation };
+  const message = {
+    type: "verifier-result",
+    verifierPid: process.pid,
+    dbCheck,
+    exactOperation,
+  };
   if (typeof process.send === "function") {
     process.send(message, () => {
       if (process.connected) process.disconnect();
@@ -2170,15 +2213,25 @@ async function verifyLedgerMain() {
   }
 }
 
-async function verifyInFreshProcess(dbPath, rootDir, busyTimeoutMs, expectedCounts, exactSpec = null) {
+async function verifyInFreshProcess(
+  dbPath,
+  rootDir,
+  busyTimeoutMs,
+  expectedCounts,
+  exactSpec = null,
+) {
   const child = fork(
     script,
     [
       "--verify-ledger",
-      "--root", rootDir,
-      "--db", dbPath,
-      "--busy-timeout", String(busyTimeoutMs),
-      "--expected-counts", JSON.stringify(expectedCounts),
+      "--root",
+      rootDir,
+      "--db",
+      dbPath,
+      "--busy-timeout",
+      String(busyTimeoutMs),
+      "--expected-counts",
+      JSON.stringify(expectedCounts),
       ...(exactSpec ? ["--exact-operation", JSON.stringify(exactSpec)] : []),
     ],
     { stdio: ["ignore", "ignore", "pipe", "ipc"] },
@@ -2186,14 +2239,18 @@ async function verifyInFreshProcess(dbPath, rootDir, busyTimeoutMs, expectedCoun
   activeWorkers.add(child);
   let result = null;
   let stderr = "";
-  child.stderr?.on("data", (chunk) => { stderr += chunk.toString(); });
+  child.stderr?.on("data", (chunk) => {
+    stderr += chunk.toString();
+  });
   child.on("message", (message) => {
     if (message?.type === "verifier-result") result = message;
   });
   const exit = await waitExit(child);
   activeWorkers.delete(child);
   if (exit.code !== 0 || !result) {
-    throw new Error(`Fresh-process recovery verifier failed (code=${exit.code}, signal=${exit.signal}): ${stderr}`);
+    throw new Error(
+      `Fresh-process recovery verifier failed (code=${exit.code}, signal=${exit.signal}): ${stderr}`,
+    );
   }
   if (result.verifierPid === process.pid) {
     throw new Error("Recovery verifier did not run in a separate process");
@@ -2313,7 +2370,8 @@ async function main() {
         boundedMaxAttempts: 8,
         phaseBRetryDeadlineMs: 10000,
         phaseB5RetryDeadlineMs: busyTimeoutMs + B5_HOLD_MARGIN_MS + 10000,
-        backoff: "min(250, 8 * 2^attempt) + deterministic FNV-derived jitter (0..16 ms)",
+        backoff:
+          "min(250, 8 * 2^attempt) + deterministic FNV-derived jitter (0..16 ms)",
         jitterKey: "experimentId/workerId/sequence/attempt",
         startupOpenBackoff: "10 + min(20, attempt * 3) ms",
         retryableSqlitePrimaryCodes: [5],

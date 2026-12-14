@@ -149,8 +149,52 @@ function acquireLease(db, projectId, actor, livenessObservation = null) {
 
     const isSameOwner = current.owner_instance_id === actor.serverInstanceId;
     if (isSameOwner) {
+      const wasExpired = now > current.lease_expires_at + CONFIG.gracePeriodMs;
+      const res = db
+        .prepare(
+          `
+          UPDATE project_leases
+          SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ?
+          WHERE project_id = ?
+            AND owner_instance_id = ?
+            AND fencing_token = ?
+        `,
+        )
+        .run(
+          now,
+          expiresAt,
+          now,
+          projectId,
+          actor.serverInstanceId,
+          current.fencing_token,
+        );
+      if (res.changes !== 1) {
+        db.exec("ROLLBACK;");
+        return { ok: false, reason: "CAS_CONFLICT" };
+      }
+      logEvent(
+        db,
+        projectId,
+        "ACQUIRE",
+        actor,
+        current.fencing_token,
+        "ACQUIRE_SUCCESS",
+        {
+          reused: true,
+          renewed: true,
+          wasExpired,
+        },
+      );
       db.exec("COMMIT;");
-      return { ok: true, fencingToken: current.fencing_token, reused: true };
+      return {
+        ok: true,
+        fencingToken: current.fencing_token,
+        reused: true,
+        renewed: true,
+        wasExpired,
+        acquiredAt: now,
+        expiresAt,
+      };
     }
 
     const observationMatches =
@@ -1419,6 +1463,7 @@ async function runCoordinator() {
   fs.closeSync(dbFd);
   const db = openDb(dbPath);
   initSchema(db);
+  const sqliteVersion = db.prepare("SELECT sqlite_version() AS v").get().v;
 
   const workerManager = createWorkerManager({ dbPath, tempRoot, db });
   const { activeWorkers, spawnWorker, waitForWorkerExit, terminateWorker } =
@@ -1431,6 +1476,7 @@ async function runCoordinator() {
   const report = {
     timestamp: new Date().toISOString(),
     nodeVersion: process.version,
+    sqliteVersion,
     platform: `${os.platform()} ${os.release()}`,
     dbRef: "private-temp-root/phase-d.sqlite",
     runId,
@@ -1497,12 +1543,35 @@ async function runCoordinator() {
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok && acqB.fencingToken === 1, "D1: B should acquire");
-      await wB.call("START_HEARTBEAT", { projectId, token: acqB.fencingToken });
-      await sleep(200);
-      const freshLease = db
+      const initialLease = db
         .prepare("SELECT * FROM project_leases WHERE project_id = ?")
         .get(projectId);
+      await wB.call("START_HEARTBEAT", { projectId, token: acqB.fencingToken });
+      const waitDeadline = Date.now() + CONFIG.heartbeatIntervalMs * 3;
+      let freshLease = db
+        .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+        .get(projectId);
+      while (
+        freshLease.heartbeat_at <= initialLease.heartbeat_at &&
+        Date.now() < waitDeadline
+      ) {
+        await sleep(20);
+        freshLease = db
+          .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+          .get(projectId);
+      }
       const heartbeatAgeMs = Date.now() - freshLease.heartbeat_at;
+      const heartbeatEvents = getScenarioEvents(db, projectId).filter(
+        (e) => e.event_type === "HEARTBEAT" && e.outcome === "HEARTBEAT_OK",
+      );
+      assert(
+        freshLease.heartbeat_at > initialLease.heartbeat_at,
+        `D1: heartbeat loop must advance heartbeat_at (initial=${initialLease.heartbeat_at}, current=${freshLease.heartbeat_at})`,
+      );
+      assert(
+        heartbeatEvents.length >= 1,
+        `D1: expected at least 1 HEARTBEAT_OK event, got ${heartbeatEvents.length}`,
+      );
       assert(
         heartbeatAgeMs <= CONFIG.heartbeatIntervalMs * 2,
         `D1: heartbeat must be fresh, age=${heartbeatAgeMs}ms`,
@@ -1923,11 +1992,23 @@ async function runCoordinator() {
         fencingToken: before.fencing_token,
         heartbeatAt: before.heartbeat_at,
       };
+      // Ensure the wall clock advances past the acquisition millisecond so
+      // the renewal deterministically changes heartbeat_at.
+      while (Date.now() <= before.heartbeat_at) {
+        await sleep(2);
+      }
       const heartbeat = await wB.call("HEARTBEAT", {
         projectId,
         token: acqB.fencingToken,
       });
       assert(heartbeat.ok, "D8-A: B heartbeat commits before recovery");
+      const afterHeartbeat = db
+        .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+        .get(projectId);
+      assert(
+        afterHeartbeat.heartbeat_at > before.heartbeat_at,
+        `D8-A: heartbeat must advance heartbeat_at (before=${before.heartbeat_at}, after=${afterHeartbeat.heartbeat_at})`,
+      );
       const recovery = await wA.call("ACQUIRE", {
         projectId,
         livenessObservation: staleObservation,
