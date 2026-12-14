@@ -47,6 +47,8 @@ Le harness [phase-d-harness.mjs](file:///Users/davidmichels/antigravity/PLUGINS/
 - `PRAGMA foreign_key_check` : `ok` (0 violation)
 - Monotonie du `fencing_token` : vérifiée sur tous les scénarios.
 - Aucune écriture obsolète acceptée dans `protected_writes`.
+- Preuves JSON : chaque scénario dans `phase-d-real-report.json` inclut désormais les identités complètes des workers (`serverInstanceId`, `pid`, `processStartIdentity`, `osBootId`) et la totalité des événements `lease_events` du scénario.
+- Nettoyage sur échec contrôlé (`--simulate-failure`) : vérifié ; le bloc `finally` termine les workers actifs (`EXIT` puis `SIGKILL` borné) avant de fermer `db` et de supprimer les fichiers SQLite/WAL/SHM.
 
 ## 6. Verdict
 

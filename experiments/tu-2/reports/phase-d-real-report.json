@@ -1,8 +1,8 @@
 {
-  "timestamp": "2026-12-13T07:14:29.494Z",
+  "timestamp": "2026-12-13T07:22:14.382Z",
   "nodeVersion": "v26.14.0",
   "platform": "darwin 27.2.0",
-  "dbPath": "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/tu2-phase-d-1797146069490.sqlite",
+  "dbPath": "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/tu2-phase-d-1797146534377.sqlite",
   "config": {
     "leaseDurationMs": 600,
     "heartbeatIntervalMs": 150,
@@ -16,49 +16,161 @@
   "scenarios": {
     "D1": {
       "status": "PASS",
-      "resA": {
-        "ok": true,
-        "fencingToken": 1,
-        "acquiredAt": 1797146069561,
-        "expiresAt": 1797146070161
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-e4de7f28",
+          "pid": 19557,
+          "processStartIdentity": "19557-1797146534447-cb00ee",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-c4543037",
+          "pid": 19558,
+          "processStartIdentity": "19558-1797146534448-4506fb",
+          "osBootId": "Home-Mini.local"
+        }
       },
-      "resB": {
+      "resA": {
         "ok": false,
         "reason": "LEASE_ACTIVE",
         "currentToken": 1
-      }
+      },
+      "resB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797146534449,
+        "expiresAt": 1797146535049
+      },
+      "events": [
+        {
+          "event_id": 1,
+          "project_id": "proj-d1",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-c4543037",
+          "actor_pid": 19558,
+          "actor_process_start_identity": "19558-1797146534448-4506fb",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146534449
+        },
+        {
+          "event_id": 2,
+          "project_id": "proj-d1",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-e4de7f28",
+          "actor_pid": 19557,
+          "actor_process_start_identity": "19557-1797146534447-cb00ee",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-c4543037\",\"now\":1797146534449,\"effectiveExpiry\":1797146535199}",
+          "created_at": 1797146534450
+        }
+      ]
     },
     "D2": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-79a198c1",
+          "pid": 19559,
+          "processStartIdentity": "19559-1797146534517-a83a46",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-5b07c268",
+          "pid": 19560,
+          "processStartIdentity": "19560-1797146534517-0c4132",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "acqB": {
         "ok": true,
         "fencingToken": 1,
-        "acquiredAt": 1797146069627,
-        "expiresAt": 1797146070227
+        "acquiredAt": 1797146534519,
+        "expiresAt": 1797146535119
       },
       "acqA": {
         "ok": false,
         "reason": "LEASE_ACTIVE",
         "currentToken": 1
-      }
+      },
+      "events": [
+        {
+          "event_id": 3,
+          "project_id": "proj-d2",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-5b07c268",
+          "actor_pid": 19560,
+          "actor_process_start_identity": "19560-1797146534517-0c4132",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146534519
+        },
+        {
+          "event_id": 4,
+          "project_id": "proj-d2",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-5b07c268",
+          "actor_pid": 19560,
+          "actor_process_start_identity": "19560-1797146534517-0c4132",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_OK",
+          "details": "{\"expiresAt\":1797146535271}",
+          "created_at": 1797146534671
+        },
+        {
+          "event_id": 5,
+          "project_id": "proj-d2",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-79a198c1",
+          "actor_pid": 19559,
+          "actor_process_start_identity": "19559-1797146534517-a83a46",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-5b07c268\",\"now\":1797146534721,\"effectiveExpiry\":1797146535421}",
+          "created_at": 1797146534721
+        }
+      ]
     },
     "D3": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-8694ee8a",
+          "pid": 19566,
+          "processStartIdentity": "19566-1797146534788-54b3fa",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-c6cd7d33",
+          "pid": 19567,
+          "processStartIdentity": "19567-1797146534788-7d6f42",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "acqB": {
         "ok": true,
         "fencingToken": 1,
-        "acquiredAt": 1797146069920,
-        "expiresAt": 1797146070520
+        "acquiredAt": 1797146534789,
+        "expiresAt": 1797146535389
       },
       "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146070773,
-        "expiresAt": 1797146071373
+        "acquiredAt": 1797146535642,
+        "expiresAt": 1797146536242
       },
       "pingB": {
         "alive": true,
-        "pid": 18378
+        "pid": 19567
       },
       "writeB": {
         "ok": false,
@@ -70,13 +182,91 @@
       },
       "writeA": {
         "ok": true,
-        "writeId": "w-d3171860",
+        "writeId": "w-3a83b5d9",
         "fencingToken": 2,
-        "committedAt": 1797146070777
-      }
+        "committedAt": 1797146535648
+      },
+      "events": [
+        {
+          "event_id": 6,
+          "project_id": "proj-d3",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-c6cd7d33",
+          "actor_pid": 19567,
+          "actor_process_start_identity": "19567-1797146534788-7d6f42",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146534789
+        },
+        {
+          "event_id": 7,
+          "project_id": "proj-d3",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-8694ee8a",
+          "actor_pid": 19566,
+          "actor_process_start_identity": "19566-1797146534788-54b3fa",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-c6cd7d33\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146535643
+        },
+        {
+          "event_id": 8,
+          "project_id": "proj-d3",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-c6cd7d33",
+          "actor_pid": 19567,
+          "actor_process_start_identity": "19567-1797146534788-7d6f42",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-8694ee8a\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
+          "created_at": 1797146535646
+        },
+        {
+          "event_id": 9,
+          "project_id": "proj-d3",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-c6cd7d33",
+          "actor_pid": 19567,
+          "actor_process_start_identity": "19567-1797146534788-7d6f42",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-8694ee8a\",\"actualToken\":2}",
+          "created_at": 1797146535647
+        },
+        {
+          "event_id": 10,
+          "project_id": "proj-d3",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-8694ee8a",
+          "actor_pid": 19566,
+          "actor_process_start_identity": "19566-1797146534788-54b3fa",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-3a83b5d9\",\"payload\":\"valid-d3\"}",
+          "created_at": 1797146535648
+        }
+      ]
     },
     "D4": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-250d4cd3",
+          "pid": 19568,
+          "processStartIdentity": "19568-1797146535740-ea86af",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-ef8196d6",
+          "pid": 19569,
+          "processStartIdentity": "19569-1797146535741-d1d671",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "lateWrites": [
         {
           "ok": false,
@@ -91,162 +281,561 @@
           "reason": "STALE_OWNER"
         }
       ],
-      "persistedCount": 0
+      "persistedCount": 0,
+      "events": [
+        {
+          "event_id": 11,
+          "project_id": "proj-d4",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-ef8196d6",
+          "actor_pid": 19569,
+          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146535742
+        },
+        {
+          "event_id": 12,
+          "project_id": "proj-d4",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-250d4cd3",
+          "actor_pid": 19568,
+          "actor_process_start_identity": "19568-1797146535740-ea86af",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-ef8196d6\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146536596
+        },
+        {
+          "event_id": 13,
+          "project_id": "proj-d4",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-ef8196d6",
+          "actor_pid": 19569,
+          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-0\"}",
+          "created_at": 1797146536599
+        },
+        {
+          "event_id": 14,
+          "project_id": "proj-d4",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-ef8196d6",
+          "actor_pid": 19569,
+          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-1\"}",
+          "created_at": 1797146536600
+        },
+        {
+          "event_id": 15,
+          "project_id": "proj-d4",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-ef8196d6",
+          "actor_pid": 19569,
+          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-2\"}",
+          "created_at": 1797146536601
+        }
+      ]
     },
     "D5": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-e2ba2438",
+          "pid": 19570,
+          "processStartIdentity": "19570-1797146536692-40e111",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-508d6781",
+          "pid": 19571,
+          "processStartIdentity": "19571-1797146536692-cd65bf",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "lateHb": {
         "ok": false,
         "reason": "STALE_OWNER"
-      }
+      },
+      "events": [
+        {
+          "event_id": 16,
+          "project_id": "proj-d5",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-508d6781",
+          "actor_pid": 19571,
+          "actor_process_start_identity": "19571-1797146536692-cd65bf",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146536693
+        },
+        {
+          "event_id": 17,
+          "project_id": "proj-d5",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-e2ba2438",
+          "actor_pid": 19570,
+          "actor_process_start_identity": "19570-1797146536692-40e111",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-508d6781\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146537547
+        },
+        {
+          "event_id": 18,
+          "project_id": "proj-d5",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-508d6781",
+          "actor_pid": 19571,
+          "actor_process_start_identity": "19571-1797146536692-cd65bf",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-e2ba2438\",\"actualToken\":2}",
+          "created_at": 1797146537550
+        }
+      ]
     },
     "D6": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-c14baaa4",
+          "pid": 19573,
+          "processStartIdentity": "19573-1797146537644-d88b42",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-827b1949",
+          "pid": 19574,
+          "processStartIdentity": "19574-1797146537644-f4bd5c",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "acqB": {
         "ok": true,
         "fencingToken": 1,
-        "acquiredAt": 1797146072747,
-        "expiresAt": 1797146073347
+        "acquiredAt": 1797146537646,
+        "expiresAt": 1797146538246
       },
       "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146073601,
-        "expiresAt": 1797146074201
+        "acquiredAt": 1797146538498,
+        "expiresAt": 1797146539098
       },
       "writeA": {
         "ok": true,
-        "writeId": "w-ff60a9a3",
+        "writeId": "w-4c608a4f",
         "fencingToken": 2,
-        "committedAt": 1797146073604
-      }
+        "committedAt": 1797146538501
+      },
+      "events": [
+        {
+          "event_id": 19,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-827b1949",
+          "actor_pid": 19574,
+          "actor_process_start_identity": "19574-1797146537644-f4bd5c",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146537646
+        },
+        {
+          "event_id": 20,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-c14baaa4",
+          "actor_pid": 19573,
+          "actor_process_start_identity": "19573-1797146537644-d88b42",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-827b1949\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146538499
+        },
+        {
+          "event_id": 21,
+          "project_id": "proj-d6",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-c14baaa4",
+          "actor_pid": 19573,
+          "actor_process_start_identity": "19573-1797146537644-d88b42",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-4c608a4f\",\"payload\":\"after-kill\"}",
+          "created_at": 1797146538501
+        }
+      ]
     },
     "D7": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-4c0ae826",
+          "pid": 19576,
+          "processStartIdentity": "19576-1797146538590-b99958",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-4c9f4d7e",
+          "pid": 19577,
+          "processStartIdentity": "19577-1797146538589-3c23d8",
+          "osBootId": "Home-Mini.local"
+        },
+        "C": {
+          "label": "C",
+          "serverInstanceId": "C-03cb214c",
+          "pid": 19578,
+          "processStartIdentity": "19578-1797146538589-07694a",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "resA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797146539444,
+        "expiresAt": 1797146540044
+      },
+      "resC": {
         "ok": false,
         "reason": "LEASE_ACTIVE",
         "currentToken": 2
       },
-      "resC": {
+      "events": [
+        {
+          "event_id": 22,
+          "project_id": "proj-d7",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-4c9f4d7e",
+          "actor_pid": 19577,
+          "actor_process_start_identity": "19577-1797146538589-3c23d8",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146538591
+        },
+        {
+          "event_id": 23,
+          "project_id": "proj-d7",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-4c0ae826",
+          "actor_pid": 19576,
+          "actor_process_start_identity": "19576-1797146538590-b99958",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-4c9f4d7e\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146539445
+        },
+        {
+          "event_id": 24,
+          "project_id": "proj-d7",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "C-03cb214c",
+          "actor_pid": 19578,
+          "actor_process_start_identity": "19578-1797146538589-07694a",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"A-4c0ae826\",\"now\":1797146539444,\"effectiveExpiry\":1797146540194}",
+          "created_at": 1797146539449
+        }
+      ]
+    },
+    "D8-A": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-159f29fc",
+          "pid": 19579,
+          "processStartIdentity": "19579-1797146539543-75e648",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-e3da8cae",
+          "pid": 19580,
+          "processStartIdentity": "19580-1797146539545-02ba31",
+          "osBootId": "Home-Mini.local"
+        }
+      },
+      "commitB": {
+        "ok": true,
+        "writeId": "w-cfe20331",
+        "fencingToken": 1,
+        "committedAt": 1797146540401
+      },
+      "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146074547,
-        "expiresAt": 1797146075147
-      }
+        "acquiredAt": 1797146540349,
+        "expiresAt": 1797146540949
+      },
+      "persistedWrites": [
+        {
+          "write_id": "w-cfe20331",
+          "project_id": "proj-d8-a",
+          "writer_instance_id": "B-e3da8cae",
+          "fencing_token": 1,
+          "payload": "d8a-before-takeover",
+          "committed_at": 1797146539547
+        }
+      ],
+      "events": [
+        {
+          "event_id": 25,
+          "project_id": "proj-d8-a",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-e3da8cae",
+          "actor_pid": 19580,
+          "actor_process_start_identity": "19580-1797146539545-02ba31",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146539547
+        },
+        {
+          "event_id": 26,
+          "project_id": "proj-d8-a",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-e3da8cae",
+          "actor_pid": 19580,
+          "actor_process_start_identity": "19580-1797146539545-02ba31",
+          "fencing_token": 1,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-cfe20331\",\"payload\":\"d8a-before-takeover\",\"staged\":true}",
+          "created_at": 1797146539547
+        },
+        {
+          "event_id": 27,
+          "project_id": "proj-d8-a",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-159f29fc",
+          "actor_pid": 19579,
+          "actor_process_start_identity": "19579-1797146539543-75e648",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-e3da8cae\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146540415
+        }
+      ]
     },
-    "D8": {
+    "D8-B": {
       "status": "PASS",
-      "runs": [
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-e3ef7390",
+          "pid": 19582,
+          "processStartIdentity": "19582-1797146540505-edc786",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-e5bdc74e",
+          "pid": 19583,
+          "processStartIdentity": "19583-1797146540505-b6a347",
+          "osBootId": "Home-Mini.local"
+        }
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797146541360,
+        "expiresAt": 1797146541960
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "persistedWrites": [],
+      "events": [
         {
-          "iteration": 0,
-          "writeB": {
-            "ok": false,
-            "reason": "LEASE_EXPIRED"
-          },
-          "acqA": {
-            "ok": true,
-            "fencingToken": 2,
-            "acquiredAt": 1797146075450,
-            "expiresAt": 1797146076050
-          },
-          "persistedWrites": 0,
-          "eventCount": 3
+          "event_id": 28,
+          "project_id": "proj-d8-b",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-e5bdc74e",
+          "actor_pid": 19583,
+          "actor_process_start_identity": "19583-1797146540505-b6a347",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146540507
         },
         {
-          "iteration": 1,
-          "writeB": {
-            "ok": false,
-            "reason": "LEASE_EXPIRED"
-          },
-          "acqA": {
-            "ok": true,
-            "fencingToken": 2,
-            "acquiredAt": 1797146076350,
-            "expiresAt": 1797146076950
-          },
-          "persistedWrites": 0,
-          "eventCount": 3
+          "event_id": 29,
+          "project_id": "proj-d8-b",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-e3ef7390",
+          "actor_pid": 19582,
+          "actor_process_start_identity": "19582-1797146540505-edc786",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-e5bdc74e\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146541360
         },
         {
-          "iteration": 2,
-          "writeB": {
-            "ok": false,
-            "reason": "LEASE_EXPIRED"
-          },
-          "acqA": {
-            "ok": true,
-            "fencingToken": 2,
-            "acquiredAt": 1797146077242,
-            "expiresAt": 1797146077842
-          },
-          "persistedWrites": 0,
-          "eventCount": 3
-        },
-        {
-          "iteration": 3,
-          "writeB": {
-            "ok": false,
-            "reason": "LEASE_EXPIRED"
-          },
-          "acqA": {
-            "ok": true,
-            "fencingToken": 2,
-            "acquiredAt": 1797146078143,
-            "expiresAt": 1797146078743
-          },
-          "persistedWrites": 0,
-          "eventCount": 3
-        },
-        {
-          "iteration": 4,
-          "writeB": {
-            "ok": false,
-            "reason": "LEASE_EXPIRED"
-          },
-          "acqA": {
-            "ok": true,
-            "fencingToken": 2,
-            "acquiredAt": 1797146079043,
-            "expiresAt": 1797146079643
-          },
-          "persistedWrites": 0,
-          "eventCount": 3
+          "event_id": 30,
+          "project_id": "proj-d8-b",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-e5bdc74e",
+          "actor_pid": 19583,
+          "actor_process_start_identity": "19583-1797146540505-b6a347",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-e3ef7390\",\"actualToken\":2,\"payload\":\"d8b-after-takeover\"}",
+          "created_at": 1797146541363
         }
       ]
     },
     "D9": {
       "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-0c3f94b4",
+          "pid": 19584,
+          "processStartIdentity": "19584-1797146541459-3e251e",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-eacf86f1",
+          "pid": 19585,
+          "processStartIdentity": "19585-1797146541459-adeffc",
+          "osBootId": "Home-Mini.local"
+        },
+        "Blocker": {
+          "label": "Blocker",
+          "serverInstanceId": "Blocker-eef38f30",
+          "pid": 19586,
+          "processStartIdentity": "19586-1797146541459-f37f49",
+          "osBootId": "Home-Mini.local"
+        }
+      },
       "hbB": {
         "ok": true,
-        "expiresAt": 1797146079771
+        "expiresAt": 1797146542093
       },
       "acqA": {
         "ok": false,
         "reason": "LEASE_ACTIVE",
         "currentToken": 1
-      }
+      },
+      "events": [
+        {
+          "event_id": 31,
+          "project_id": "proj-d9",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-eacf86f1",
+          "actor_pid": 19585,
+          "actor_process_start_identity": "19585-1797146541459-adeffc",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146541461
+        },
+        {
+          "event_id": 32,
+          "project_id": "proj-d9",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-eacf86f1",
+          "actor_pid": 19585,
+          "actor_process_start_identity": "19585-1797146541459-adeffc",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_OK",
+          "details": "{\"expiresAt\":1797146542093}",
+          "created_at": 1797146541758
+        },
+        {
+          "event_id": 33,
+          "project_id": "proj-d9",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-0c3f94b4",
+          "actor_pid": 19584,
+          "actor_process_start_identity": "19584-1797146541459-3e251e",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-eacf86f1\",\"now\":1797146541759,\"effectiveExpiry\":1797146542243}",
+          "created_at": 1797146541759
+        }
+      ]
     },
     "PID_REUSE": {
       "status": "PASS",
-      "idB": {
-        "label": "B",
-        "serverInstanceId": "B-a4a6023c",
-        "pid": 99999,
-        "processStartIdentity": "start-gen-1",
-        "osBootId": "Home-Mini.local"
-      },
-      "idA": {
-        "label": "A",
-        "serverInstanceId": "A-ad175a88",
-        "pid": 99999,
-        "processStartIdentity": "start-gen-2",
-        "osBootId": "Home-Mini.local"
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-a04bbbc5",
+          "pid": 99999,
+          "processStartIdentity": "start-gen-2",
+          "osBootId": "Home-Mini.local"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-baf49a2e",
+          "pid": 99999,
+          "processStartIdentity": "start-gen-1",
+          "osBootId": "Home-Mini.local"
+        }
       },
       "writeB": {
         "ok": false,
         "reason": "STALE_OWNER"
-      }
+      },
+      "events": [
+        {
+          "event_id": 34,
+          "project_id": "proj-pid-reuse",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-baf49a2e",
+          "actor_pid": 99999,
+          "actor_process_start_identity": "start-gen-1",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797146541835
+        },
+        {
+          "event_id": 35,
+          "project_id": "proj-pid-reuse",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-a04bbbc5",
+          "actor_pid": 99999,
+          "actor_process_start_identity": "start-gen-2",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-baf49a2e\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797146542688
+        },
+        {
+          "event_id": 36,
+          "project_id": "proj-pid-reuse",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-baf49a2e",
+          "actor_pid": 99999,
+          "actor_process_start_identity": "start-gen-1",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-a04bbbc5\",\"actualToken\":2,\"payload\":\"pid-reuse-stale\"}",
+          "created_at": 1797146542690
+        }
+      ]
     }
   },
   "verdict": "PASS",
@@ -254,6 +843,6 @@
     "quickCheck": "ok",
     "foreignKeyCheck": "ok"
   },
-  "totalEvents": 45,
-  "totalWrites": 2
+  "totalEvents": 36,
+  "totalWrites": 3
 }

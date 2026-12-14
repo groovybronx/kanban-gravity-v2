@@ -386,6 +386,7 @@ if (process.argv.includes("--worker")) {
   const actor = getProcessIdentity(label, overridePid, overrideStart);
   const db = openDb(dbPath);
   let heartbeatTimer = null;
+  let stagedTx = null;
 
   process.on("message", async (msg) => {
     try {
@@ -418,6 +419,61 @@ if (process.argv.includes("--worker")) {
           msg.payload,
         );
         process.send({ id: msg.id, result });
+      } else if (msg.cmd === "STAGE_WRITE") {
+        const now = Date.now();
+        const writeId = `w-${randomUUID().slice(0, 8)}`;
+        db.exec("BEGIN IMMEDIATE;");
+        const current = db
+          .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+          .get(msg.projectId);
+        if (
+          !current ||
+          current.owner_instance_id !== actor.serverInstanceId ||
+          current.fencing_token !== msg.token ||
+          now > current.lease_expires_at + CONFIG.gracePeriodMs
+        ) {
+          db.exec("ROLLBACK;");
+          process.send({
+            id: msg.id,
+            result: { ok: false, reason: "STALE_OR_EXPIRED" },
+          });
+          return;
+        }
+        db.prepare(
+          `
+          INSERT INTO protected_writes (write_id, project_id, writer_instance_id, fencing_token, payload, committed_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `,
+        ).run(
+          writeId,
+          msg.projectId,
+          actor.serverInstanceId,
+          msg.token,
+          msg.payload,
+          now,
+        );
+        logEvent(db, msg.projectId, "WRITE", actor, msg.token, "WRITE_OK", {
+          writeId,
+          payload: msg.payload,
+          staged: true,
+        });
+        stagedTx = { writeId, fencingToken: msg.token };
+        process.send({
+          id: msg.id,
+          result: { ok: true, staged: true, writeId },
+        });
+      } else if (msg.cmd === "COMMIT_STAGED") {
+        if (!stagedTx) {
+          process.send({
+            id: msg.id,
+            result: { ok: false, reason: "NO_STAGED_TX" },
+          });
+          return;
+        }
+        db.exec("COMMIT;");
+        const res = { ok: true, ...stagedTx, committedAt: Date.now() };
+        stagedTx = null;
+        process.send({ id: msg.id, result: res });
       } else if (msg.cmd === "HOLD_LOCK") {
         const result = holdLock(db, msg.durationMs);
         process.send({ id: msg.id, result });
@@ -425,6 +481,11 @@ if (process.argv.includes("--worker")) {
         process.send({ id: msg.id, result: { alive: true, pid: process.pid } });
       } else if (msg.cmd === "EXIT") {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
+        if (stagedTx) {
+          try {
+            db.exec("ROLLBACK;");
+          } catch {}
+        }
         db.close();
         process.send({ id: msg.id, result: { exited: true } });
         process.exit(0);
@@ -438,40 +499,9 @@ if (process.argv.includes("--worker")) {
   // COORDINATOR MODE
   // ============================================================================
   runCoordinator().catch((err) => {
-    console.error("Fatal harness error:", err);
+    console.error("Fatal harness error:", err.message);
     process.exit(1);
   });
-}
-
-function spawnWorker(dbPath, label, extraArgs = []) {
-  const child = fork(
-    __filename,
-    ["--worker", "--db", dbPath, "--label", label, ...extraArgs],
-    {
-      stdio: ["ignore", "pipe", "pipe", "ipc"],
-    },
-  );
-  let msgCounter = 0;
-  const pending = new Map();
-
-  child.on("message", (msg) => {
-    const resolver = pending.get(msg.id);
-    if (resolver) {
-      pending.delete(msg.id);
-      if (msg.error) resolver.reject(new Error(msg.error));
-      else resolver.resolve(msg.result);
-    }
-  });
-
-  function call(cmd, payload = {}) {
-    return new Promise((resolve, reject) => {
-      const id = ++msgCounter;
-      pending.set(id, { resolve, reject });
-      child.send({ id, cmd, ...payload });
-    });
-  }
-
-  return { child, call };
 }
 
 function assert(condition, message) {
@@ -493,10 +523,78 @@ function verifyDbIntegrity(db) {
   );
 }
 
+function getScenarioEvents(db, projectId) {
+  return db
+    .prepare(
+      `
+    SELECT event_id, project_id, event_type, actor_instance_id, actor_pid,
+           actor_process_start_identity, fencing_token, outcome, details, created_at
+    FROM lease_events
+    WHERE project_id = ?
+    ORDER BY event_id ASC
+  `,
+    )
+    .all(projectId);
+}
+
 async function runCoordinator() {
+  const simulateFailure = process.argv.includes("--simulate-failure");
   const dbPath = path.join(os.tmpdir(), `tu2-phase-d-${Date.now()}.sqlite`);
   const db = openDb(dbPath);
   initSchema(db);
+
+  const activeWorkers = new Set();
+
+  function spawnWorker(label, extraArgs = []) {
+    const child = fork(
+      __filename,
+      ["--worker", "--db", dbPath, "--label", label, ...extraArgs],
+      {
+        stdio: ["ignore", "pipe", "pipe", "ipc"],
+      },
+    );
+    let msgCounter = 0;
+    const pending = new Map();
+
+    const worker = {
+      label,
+      child,
+      call(cmd, payload = {}) {
+        return new Promise((resolve, reject) => {
+          const id = ++msgCounter;
+          pending.set(id, { resolve, reject });
+          child.send({ id, cmd, ...payload });
+        });
+      },
+    };
+
+    activeWorkers.add(worker);
+    child.on("exit", () => {
+      activeWorkers.delete(worker);
+    });
+
+    child.on("message", (msg) => {
+      const resolver = pending.get(msg.id);
+      if (resolver) {
+        pending.delete(msg.id);
+        if (msg.error) resolver.reject(new Error(msg.error));
+        else resolver.resolve(msg.result);
+      }
+    });
+
+    return worker;
+  }
+
+  async function terminateWorker(worker) {
+    if (!activeWorkers.has(worker)) return;
+    await Promise.race([worker.call("EXIT").catch(() => {}), sleep(300)]);
+    if (activeWorkers.has(worker)) {
+      await new Promise((resolve) => {
+        worker.child.once("exit", resolve);
+        worker.child.kill("SIGKILL");
+      });
+    }
+  }
 
   const report = {
     timestamp: new Date().toISOString(),
@@ -512,8 +610,12 @@ async function runCoordinator() {
     // D1 — Acquisition concurrente initiale
     {
       const projectId = "proj-d1";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const [resA, resB] = await Promise.all([
         wA.call("ACQUIRE", { projectId }),
         wB.call("ACQUIRE", { projectId }),
@@ -527,16 +629,32 @@ async function runCoordinator() {
         successes[0].fencingToken === 1,
         `D1: expected token 1, got ${successes[0].fencingToken}`,
       );
-      await wA.call("EXIT");
-      await wB.call("EXIT");
-      report.scenarios.D1 = { status: "PASS", resA, resB };
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.D1 = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        resA,
+        resB,
+        events: getScenarioEvents(db, projectId),
+      };
+    }
+
+    if (simulateFailure) {
+      const wOrphan = spawnWorker("OrphanTest");
+      await wOrphan.call("IDENTITY");
+      throw new Error("SIMULATED_FAILURE_FOR_CLEANUP_TEST");
     }
 
     // D2 — Propriétaire actif
     {
       const projectId = "proj-d2";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok && acqB.fencingToken === 1, "D2: B should acquire");
       await wB.call("START_HEARTBEAT", { projectId, token: acqB.fencingToken });
@@ -547,20 +665,29 @@ async function runCoordinator() {
         `D2: A should be denied, got ${JSON.stringify(acqA)}`,
       );
       await wB.call("STOP_HEARTBEAT");
-      await wA.call("EXIT");
-      await wB.call("EXIT");
-      report.scenarios.D2 = { status: "PASS", acqB, acqA };
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.D2 = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        acqB,
+        acqA,
+        events: getScenarioEvents(db, projectId),
+      };
     }
 
     // D3 — Ancien serveur vivant après expiration
     {
       const projectId = "proj-d3";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok && acqB.fencingToken === 1, "D3: B should acquire");
 
-      // Wait for lease + grace expiration while B stays alive
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
       const acqA = await wA.call("ACQUIRE", { projectId });
@@ -579,7 +706,7 @@ async function runCoordinator() {
       });
       assert(
         !writeB.ok && writeB.reason === "STALE_OWNER",
-        `D3: B write must fail with STALE_OWNER, got ${JSON.stringify(writeB)}`,
+        `D3: B write must fail with STALE_OWNER`,
       );
 
       const hbB = await wB.call("HEARTBEAT", {
@@ -588,7 +715,7 @@ async function runCoordinator() {
       });
       assert(
         !hbB.ok && hbB.reason === "STALE_OWNER",
-        `D3: B heartbeat must fail with STALE_OWNER, got ${JSON.stringify(hbB)}`,
+        `D3: B heartbeat must fail with STALE_OWNER`,
       );
 
       const writeA = await wA.call("WRITE", {
@@ -596,29 +723,32 @@ async function runCoordinator() {
         token: acqA.fencingToken,
         payload: "valid-d3",
       });
-      assert(
-        writeA.ok,
-        `D3: A write must succeed, got ${JSON.stringify(writeA)}`,
-      );
+      assert(writeA.ok, `D3: A write must succeed`);
 
-      await wA.call("EXIT");
-      await wB.call("EXIT");
+      await terminateWorker(wA);
+      await terminateWorker(wB);
       report.scenarios.D3 = {
         status: "PASS",
+        identities: { A: idA, B: idB },
         acqB,
         acqA,
         pingB,
         writeB,
         hbB,
         writeA,
+        events: getScenarioEvents(db, projectId),
       };
     }
 
     // D4 — Écriture tardive de l'ancien propriétaire
     {
       const projectId = "proj-d4";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const acqA = await wA.call("ACQUIRE", { projectId });
@@ -646,23 +776,29 @@ async function runCoordinator() {
         `D4: expected 0 protected_writes, got ${rows.length}`,
       );
 
-      await wA.call("EXIT");
-      await wB.call("EXIT");
+      await terminateWorker(wA);
+      await terminateWorker(wB);
       report.scenarios.D4 = {
         status: "PASS",
+        identities: { A: idA, B: idB },
         lateWrites,
         persistedCount: rows.length,
+        events: getScenarioEvents(db, projectId),
       };
     }
 
     // D5 — Heartbeat tardif de l'ancien propriétaire
     {
       const projectId = "proj-d5";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
-      const acqA = await wA.call("ACQUIRE", { projectId });
+      await wA.call("ACQUIRE", { projectId });
       const leaseBefore = db
         .prepare("SELECT * FROM project_leases WHERE project_id = ?")
         .get(projectId);
@@ -685,16 +821,25 @@ async function runCoordinator() {
         "D5: A lease must be unchanged",
       );
 
-      await wA.call("EXIT");
-      await wB.call("EXIT");
-      report.scenarios.D5 = { status: "PASS", lateHb };
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.D5 = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        lateHb,
+        events: getScenarioEvents(db, projectId),
+      };
     }
 
     // D6 — Mort réelle du propriétaire
     {
       const projectId = "proj-d6";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok, "D6: B should acquire");
 
@@ -713,17 +858,29 @@ async function runCoordinator() {
       });
       assert(writeA.ok, "D6: A write should succeed");
 
-      await wA.call("EXIT");
-      report.scenarios.D6 = { status: "PASS", acqB, acqA, writeA };
+      await terminateWorker(wA);
+      report.scenarios.D6 = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        acqB,
+        acqA,
+        writeA,
+        events: getScenarioEvents(db, projectId),
+      };
     }
 
     // D7 — Deux récupérations concurrentes
     {
       const projectId = "proj-d7";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
-      const wC = spawnWorker(dbPath, "C");
-      const acqB = await wB.call("ACQUIRE", { projectId });
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const wC = spawnWorker("C");
+      const [idA, idB, idC] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+        wC.call("IDENTITY"),
+      ]);
+      await wB.call("ACQUIRE", { projectId });
       wB.child.kill("SIGKILL");
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
@@ -738,73 +895,155 @@ async function runCoordinator() {
       );
       assert(winners[0].fencingToken === 2, "D7: winner token must be 2");
 
-      await wA.call("EXIT");
-      await wC.call("EXIT");
-      report.scenarios.D7 = { status: "PASS", resA, resC };
+      await terminateWorker(wA);
+      await terminateWorker(wC);
+      report.scenarios.D7 = {
+        status: "PASS",
+        identities: { A: idA, B: idB, C: idC },
+        resA,
+        resC,
+        events: getScenarioEvents(db, projectId),
+      };
     }
 
-    // D8 — Course entre écriture et reprise
+    // D8-A — Écriture B avant reprise A
     {
-      const runs = [];
-      for (let i = 0; i < 5; i++) {
-        const projectId = `proj-d8-${i}`;
-        const wA = spawnWorker(dbPath, "A");
-        const wB = spawnWorker(dbPath, "B");
-        const acqB = await wB.call("ACQUIRE", { projectId });
-        await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 50);
+      const projectId = "proj-d8-a";
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok && acqB.fencingToken === 1, "D8-A: B should acquire");
 
-        const [writeB, acqA] = await Promise.all([
-          wB.call("WRITE", {
-            projectId,
-            token: acqB.fencingToken,
-            payload: `race-${i}`,
-          }),
-          wA.call("ACQUIRE", { projectId }),
-        ]);
+      // B stages write inside BEGIN IMMEDIATE while lease is still valid
+      const staged = await wB.call("STAGE_WRITE", {
+        projectId,
+        token: acqB.fencingToken,
+        payload: "d8a-before-takeover",
+      });
+      assert(staged.ok && staged.staged, "D8-A: B write must be staged");
 
-        // Verify commit order
-        const events = db
-          .prepare(
-            "SELECT event_type, actor_instance_id, fencing_token, outcome, created_at FROM lease_events WHERE project_id = ? ORDER BY event_id ASC",
-          )
-          .all(projectId);
-        const writes = db
-          .prepare("SELECT * FROM protected_writes WHERE project_id = ?")
-          .all(projectId);
+      // Wait for lease expiry while B holds the SQLite write lock
+      await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 50);
 
-        if (writeB.ok) {
-          assert(writes.length === 1, `D8-${i}: writeB ok so 1 row expected`);
-        } else {
-          assert(
-            writes.length === 0,
-            `D8-${i}: writeB rejected so 0 rows expected`,
-          );
-        }
+      // A attempts takeover (will wait on SQLite busy_timeout until B commits)
+      const acqAPromise = wA.call("ACQUIRE", { projectId });
+      await sleep(50);
+      const commitB = await wB.call("COMMIT_STAGED");
+      const acqA = await acqAPromise;
 
-        await wA.call("EXIT");
-        await wB.call("EXIT");
-        runs.push({
-          iteration: i,
-          writeB,
-          acqA,
-          persistedWrites: writes.length,
-          eventCount: events.length,
-        });
-      }
-      report.scenarios.D8 = { status: "PASS", runs };
+      assert(commitB.ok, "D8-A: B commit must succeed");
+      assert(
+        acqA.ok && acqA.fencingToken === 2,
+        "D8-A: A takeover must succeed with token 2 after B commit",
+      );
+
+      const writes = db
+        .prepare("SELECT * FROM protected_writes WHERE project_id = ?")
+        .all(projectId);
+      assert(
+        writes.length === 1 && writes[0].write_id === commitB.writeId,
+        "D8-A: B write must be persisted once",
+      );
+
+      const events = getScenarioEvents(db, projectId);
+      const writeOkEv = events.find((e) => e.outcome === "WRITE_OK");
+      const acq2Ev = events.find(
+        (e) => e.outcome === "ACQUIRE_SUCCESS" && e.fencing_token === 2,
+      );
+      assert(
+        writeOkEv && acq2Ev && writeOkEv.event_id < acq2Ev.event_id,
+        "D8-A: WRITE_OK event_id must precede ACQUIRE_SUCCESS(2)",
+      );
+
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios["D8-A"] = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        commitB,
+        acqA,
+        persistedWrites: writes,
+        events,
+      };
+    }
+
+    // D8-B — Reprise A avant écriture B
+    {
+      const projectId = "proj-d8-b";
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok && acqB.fencingToken === 1, "D8-B: B should acquire");
+
+      await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
+
+      const acqA = await wA.call("ACQUIRE", { projectId });
+      assert(
+        acqA.ok && acqA.fencingToken === 2,
+        "D8-B: A must acquire token 2",
+      );
+
+      // IPC barrier: B attempts write with old token 1 after A committed takeover
+      const writeB = await wB.call("WRITE", {
+        projectId,
+        token: acqB.fencingToken,
+        payload: "d8b-after-takeover",
+      });
+      assert(
+        !writeB.ok && writeB.reason === "STALE_OWNER",
+        "D8-B: B write must be rejected with STALE_OWNER",
+      );
+
+      const writes = db
+        .prepare("SELECT * FROM protected_writes WHERE project_id = ?")
+        .all(projectId);
+      assert(writes.length === 0, "D8-B: 0 writes must be persisted");
+
+      const events = getScenarioEvents(db, projectId);
+      const acq2Ev = events.find(
+        (e) => e.outcome === "ACQUIRE_SUCCESS" && e.fencing_token === 2,
+      );
+      const writeDeniedEv = events.find((e) => e.outcome === "WRITE_DENIED");
+      assert(
+        acq2Ev && writeDeniedEv && acq2Ev.event_id < writeDeniedEv.event_id,
+        "D8-B: ACQUIRE_SUCCESS(2) must precede WRITE_DENIED",
+      );
+
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios["D8-B"] = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        acqA,
+        writeB,
+        persistedWrites: writes,
+        events,
+      };
     }
 
     // D9 — Heartbeat retardé par contention SQLite
     {
       const projectId = "proj-d9";
-      const wA = spawnWorker(dbPath, "A");
-      const wB = spawnWorker(dbPath, "B");
-      const wBlocker = spawnWorker(dbPath, "Blocker");
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const wBlocker = spawnWorker("Blocker");
+      const [idA, idB, idBlocker] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+        wBlocker.call("IDENTITY"),
+      ]);
 
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok, "D9: B should acquire");
 
-      // Blocker holds SQLite write lock for 250ms (< leaseDurationMs + gracePeriodMs)
       const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 250 });
       await sleep(30);
       const hbB = await wB.call("HEARTBEAT", {
@@ -813,39 +1052,44 @@ async function runCoordinator() {
       });
       await lockPromise;
 
-      assert(
-        hbB.ok,
-        `D9: B heartbeat should succeed after contention, got ${JSON.stringify(hbB)}`,
-      );
+      assert(hbB.ok, `D9: B heartbeat should succeed after contention`);
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         !acqA.ok && acqA.reason === "LEASE_ACTIVE",
         "D9: A must not prematurely take over",
       );
 
-      await wA.call("EXIT");
-      await wB.call("EXIT");
-      await wBlocker.call("EXIT");
-      report.scenarios.D9 = { status: "PASS", hbB, acqA };
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      await terminateWorker(wBlocker);
+      report.scenarios.D9 = {
+        status: "PASS",
+        identities: { A: idA, B: idB, Blocker: idBlocker },
+        hbB,
+        acqA,
+        events: getScenarioEvents(db, projectId),
+      };
     }
 
     // PID reuse simulation
     {
       const projectId = "proj-pid-reuse";
-      const wB = spawnWorker(dbPath, "B", [
+      const wB = spawnWorker("B", [
         "--override-pid",
         "99999",
         "--override-start",
         "start-gen-1",
       ]);
-      const wA = spawnWorker(dbPath, "A", [
+      const wA = spawnWorker("A", [
         "--override-pid",
         "99999",
         "--override-start",
         "start-gen-2",
       ]);
-      const idB = await wB.call("IDENTITY");
-      const idA = await wA.call("IDENTITY");
+      const [idB, idA] = await Promise.all([
+        wB.call("IDENTITY"),
+        wA.call("IDENTITY"),
+      ]);
       assert(
         idB.pid === idA.pid &&
           idB.processStartIdentity !== idA.processStartIdentity,
@@ -870,9 +1114,14 @@ async function runCoordinator() {
         "PID reuse: B must be rejected despite same PID",
       );
 
-      await wA.call("EXIT");
-      await wB.call("EXIT");
-      report.scenarios.PID_REUSE = { status: "PASS", idB, idA, writeB };
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.PID_REUSE = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        writeB,
+        events: getScenarioEvents(db, projectId),
+      };
     }
 
     verifyDbIntegrity(db);
@@ -900,6 +1149,9 @@ async function runCoordinator() {
       ),
     );
   } finally {
+    for (const worker of [...activeWorkers]) {
+      await terminateWorker(worker);
+    }
     db.close();
     for (const ext of ["", "-wal", "-shm"]) {
       try {
