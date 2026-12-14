@@ -81,7 +81,7 @@
 ### 1. Ce que R1–R3 permettent réellement d'affirmer
 
 - **Multi-processus réel :** Antigravity IDE `2.10.0` peut lancer plusieurs processus serveur MCP `stdio` concurrents lorsque plusieurs fenêtres sont ouvertes (1 sous-arbre `Helper (Plugin)` → `agy` → serveur MCP par fenêtre), et `Antigravity.app` peut également lancer sa propre instance en parallèle sur la même configuration globale.
-- **Absence totale d'identité cliente exploitable :** Le serveur MCP reçoit uniquement `clientInfo: {"name": "antigravity-client", "version": "v1.0.0"}`, sans `roots`, sans `_meta`, sans `windowId`, sans `conversationId`.
+- **Champs absents des payloads observés :** Les requêtes `initialize` capturées contenaient `clientInfo: {"name": "antigravity-client", "version": "v1.0.0"}` et ne contenaient pas `roots`, `_meta`, `windowId` ou `conversationId`. Cette observation ne prouve pas l'absence de tout canal d'identité dans d'autres entrées de processus ou messages ultérieurs.
 - **Survie après fermeture de fenêtre :** La fermeture propre d'une fenêtre IDE ne déclenche **pas** de terminaison immédiate (`stdin` EOF / `SIGTERM`) du serveur MCP associé.
 
 ### 2. Différences pertinentes entre App et IDE
@@ -95,7 +95,7 @@
 ### 3. Conséquences pour l'architecture de lease
 
 - **Concurrence multi-instances obligatoire :** Comme plusieurs processus serveur MCP (issus de plusieurs fenêtres IDE et/ou de l'App) peuvent coexister simultanément sur la même configuration globale et les mêmes données locales, l'architecture de lease **doit supporter plusieurs processus serveur concurrents** (verrouillage atomique, `serverInstanceId` unique par processus, PID + identité de démarrage).
-- **Aucune dépendance à la fermeture de fenêtre ou aux `roots` :** Le lease ne peut reposer ni sur `stdin` EOF à la fermeture d'une fenêtre (non immédiat), ni sur `roots/list` (non supporté, `-31001`), ni sur un `windowId`/`sessionId` (absents).
+- **Aucune dépendance à la fermeture de fenêtre ou aux `roots` :** Le lease ne doit pas dépendre de `stdin` EOF immédiat à la fermeture d'une fenêtre ni de champs `windowId`/`sessionId` non observés dans les payloads `initialize` capturés. D'autres canaux d'identité n'ont pas été exhaustivement inspectés; ne pas en dépendre sans preuve/documentation.
 - **Heartbeat & TTL indispensables :** La détection de vivacité doit s'appuyer sur un heartbeat actif + TTL + vérification OS du processus détenteur.
 
 ### 4. Incertitudes restant à traiter dans la Phase D réelle
