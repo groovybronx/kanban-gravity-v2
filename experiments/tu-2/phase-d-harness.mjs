@@ -21,7 +21,11 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getProcessIdentity(label, overridePid = null, overrideSyntheticStartId = null) {
+function getProcessIdentity(
+  label,
+  overridePid = null,
+  overrideSyntheticStartId = null,
+) {
   return {
     label,
     serverInstanceId: `${label}-${randomUUID().slice(0, 8)}`,
@@ -155,22 +159,42 @@ function acquireLease(db, projectId, actor, livenessObservation = null) {
       livenessObservation.fencingToken === current.fencing_token &&
       livenessObservation.heartbeatAt === current.heartbeat_at;
     if (!observationMatches) {
-      logEvent(db, projectId, "ACQUIRE", actor, current.fencing_token, "ACQUIRE_DENIED", {
-        reason: "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN",
-        observedOwner: livenessObservation?.ownerInstanceId ?? null,
-        currentOwner: current.owner_instance_id,
-      });
+      logEvent(
+        db,
+        projectId,
+        "ACQUIRE",
+        actor,
+        current.fencing_token,
+        "ACQUIRE_DENIED",
+        {
+          reason: "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN",
+          observedOwner: livenessObservation?.ownerInstanceId ?? null,
+          currentOwner: current.owner_instance_id,
+        },
+      );
       db.exec("COMMIT;");
       return { ok: false, reason: "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN" };
     }
     if (livenessObservation.state === "alive") {
-      logEvent(db, projectId, "ACQUIRE", actor, current.fencing_token, "ACQUIRE_DENIED", {
-        reason: "OWNER_ALIVE",
-        currentOwner: current.owner_instance_id,
-        heartbeatAt: current.heartbeat_at,
-      });
+      logEvent(
+        db,
+        projectId,
+        "ACQUIRE",
+        actor,
+        current.fencing_token,
+        "ACQUIRE_DENIED",
+        {
+          reason: "OWNER_ALIVE",
+          currentOwner: current.owner_instance_id,
+          heartbeatAt: current.heartbeat_at,
+        },
+      );
       db.exec("COMMIT;");
-      return { ok: false, reason: "OWNER_ALIVE", currentToken: current.fencing_token };
+      return {
+        ok: false,
+        reason: "OWNER_ALIVE",
+        currentToken: current.fencing_token,
+      };
     }
     if (livenessObservation.state !== "dead") {
       db.exec("COMMIT;");
@@ -379,7 +403,12 @@ function protectedWrite(db, projectId, actor, expectedToken, payload) {
       payload,
     });
     db.exec("COMMIT;");
-    return { ok: true, writeId, fencingToken: expectedToken, commitObservedAt: Date.now() };
+    return {
+      ok: true,
+      writeId,
+      fencingToken: expectedToken,
+      commitObservedAt: Date.now(),
+    };
   } catch (err) {
     try {
       db.exec("ROLLBACK;");
@@ -388,57 +417,197 @@ function protectedWrite(db, projectId, actor, expectedToken, payload) {
   }
 }
 
-
 // ============================================================================
 // WORKER MODE (Child Process)
 // ============================================================================
-if (process.argv.includes("--worker")) {
-  const dbPath = process.argv[process.argv.indexOf("--db") + 1];
-  const rootPath = process.argv[process.argv.indexOf("--root") + 1];
-  const realRoot = fs.realpathSync(rootPath);
+function validateWorkerDatabasePath(rootPath, dbPath) {
+  if (!rootPath || !dbPath) {
+    throw new Error("Missing required --root or --db worker arguments");
+  }
   const statRoot = fs.lstatSync(rootPath);
   const statDb = fs.lstatSync(dbPath);
-  if (!statRoot.isDirectory() || statRoot.isSymbolicLink() ||
-      !statDb.isFile() || statDb.isSymbolicLink() ||
-      path.dirname(fs.realpathSync(dbPath)) !== realRoot ||
-      path.resolve(dbPath) !== path.join(realRoot, "phase-d.sqlite")) {
-    throw new Error("Refusing database path outside the private experiment root");
+  const realRoot = fs.realpathSync(rootPath);
+  const realDb = fs.realpathSync(dbPath);
+  if (
+    !statRoot.isDirectory() ||
+    statRoot.isSymbolicLink() ||
+    !statDb.isFile() ||
+    statDb.isSymbolicLink() ||
+    path.dirname(realDb) !== realRoot ||
+    realDb !== path.join(realRoot, "phase-d.sqlite")
+  ) {
+    throw new Error(
+      `Refusing database path outside the private experiment root (root=${rootPath}, realRoot=${realRoot}, db=${dbPath}, realDb=${realDb})`,
+    );
   }
-  const label = process.argv[process.argv.indexOf("--label") + 1];
+  return { realRoot, realDb };
+}
+
+function runWorker() {
+  let lastStage = "worker_boot";
+  let db = null;
+  let heartbeatTimer = null;
+  let stagedTx = null;
+  let fatalHandled = false;
+
+  function safeSend(payload, onSent = null) {
+    if (typeof process.send !== "function" || !process.connected) {
+      if (typeof onSent === "function")
+        onSent(new Error("IPC channel is not connected"));
+      return false;
+    }
+    try {
+      process.send(payload, (err) => {
+        if (typeof onSent === "function") onSent(err ?? null);
+      });
+      return true;
+    } catch (err) {
+      if (typeof onSent === "function") onSent(err);
+      return false;
+    }
+  }
+
+  function cleanupResources() {
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (stagedTx && db) {
+      try {
+        db.exec("ROLLBACK;");
+      } catch {
+        // Ignore rollback error during teardown
+      }
+      stagedTx = null;
+    }
+    if (db) {
+      try {
+        db.close();
+      } catch {
+        // Ignore close error during teardown
+      }
+      db = null;
+    }
+  }
+
+  function handleFatal(kind, err) {
+    if (fatalHandled) return;
+    fatalHandled = true;
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error ? err.stack : null;
+    console.error(
+      `[worker ${process.pid}] ${kind} at stage=${lastStage}: ${stack ?? message}`,
+    );
+    cleanupResources();
+    const forceExitTimer = setTimeout(() => process.exit(1), 150);
+    forceExitTimer.unref();
+    safeSend(
+      {
+        event: "worker-error",
+        kind,
+        stage: lastStage,
+        pid: process.pid,
+        message,
+        stack,
+        at: new Date().toISOString(),
+      },
+      () => {
+        clearTimeout(forceExitTimer);
+        process.exit(1);
+      },
+    );
+  }
+
+  process.on("uncaughtException", (err) =>
+    handleFatal("uncaughtException", err),
+  );
+  process.on("unhandledRejection", (reason) =>
+    handleFatal("unhandledRejection", reason),
+  );
+  process.on("SIGTERM", () => {
+    lastStage = "sigterm_cleanup";
+    cleanupResources();
+    process.exit(0);
+  });
+
+  const dbIdx = process.argv.indexOf("--db");
+  const rootIdx = process.argv.indexOf("--root");
+  const labelIdx = process.argv.indexOf("--label");
+  const dbPath = dbIdx !== -1 ? process.argv[dbIdx + 1] : null;
+  const rootPath = rootIdx !== -1 ? process.argv[rootIdx + 1] : null;
+  const label = labelIdx !== -1 ? process.argv[labelIdx + 1] : "UNKNOWN";
+
+  const { realDb } = validateWorkerDatabasePath(rootPath, dbPath);
+  lastStage = "path_validated";
+
   const overridePidIdx = process.argv.indexOf("--override-pid");
   const overridePid =
     overridePidIdx !== -1 ? Number(process.argv[overridePidIdx + 1]) : null;
-  const overrideSyntheticStartIdx = process.argv.indexOf("--override-synthetic-start");
+  const overrideSyntheticStartIdx = process.argv.indexOf(
+    "--override-synthetic-start",
+  );
   const overrideStart =
-    overrideSyntheticStartIdx !== -1 ? process.argv[overrideSyntheticStartIdx + 1] : null;
+    overrideSyntheticStartIdx !== -1
+      ? process.argv[overrideSyntheticStartIdx + 1]
+      : null;
 
   const actor = getProcessIdentity(label, overridePid, overrideStart);
-  const db = openDb(dbPath);
-  let heartbeatTimer = null;
-  let stagedTx = null;
+  db = openDb(realDb);
+  lastStage = "sqlite_opened";
+
+  if (typeof process.send !== "function" || !process.connected) {
+    throw new Error("Worker started without an active IPC channel");
+  }
 
   process.on("message", async (msg) => {
+    if (!msg || typeof msg !== "object" || typeof msg.cmd !== "string") {
+      safeSend({
+        event: "protocol-error",
+        reason: "INVALID_MESSAGE_ENVELOPE",
+        pid: process.pid,
+        at: new Date().toISOString(),
+      });
+      return;
+    }
+    if (!Number.isInteger(msg.id) || msg.id <= 0) {
+      safeSend({
+        event: "protocol-error",
+        reason: "INVALID_REQUEST_ID",
+        cmd: msg.cmd,
+        rawId: msg.id ?? null,
+        pid: process.pid,
+        at: new Date().toISOString(),
+      });
+      return;
+    }
+
+    lastStage = `handling:${msg.cmd}`;
     try {
       if (msg.cmd === "IDENTITY") {
-        process.send({ id: msg.id, result: actor });
+        safeSend({ id: msg.id, result: actor });
       } else if (msg.cmd === "ACQUIRE") {
-        const result = acquireLease(db, msg.projectId, actor, msg.livenessObservation ?? null);
-        process.send({ id: msg.id, result });
+        const result = acquireLease(
+          db,
+          msg.projectId,
+          actor,
+          msg.livenessObservation ?? null,
+        );
+        safeSend({ id: msg.id, result });
       } else if (msg.cmd === "HEARTBEAT") {
         const result = renewHeartbeat(db, msg.projectId, actor, msg.token);
-        process.send({ id: msg.id, result });
+        safeSend({ id: msg.id, result });
       } else if (msg.cmd === "START_HEARTBEAT") {
         if (heartbeatTimer) clearInterval(heartbeatTimer);
         heartbeatTimer = setInterval(() => {
           renewHeartbeat(db, msg.projectId, actor, msg.token);
         }, CONFIG.heartbeatIntervalMs);
-        process.send({ id: msg.id, result: { ok: true } });
+        safeSend({ id: msg.id, result: { ok: true } });
       } else if (msg.cmd === "STOP_HEARTBEAT") {
         if (heartbeatTimer) {
           clearInterval(heartbeatTimer);
           heartbeatTimer = null;
         }
-        process.send({ id: msg.id, result: { ok: true } });
+        safeSend({ id: msg.id, result: { ok: true } });
       } else if (msg.cmd === "WRITE") {
         const result = protectedWrite(
           db,
@@ -447,7 +616,7 @@ if (process.argv.includes("--worker")) {
           msg.token,
           msg.payload,
         );
-        process.send({ id: msg.id, result });
+        safeSend({ id: msg.id, result });
       } else if (msg.cmd === "STAGE_WRITE") {
         const writeId = `w-${randomUUID().slice(0, 8)}`;
         db.exec("BEGIN IMMEDIATE;");
@@ -463,7 +632,7 @@ if (process.argv.includes("--worker")) {
           now > current.lease_expires_at + CONFIG.gracePeriodMs
         ) {
           db.exec("ROLLBACK;");
-          process.send({
+          safeSend({
             id: msg.id,
             result: { ok: false, reason: "STALE_OR_EXPIRED" },
           });
@@ -488,13 +657,13 @@ if (process.argv.includes("--worker")) {
           staged: true,
         });
         stagedTx = { writeId, fencingToken: msg.token };
-        process.send({
+        safeSend({
           id: msg.id,
           result: { ok: true, staged: true, writeId },
         });
       } else if (msg.cmd === "COMMIT_STAGED") {
         if (!stagedTx) {
-          process.send({
+          safeSend({
             id: msg.id,
             result: { ok: false, reason: "NO_STAGED_TX" },
           });
@@ -503,38 +672,61 @@ if (process.argv.includes("--worker")) {
         db.exec("COMMIT;");
         const res = { ok: true, ...stagedTx, commitObservedAt: Date.now() };
         stagedTx = null;
-        process.send({ id: msg.id, result: res });
+        safeSend({ id: msg.id, result: res });
       } else if (msg.cmd === "HOLD_LOCK") {
         db.exec("BEGIN IMMEDIATE;");
         const lockHeldAt = Date.now();
-        process.send({ event: "lock-held", pid: process.pid, lockHeldAt });
+        safeSend({ event: "lock-held", pid: process.pid, lockHeldAt });
         await new Promise((resolve) => setTimeout(resolve, msg.durationMs));
         db.exec("COMMIT;");
-        process.send({ id: msg.id, result: { ok: true, heldMs: Date.now() - lockHeldAt } });
+        safeSend({
+          id: msg.id,
+          result: { ok: true, heldMs: Date.now() - lockHeldAt },
+        });
+      } else if (msg.cmd === "WAIT") {
+        const waitStartedAt = Date.now();
+        safeSend({
+          event: "wait-started",
+          id: msg.id,
+          pid: process.pid,
+          waitStartedAt,
+        });
+        await sleep(Number(msg.durationMs) || 0);
+        safeSend({
+          id: msg.id,
+          result: { ok: true, waitedMs: Date.now() - waitStartedAt },
+        });
       } else if (msg.cmd === "PING") {
-        process.send({ id: msg.id, result: { alive: true, pid: process.pid } });
+        safeSend({ id: msg.id, result: { alive: true, pid: process.pid } });
       } else if (msg.cmd === "EXIT") {
-        if (heartbeatTimer) clearInterval(heartbeatTimer);
-        if (stagedTx) {
-          try {
-            db.exec("ROLLBACK;");
-          } catch {}
-        }
-        db.close();
-        process.send({ id: msg.id, result: { exited: true } });
-        process.exit(0);
+        lastStage = "exiting";
+        cleanupResources();
+        const forceExitTimer = setTimeout(() => process.exit(0), 150);
+        forceExitTimer.unref();
+        safeSend({ id: msg.id, result: { exited: true } }, () => {
+          clearTimeout(forceExitTimer);
+          process.exit(0);
+        });
+      } else {
+        safeSend({ id: msg.id, error: `Unknown command: ${msg.cmd}` });
       }
     } catch (err) {
-      process.send({ id: msg.id, error: err.message });
+      safeSend({
+        id: msg.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   });
-} else {
-  // ============================================================================
-  // COORDINATOR MODE
-  // ============================================================================
-  runCoordinator().catch((err) => {
-    console.error("Fatal harness error:", err.message);
-    process.exit(1);
+
+  lastStage = "ipc_registered";
+  lastStage = "ready";
+  safeSend({
+    event: "READY",
+    pid: process.pid,
+    label,
+    actor,
+    stage: lastStage,
+    at: new Date().toISOString(),
   });
 }
 
@@ -571,40 +763,265 @@ function getScenarioEvents(db, projectId) {
     .all(projectId);
 }
 
-async function runCoordinator() {
-  const simulateFailure = process.argv.includes("--simulate-failure");
-  const runId = randomUUID();
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kg-tu2-phase-d-"));
-  fs.chmodSync(tempRoot, 0o700);
-  const dbPath = path.join(tempRoot, "phase-d.sqlite");
-  const dbFd = fs.openSync(dbPath, "wx", 0o600);
-  fs.closeSync(dbFd);
-  const db = openDb(dbPath);
-  initSchema(db);
-
+export function createWorkerManager({
+  dbPath,
+  tempRoot,
+  db = null,
+  knownWorkers = new Map(),
+  workerScriptPath = __filename,
+  defaultReadyTimeoutMs = 10000,
+  defaultCallTimeoutMs = 15000,
+  disconnectExitGraceMs = 250,
+}) {
   const activeWorkers = new Set();
-  const knownWorkers = new Map();
+  const allWorkers = [];
+  let workerSeq = 0;
 
-  function spawnWorker(label, extraArgs = []) {
-    const child = fork(
-      __filename,
-      ["--worker", "--db", dbPath, "--root", tempRoot, "--label", label, ...extraArgs],
-      {
-        stdio: ["ignore", "pipe", "pipe", "ipc"],
-      },
-    );
+  function spawnWorker(label, extraArgs = [], options = {}) {
+    const workerDbPath = options.dbPath ?? dbPath;
+    const workerRootPath = options.rootPath ?? tempRoot;
+    const spawnArgs = [
+      "--worker",
+      "--db",
+      workerDbPath,
+      "--root",
+      workerRootPath,
+      "--label",
+      label,
+      ...extraArgs,
+    ];
+    const createdMs = Date.now();
+    let eventSeq = 0;
     let msgCounter = 0;
     const pending = new Map();
+    const eventWaiters = new Map();
+    const queuedEvents = new Map();
+
+    const diagnostics = {
+      workerId: `${label}-${++workerSeq}`,
+      label,
+      pid: null,
+      spawnArgs,
+      createdAt: new Date(createdMs).toISOString(),
+      spawnedAt: null,
+      ipcOpenAt: null,
+      readyAt: null,
+      ipcClosedAt: null,
+      disconnectedAt: null,
+      exitedAt: null,
+      closedAt: null,
+      exitCode: null,
+      signal: null,
+      lastStage: "created",
+      ready: false,
+      disconnected: false,
+      exited: false,
+      stdout: "",
+      stderr: "",
+      uncaughtErrors: [],
+      sendErrors: [],
+      requests: [],
+      timeline: [],
+    };
+
+    function recordEvent(type, details = {}) {
+      diagnostics.timeline.push({
+        seq: ++eventSeq,
+        at: new Date().toISOString(),
+        elapsedMs: Date.now() - createdMs,
+        type,
+        ...details,
+      });
+    }
+
+    recordEvent("created", { label, spawnArgs });
+
+    const child = fork(workerScriptPath, spawnArgs, {
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+
+    let resolveReady;
+    let rejectReady;
+    let readySettled = false;
+    let disconnectGraceTimer = null;
+    let exitCloseGraceTimer = null;
+    let terminalSettled = false;
+
+    const readyPromise = new Promise((resolve, reject) => {
+      resolveReady = resolve;
+      rejectReady = reject;
+    });
+    // Prevent unhandledRejection when a worker fails before any caller awaits waitUntilReady().
+    readyPromise.catch(() => {});
+
+    const readyTimeoutMs = options.readyTimeoutMs ?? defaultReadyTimeoutMs;
+    const readyTimer = setTimeout(() => {
+      if (!readySettled) {
+        readySettled = true;
+        recordEvent("ready_timeout", { timeoutMs: readyTimeoutMs });
+        rejectReady(
+          buildDiagnosticError(
+            `Worker ${label} did not emit READY within ${readyTimeoutMs}ms`,
+          ),
+        );
+      }
+    }, readyTimeoutMs);
+    readyTimer.unref();
+
+    function buildDiagnosticError(prefix) {
+      const parts = [prefix];
+      if (diagnostics.pid !== null) parts.push(`pid=${diagnostics.pid}`);
+      if (diagnostics.exited) {
+        parts.push(`exitCode=${diagnostics.exitCode}`);
+        parts.push(`signal=${diagnostics.signal}`);
+      } else if (diagnostics.disconnected) {
+        parts.push("ipc=disconnected");
+      }
+      parts.push(`lastStage=${diagnostics.lastStage}`);
+      if (diagnostics.uncaughtErrors.length > 0) {
+        const firstErr = diagnostics.uncaughtErrors[0];
+        parts.push(`workerError=${firstErr.kind}:${firstErr.message}`);
+      }
+      const stderrSummary = diagnostics.stderr.trim();
+      if (stderrSummary) {
+        const clipped =
+          stderrSummary.length > 600
+            ? `${stderrSummary.slice(0, 600)}...`
+            : stderrSummary;
+        parts.push(`stderr=${clipped}`);
+      }
+      const err = new Error(parts.join(" | "));
+      err.workerDiagnostics = {
+        workerId: diagnostics.workerId,
+        label: diagnostics.label,
+        pid: diagnostics.pid,
+        exitCode: diagnostics.exitCode,
+        signal: diagnostics.signal,
+        lastStage: diagnostics.lastStage,
+        disconnected: diagnostics.disconnected,
+        exited: diagnostics.exited,
+        stderr: diagnostics.stderr,
+        uncaughtErrors: diagnostics.uncaughtErrors,
+      };
+      return err;
+    }
+
+    function clearGraceTimers() {
+      if (disconnectGraceTimer) {
+        clearTimeout(disconnectGraceTimer);
+        disconnectGraceTimer = null;
+      }
+      if (exitCloseGraceTimer) {
+        clearTimeout(exitCloseGraceTimer);
+        exitCloseGraceTimer = null;
+      }
+    }
+
+    function settlePendingOnTermination(reasonLabel) {
+      if (terminalSettled) return;
+      terminalSettled = true;
+      clearGraceTimers();
+      clearTimeout(readyTimer);
+
+      if (!readySettled) {
+        readySettled = true;
+        rejectReady(
+          buildDiagnosticError(
+            `Worker ${label} failed before READY (${reasonLabel})`,
+          ),
+        );
+      }
+
+      for (const [id, request] of pending) {
+        clearTimeout(request.timer);
+        const err = buildDiagnosticError(
+          `Worker ${label} terminated before replying to ${request.cmd} (#${id}, ${reasonLabel})`,
+        );
+        request.record.status = "rejected_on_termination";
+        request.record.completedAt = new Date().toISOString();
+        request.record.error = err.message;
+        recordEvent("request_rejected", {
+          id,
+          cmd: request.cmd,
+          reason: reasonLabel,
+          exitCode: diagnostics.exitCode,
+          signal: diagnostics.signal,
+        });
+        pending.delete(id);
+        request.reject(err);
+      }
+
+      for (const [eventName, waiter] of eventWaiters) {
+        clearTimeout(waiter.timer);
+        const err = buildDiagnosticError(
+          `Worker ${label} terminated while waiting for event ${eventName} (${reasonLabel})`,
+        );
+        recordEvent("event_wait_rejected", { eventName, reason: reasonLabel });
+        eventWaiters.delete(eventName);
+        waiter.reject(err);
+      }
+    }
+
+    if (child.stdout) {
+      child.stdout.on("data", (chunk) => {
+        const text = chunk.toString("utf8");
+        diagnostics.stdout += text;
+        recordEvent("stdout", { bytes: chunk.length });
+      });
+    }
+
+    if (child.stderr) {
+      child.stderr.on("data", (chunk) => {
+        const text = chunk.toString("utf8");
+        diagnostics.stderr += text;
+        recordEvent("stderr", { bytes: chunk.length });
+      });
+    }
 
     const worker = {
       label,
+      workerId: diagnostics.workerId,
       child,
       identity: null,
+      ready: false,
+      disconnected: false,
       exited: false,
-      events: new Map(),
-      call(cmd, payload = {}) {
-        if (cmd === "ACQUIRE" && !payload.livenessObservation) {
-          const current = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(payload.projectId);
+      diagnostics,
+      waitUntilReady(timeoutMs = null) {
+        if (worker.ready) return Promise.resolve(worker.identity);
+        if (timeoutMs === null || timeoutMs === undefined) {
+          return readyPromise;
+        }
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            reject(
+              buildDiagnosticError(
+                `Worker ${label} waitUntilReady timed out after ${timeoutMs}ms`,
+              ),
+            );
+          }, timeoutMs);
+          timer.unref();
+          readyPromise.then(
+            (val) => {
+              clearTimeout(timer);
+              resolve(val);
+            },
+            (err) => {
+              clearTimeout(timer);
+              reject(err);
+            },
+          );
+        });
+      },
+      async call(cmd, payload = {}, callOptions = {}) {
+        if (!callOptions.skipReadyWait) {
+          await worker.waitUntilReady(callOptions.readyTimeoutMs ?? null);
+        }
+
+        if (cmd === "ACQUIRE" && !payload.livenessObservation && db) {
+          const current = db
+            .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+            .get(payload.projectId);
           if (current) {
             const owner = knownWorkers.get(current.owner_instance_id);
             const state = !owner ? "unknown" : owner.exited ? "dead" : "alive";
@@ -619,90 +1036,314 @@ async function runCoordinator() {
             };
           }
         }
+
+        if (worker.exited || worker.disconnected || !child.connected) {
+          const err = buildDiagnosticError(
+            `Cannot send ${cmd} to Worker ${label}: IPC channel is closed`,
+          );
+          recordEvent("send_after_disconnect", { cmd, error: err.message });
+          diagnostics.sendErrors.push({
+            at: new Date().toISOString(),
+            cmd,
+            error: err.message,
+          });
+          throw err;
+        }
+
         return new Promise((resolve, reject) => {
           const id = ++msgCounter;
+          const timeoutMs = callOptions.timeoutMs ?? defaultCallTimeoutMs;
+          const requestRecord = {
+            id,
+            cmd,
+            sentAt: new Date().toISOString(),
+            completedAt: null,
+            status: "pending",
+            error: null,
+          };
+          diagnostics.requests.push(requestRecord);
+          recordEvent("request_sent", { id, cmd });
+
           const timer = setTimeout(() => {
             pending.delete(id);
-            reject(new Error(`Worker ${label} request ${cmd} timed out after 15000ms`));
-          }, 15000);
-          pending.set(id, { resolve, reject, timer, cmd });
+            const err = buildDiagnosticError(
+              `Worker ${label} request ${cmd} (#${id}) timed out after ${timeoutMs}ms`,
+            );
+            requestRecord.status = "timed_out";
+            requestRecord.completedAt = new Date().toISOString();
+            requestRecord.error = err.message;
+            recordEvent("request_timeout", { id, cmd, timeoutMs });
+            reject(err);
+          }, timeoutMs);
+          timer.unref();
+
+          pending.set(id, {
+            resolve,
+            reject,
+            timer,
+            cmd,
+            record: requestRecord,
+          });
           try {
             child.send({ id, cmd, ...payload }, (err) => {
               if (err) {
                 clearTimeout(timer);
                 pending.delete(id);
-                reject(err);
+                const sendErr = buildDiagnosticError(
+                  `Worker ${label} child.send(${cmd} #${id}) failed: ${err.message}`,
+                );
+                requestRecord.status = "send_error";
+                requestRecord.completedAt = new Date().toISOString();
+                requestRecord.error = sendErr.message;
+                diagnostics.sendErrors.push({
+                  at: new Date().toISOString(),
+                  id,
+                  cmd,
+                  error: err.message,
+                });
+                recordEvent("send_error", { id, cmd, error: err.message });
+                reject(sendErr);
               }
             });
           } catch (err) {
             clearTimeout(timer);
             pending.delete(id);
-            reject(err);
+            const message = err instanceof Error ? err.message : String(err);
+            const sendErr = buildDiagnosticError(
+              `Worker ${label} child.send(${cmd} #${id}) threw: ${message}`,
+            );
+            requestRecord.status = "send_error";
+            requestRecord.completedAt = new Date().toISOString();
+            requestRecord.error = sendErr.message;
+            diagnostics.sendErrors.push({
+              at: new Date().toISOString(),
+              id,
+              cmd,
+              error: message,
+            });
+            recordEvent("send_error", { id, cmd, error: message });
+            reject(sendErr);
           }
         });
       },
       waitForEvent(eventName, timeoutMs = 10000) {
-        const queued = this.events.get(eventName);
-        if (queued && typeof queued !== "function") {
-          this.events.delete(eventName);
+        if (queuedEvents.has(eventName)) {
+          const queued = queuedEvents.get(eventName);
+          queuedEvents.delete(eventName);
           return Promise.resolve(queued);
+        }
+        if (worker.exited || worker.disconnected) {
+          return Promise.reject(
+            buildDiagnosticError(
+              `Cannot wait for event ${eventName} on Worker ${label}: worker already terminated`,
+            ),
+          );
         }
         return new Promise((resolve, reject) => {
           const timer = setTimeout(() => {
-            this.events.delete(eventName);
-            reject(new Error(`Worker ${label} event ${eventName} timed out`));
+            eventWaiters.delete(eventName);
+            recordEvent("event_wait_timeout", { eventName, timeoutMs });
+            reject(
+              buildDiagnosticError(
+                `Worker ${label} event ${eventName} timed out after ${timeoutMs}ms`,
+              ),
+            );
           }, timeoutMs);
-          this.events.set(eventName, (value) => {
-            clearTimeout(timer);
-            resolve(value);
+          timer.unref();
+          eventWaiters.set(eventName, {
+            timer,
+            resolve: (value) => {
+              clearTimeout(timer);
+              eventWaiters.delete(eventName);
+              resolve(value);
+            },
+            reject,
           });
         });
       },
     };
 
     activeWorkers.add(worker);
-    child.on("exit", (code, signal) => {
-      worker.exited = true;
-      activeWorkers.delete(worker);
-      for (const [id, request] of pending) {
-        clearTimeout(request.timer);
-        request.reject(new Error(`Worker ${label} exited before replying (code=${code}, signal=${signal})`));
-        pending.delete(id);
+    allWorkers.push(worker);
+
+    child.on("spawn", () => {
+      diagnostics.pid = child.pid ?? null;
+      diagnostics.spawnedAt = new Date().toISOString();
+      diagnostics.lastStage = "spawned";
+      recordEvent("spawn", { pid: diagnostics.pid });
+      if (child.connected) {
+        diagnostics.ipcOpenAt = new Date().toISOString();
+        recordEvent("ipc_open", { pid: diagnostics.pid });
+      }
+    });
+
+    child.on("error", (err) => {
+      recordEvent("child_error", { message: err.message });
+      diagnostics.uncaughtErrors.push({
+        at: new Date().toISOString(),
+        kind: "child_process_error",
+        stage: diagnostics.lastStage,
+        message: err.message,
+        stack: err.stack ?? null,
+      });
+      settlePendingOnTermination("child_error");
+    });
+
+    child.on("message", (msg) => {
+      if (!msg || typeof msg !== "object") {
+        recordEvent("message_received", { malformed: true });
+        return;
+      }
+
+      if (msg.event === "READY") {
+        worker.ready = true;
+        diagnostics.ready = true;
+        diagnostics.readyAt = new Date().toISOString();
+        diagnostics.lastStage = msg.stage ?? "ready";
+        if (msg.actor) {
+          worker.identity = msg.actor;
+          knownWorkers.set(msg.actor.serverInstanceId, worker);
+        }
+        recordEvent("ready", {
+          pid: msg.pid ?? diagnostics.pid,
+          stage: diagnostics.lastStage,
+        });
+        if (!readySettled) {
+          readySettled = true;
+          clearTimeout(readyTimer);
+          resolveReady(worker.identity);
+        }
+        return;
+      }
+
+      if (msg.event === "worker-error") {
+        diagnostics.lastStage = msg.stage ?? diagnostics.lastStage;
+        diagnostics.uncaughtErrors.push({
+          at: msg.at ?? new Date().toISOString(),
+          kind: msg.kind ?? "worker-error",
+          stage: msg.stage ?? diagnostics.lastStage,
+          message: msg.message ?? "Unknown worker error",
+          stack: msg.stack ?? null,
+        });
+        recordEvent("worker_error", {
+          kind: msg.kind,
+          stage: msg.stage,
+          message: msg.message,
+        });
+        return;
+      }
+
+      if (msg.event) {
+        recordEvent("event_received", { event: msg.event });
+        const waiter = eventWaiters.get(msg.event);
+        if (waiter) {
+          waiter.resolve(msg);
+        } else {
+          queuedEvents.set(msg.event, msg);
+        }
+        return;
+      }
+
+      if (!Number.isInteger(msg.id) || msg.id <= 0) {
+        recordEvent("unmatched_response", {
+          rawId: msg.id ?? null,
+          reason: "invalid_id",
+        });
+        return;
+      }
+
+      const request = pending.get(msg.id);
+      if (!request) {
+        recordEvent("unmatched_response", {
+          id: msg.id,
+          reason: "unknown_or_settled_id",
+        });
+        return;
+      }
+
+      pending.delete(msg.id);
+      clearTimeout(request.timer);
+      request.record.completedAt = new Date().toISOString();
+      if (msg.error) {
+        request.record.status = "error";
+        request.record.error = msg.error;
+        recordEvent("request_error", {
+          id: msg.id,
+          cmd: request.cmd,
+          error: msg.error,
+        });
+        request.reject(new Error(msg.error));
+      } else {
+        request.record.status = "ok";
+        recordEvent("request_response", { id: msg.id, cmd: request.cmd });
+        if (request.cmd === "IDENTITY" && msg.result) {
+          worker.identity = msg.result;
+          knownWorkers.set(msg.result.serverInstanceId, worker);
+        }
+        request.resolve(msg.result);
       }
     });
 
     child.on("disconnect", () => {
-      for (const [id, request] of pending) {
-        clearTimeout(request.timer);
-        request.reject(new Error(`Worker ${label} IPC disconnected`));
-        pending.delete(id);
+      worker.disconnected = true;
+      diagnostics.disconnected = true;
+      const nowIso = new Date().toISOString();
+      diagnostics.disconnectedAt = nowIso;
+      diagnostics.ipcClosedAt = nowIso;
+      recordEvent("ipc_disconnected", {
+        exited: worker.exited,
+        exitCode: diagnostics.exitCode,
+        signal: diagnostics.signal,
+      });
+      if (worker.exited) {
+        // Exit already observed; wait briefly for close/stderr flush if not yet settled.
+        if (!terminalSettled && !exitCloseGraceTimer) {
+          exitCloseGraceTimer = setTimeout(() => {
+            settlePendingOnTermination("exit_after_disconnect");
+          }, 100);
+          exitCloseGraceTimer.unref();
+        }
+      } else if (!terminalSettled && !disconnectGraceTimer) {
+        // Do not mask a subsequent exit event: allow a short bounded window for exit/close to arrive.
+        disconnectGraceTimer = setTimeout(() => {
+          settlePendingOnTermination("ipc_disconnected_process_alive");
+        }, disconnectExitGraceMs);
+        disconnectGraceTimer.unref();
       }
     });
 
-    child.on("message", (msg) => {
-      if (msg.event) {
-        const resolver = worker.events.get(msg.event);
-        if (typeof resolver === "function") {
-          worker.events.delete(msg.event);
-          resolver(msg);
-        } else {
-          worker.events.set(msg.event, msg);
-        }
-        return;
+    child.on("exit", (code, signal) => {
+      worker.exited = true;
+      diagnostics.exited = true;
+      diagnostics.exitCode = code;
+      diagnostics.signal = signal;
+      diagnostics.exitedAt = new Date().toISOString();
+      if (diagnostics.lastStage === "exiting") {
+        diagnostics.lastStage = "exited";
       }
-      const request = pending.get(msg.id);
-      if (request) {
-        pending.delete(msg.id);
-        clearTimeout(request.timer);
-        if (msg.error) request.reject(new Error(msg.error));
-        else {
-          if (request.cmd === "IDENTITY") {
-            worker.identity = msg.result;
-            knownWorkers.set(msg.result.serverInstanceId, worker);
-          }
-          request.resolve(msg.result);
-        }
+      activeWorkers.delete(worker);
+      recordEvent("exit", { code, signal });
+      if (disconnectGraceTimer) {
+        clearTimeout(disconnectGraceTimer);
+        disconnectGraceTimer = null;
       }
+      // Allow stdio pipes to flush before settling pending requests on close, with a bounded fallback.
+      if (!terminalSettled && !exitCloseGraceTimer) {
+        exitCloseGraceTimer = setTimeout(() => {
+          settlePendingOnTermination(`exit(code=${code},signal=${signal})`);
+        }, 150);
+        exitCloseGraceTimer.unref();
+      }
+    });
+
+    child.on("close", (code, signal) => {
+      diagnostics.closedAt = new Date().toISOString();
+      if (diagnostics.exitCode === null) diagnostics.exitCode = code;
+      if (diagnostics.signal === null) diagnostics.signal = signal;
+      recordEvent("close", { code, signal });
+      settlePendingOnTermination(
+        `exit(code=${diagnostics.exitCode},signal=${diagnostics.signal})`,
+      );
     });
 
     return worker;
@@ -712,6 +1353,7 @@ async function runCoordinator() {
     if (worker.exited || worker.child.exitCode !== null) return;
     await new Promise((resolve) => {
       const timer = setTimeout(resolve, timeoutMs);
+      timer.unref();
       worker.child.once("exit", () => {
         clearTimeout(timer);
         resolve();
@@ -720,17 +1362,67 @@ async function runCoordinator() {
   }
 
   async function terminateWorker(worker) {
+    if (!worker) return;
     if (worker.exited || worker.child.exitCode !== null) return;
-    try {
-      worker.call("EXIT").catch(() => {});
-    } catch {}
+    if (worker.ready && !worker.disconnected && worker.child.connected) {
+      try {
+        await worker.call("EXIT", {}, { timeoutMs: 500, skipReadyWait: true });
+      } catch {
+        // Expected if worker exits or disconnects concurrently
+      }
+    }
     await waitForWorkerExit(worker, 500);
     if (!worker.exited && worker.child.exitCode === null) {
-      worker.child.kill("SIGKILL");
+      try {
+        worker.child.kill("SIGKILL");
+      } catch {
+        // Process may already have exited
+      }
       await waitForWorkerExit(worker, 2000);
     }
-    assert(worker.exited || worker.child.exitCode !== null, `Worker ${worker.label} did not exit`);
+    assert(
+      worker.exited || worker.child.exitCode !== null,
+      `Worker ${worker.label} did not exit`,
+    );
   }
+
+  function getDiagnostics() {
+    return {
+      totalSpawned: allWorkers.length,
+      readyCount: allWorkers.filter((w) => w.diagnostics.ready).length,
+      activeCount: activeWorkers.size,
+      allWorkersReachedReady:
+        allWorkers.length > 0 && allWorkers.every((w) => w.diagnostics.ready),
+      workers: allWorkers.map((w) => w.diagnostics),
+    };
+  }
+
+  return {
+    activeWorkers,
+    knownWorkers,
+    allWorkers,
+    spawnWorker,
+    waitForWorkerExit,
+    terminateWorker,
+    getDiagnostics,
+  };
+}
+
+async function runCoordinator() {
+  const simulateFailure = process.argv.includes("--simulate-failure");
+  const runId = randomUUID();
+  const rawTempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kg-tu2-phase-d-"));
+  fs.chmodSync(rawTempRoot, 0o700);
+  const tempRoot = fs.realpathSync(rawTempRoot);
+  const dbPath = path.join(tempRoot, "phase-d.sqlite");
+  const dbFd = fs.openSync(dbPath, "wx", 0o600);
+  fs.closeSync(dbFd);
+  const db = openDb(dbPath);
+  initSchema(db);
+
+  const workerManager = createWorkerManager({ dbPath, tempRoot, db });
+  const { activeWorkers, spawnWorker, waitForWorkerExit, terminateWorker } =
+    workerManager;
 
   const revisionResult = spawnSync("git", ["rev-parse", "HEAD"], {
     cwd: path.resolve(__dirname, "../.."),
@@ -745,7 +1437,8 @@ async function runCoordinator() {
     invocation: {
       command: "node experiments/tu-2/phase-d-harness.mjs",
       arguments: process.argv.slice(2),
-      sourceRevision: revisionResult.status === 0 ? revisionResult.stdout.trim() : null,
+      sourceRevision:
+        revisionResult.status === 0 ? revisionResult.stdout.trim() : null,
     },
     config: CONFIG,
     scenarios: {},
@@ -806,9 +1499,14 @@ async function runCoordinator() {
       assert(acqB.ok && acqB.fencingToken === 1, "D1: B should acquire");
       await wB.call("START_HEARTBEAT", { projectId, token: acqB.fencingToken });
       await sleep(200);
-      const freshLease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      const freshLease = db
+        .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+        .get(projectId);
       const heartbeatAgeMs = Date.now() - freshLease.heartbeat_at;
-      assert(heartbeatAgeMs <= CONFIG.heartbeatIntervalMs * 2, `D1: heartbeat must be fresh, age=${heartbeatAgeMs}ms`);
+      assert(
+        heartbeatAgeMs <= CONFIG.heartbeatIntervalMs * 2,
+        `D1: heartbeat must be fresh, age=${heartbeatAgeMs}ms`,
+      );
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         !acqA.ok && acqA.reason === "OWNER_ALIVE",
@@ -832,11 +1530,18 @@ async function runCoordinator() {
       const projectId = "proj-d2";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
-      const [idA, idB] = await Promise.all([wA.call("IDENTITY"), wB.call("IDENTITY")]);
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok, "D2: B should acquire");
-      await sleep(CONFIG.leaseDurationMs + Math.floor(CONFIG.gracePeriodMs / 3));
-      const lease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      await sleep(
+        CONFIG.leaseDurationMs + Math.floor(CONFIG.gracePeriodMs / 3),
+      );
+      const lease = db
+        .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+        .get(projectId);
       const heartbeatAgeMs = Date.now() - lease.heartbeat_at;
       assert(
         Date.now() > lease.lease_expires_at &&
@@ -844,7 +1549,10 @@ async function runCoordinator() {
         `D2: delayed heartbeat must still be inside grace, age=${heartbeatAgeMs}ms`,
       );
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(!acqA.ok && acqA.reason === "OWNER_ALIVE", "D2: live owner must be retained inside grace");
+      assert(
+        !acqA.ok && acqA.reason === "OWNER_ALIVE",
+        "D2: live owner must be retained inside grace",
+      );
       await terminateWorker(wA);
       await terminateWorker(wB);
       report.scenarios.D2_LIVE_OWNER_WITHIN_GRACE = {
@@ -870,8 +1578,15 @@ async function runCoordinator() {
       const wA = spawnWorker("A");
       const idA = await wA.call("IDENTITY");
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "D3: dead B lease should be recoverable");
-      const writeA = await wA.call("WRITE", { projectId, token: acqA.fencingToken, payload: "dead-owner-recovered" });
+      assert(
+        acqA.ok && acqA.fencingToken === 2,
+        "D3: dead B lease should be recoverable",
+      );
+      const writeA = await wA.call("WRITE", {
+        projectId,
+        token: acqA.fencingToken,
+        payload: "dead-owner-recovered",
+      });
       assert(writeA.ok, "D3: replacement write should succeed");
       await terminateWorker(wA);
       report.scenarios.D3_DEAD_OWNER_RECOVERY = {
@@ -897,9 +1612,17 @@ async function runCoordinator() {
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const wReplacement = spawnWorker("Replacement");
       const idReplacement = await wReplacement.call("IDENTITY");
-      assert(idReplacement.serverInstanceId !== idB.serverInstanceId, "D4: replacement instance ID must be new");
-      const replacementAcquire = await wReplacement.call("ACQUIRE", { projectId });
-      assert(replacementAcquire.ok && replacementAcquire.fencingToken === 2, "D4: replacement should acquire token 2");
+      assert(
+        idReplacement.serverInstanceId !== idB.serverInstanceId,
+        "D4: replacement instance ID must be new",
+      );
+      const replacementAcquire = await wReplacement.call("ACQUIRE", {
+        projectId,
+      });
+      assert(
+        replacementAcquire.ok && replacementAcquire.fencingToken === 2,
+        "D4: replacement should acquire token 2",
+      );
       await terminateWorker(wReplacement);
       report.scenarios.D4_REPLACEMENT_AFTER_EXIT = {
         status: "PASS",
@@ -922,11 +1645,19 @@ async function runCoordinator() {
         wB.call("IDENTITY"),
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok && acqB.fencingToken === 1, "Supplemental dead-owner recovery: B should acquire");
+      assert(
+        acqB.ok && acqB.fencingToken === 1,
+        "Supplemental dead-owner recovery: B should acquire",
+      );
 
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
-      const expiredLease = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
-      assert(Date.now() > expiredLease.lease_expires_at + CONFIG.gracePeriodMs, "D6: lease must be beyond grace");
+      const expiredLease = db
+        .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+        .get(projectId);
+      assert(
+        Date.now() > expiredLease.lease_expires_at + CONFIG.gracePeriodMs,
+        "D6: lease must be beyond grace",
+      );
 
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
       assert(
@@ -943,10 +1674,22 @@ async function runCoordinator() {
         `D6: A should acquire token 2 only after B exits, got ${JSON.stringify(acqA)}`,
       );
 
-      const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "stale-d3");
-      assert(!writeB.ok && writeB.reason === "STALE_OWNER", "D6: stale B write must be fenced");
+      const writeB = protectedWrite(
+        db,
+        projectId,
+        idB,
+        acqB.fencingToken,
+        "stale-d3",
+      );
+      assert(
+        !writeB.ok && writeB.reason === "STALE_OWNER",
+        "D6: stale B write must be fenced",
+      );
       const hbB = renewHeartbeat(db, projectId, idB, acqB.fencingToken);
-      assert(!hbB.ok && hbB.reason === "STALE_OWNER", "D6: stale B heartbeat must be fenced");
+      assert(
+        !hbB.ok && hbB.reason === "STALE_OWNER",
+        "D6: stale B heartbeat must be fenced",
+      );
 
       const writeA = await wA.call("WRITE", {
         projectId,
@@ -983,14 +1726,26 @@ async function runCoordinator() {
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
-      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "Supplemental stale write: live B must be retained");
+      assert(
+        !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
+        "Supplemental stale write: live B must be retained",
+      );
       await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "Supplemental stale write: A recovers only after B exits");
+      assert(
+        acqA.ok && acqA.fencingToken === 2,
+        "Supplemental stale write: A recovers only after B exits",
+      );
 
       const lateWrites = [];
       for (let i = 0; i < 3; i++) {
-        const res = protectedWrite(db, projectId, idB, acqB.fencingToken, `late-${i}`);
+        const res = protectedWrite(
+          db,
+          projectId,
+          idB,
+          acqB.fencingToken,
+          `late-${i}`,
+        );
         assert(
           !res.ok && res.reason === "STALE_OWNER",
           `Supplemental stale write: late write ${i} must be rejected`,
@@ -1029,10 +1784,16 @@ async function runCoordinator() {
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
-      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D5: live B must not be evicted");
+      assert(
+        !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
+        "D5: live B must not be evicted",
+      );
       await terminateWorker(wB);
       const takeover = await wA.call("ACQUIRE", { projectId });
-      assert(takeover.ok && takeover.fencingToken === 2, "D5: A recovers after B exits");
+      assert(
+        takeover.ok && takeover.fencingToken === 2,
+        "D5: A recovers after B exits",
+      );
       const leaseBefore = db
         .prepare("SELECT * FROM project_leases WHERE project_id = ?")
         .get(projectId);
@@ -1088,7 +1849,10 @@ async function runCoordinator() {
         token: acqA.fencingToken,
         payload: "after-kill",
       });
-      assert(writeA.ok, "Supplemental dead-owner recovery: A write should succeed");
+      assert(
+        writeA.ok,
+        "Supplemental dead-owner recovery: A write should succeed",
+      );
 
       await terminateWorker(wA);
       report.scenarios.SUPPLEMENTAL_DEAD_OWNER_RECOVERY_EXISTING_COORDINATOR = {
@@ -1144,21 +1908,33 @@ async function runCoordinator() {
       const projectId = "proj-d8-heartbeat-first";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
-      const [idA, idB] = await Promise.all([wA.call("IDENTITY"), wB.call("IDENTITY")]);
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok, "D8-A: B acquires initial lease");
-      const before = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      const before = db
+        .prepare("SELECT * FROM project_leases WHERE project_id = ?")
+        .get(projectId);
       const staleObservation = {
         state: "alive",
         ownerInstanceId: before.owner_instance_id,
         fencingToken: before.fencing_token,
         heartbeatAt: before.heartbeat_at,
       };
-      const heartbeat = await wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
+      const heartbeat = await wB.call("HEARTBEAT", {
+        projectId,
+        token: acqB.fencingToken,
+      });
       assert(heartbeat.ok, "D8-A: B heartbeat commits before recovery");
-      const recovery = await wA.call("ACQUIRE", { projectId, livenessObservation: staleObservation });
+      const recovery = await wA.call("ACQUIRE", {
+        projectId,
+        livenessObservation: staleObservation,
+      });
       assert(
-        !recovery.ok && recovery.reason === "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN",
+        !recovery.ok &&
+          recovery.reason === "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN",
         "D8-A: stale heartbeat snapshot must never authorize takeover",
       );
       await terminateWorker(wA);
@@ -1169,7 +1945,11 @@ async function runCoordinator() {
         heartbeat,
         recovery,
         observedHeartbeatBefore: before.heartbeat_at,
-        observedHeartbeatAfter: db.prepare("SELECT heartbeat_at FROM project_leases WHERE project_id = ?").get(projectId).heartbeat_at,
+        observedHeartbeatAfter: db
+          .prepare(
+            "SELECT heartbeat_at FROM project_leases WHERE project_id = ?",
+          )
+          .get(projectId).heartbeat_at,
         events: getScenarioEvents(db, projectId),
       };
     }
@@ -1179,12 +1959,21 @@ async function runCoordinator() {
       const projectId = "proj-d8-recovery-first";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
-      const [idA, idB] = await Promise.all([wA.call("IDENTITY"), wB.call("IDENTITY")]);
+      const [idA, idB] = await Promise.all([
+        wA.call("IDENTITY"),
+        wB.call("IDENTITY"),
+      ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok, "D8-B: B acquires initial lease");
       const recovery = await wA.call("ACQUIRE", { projectId });
-      assert(!recovery.ok && recovery.reason === "OWNER_ALIVE", "D8-B: live owner must be retained");
-      const heartbeat = await wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
+      assert(
+        !recovery.ok && recovery.reason === "OWNER_ALIVE",
+        "D8-B: live owner must be retained",
+      );
+      const heartbeat = await wB.call("HEARTBEAT", {
+        projectId,
+        token: acqB.fencingToken,
+      });
       assert(heartbeat.ok, "D8-B: heartbeat succeeds after recovery is denied");
       await terminateWorker(wA);
       await terminateWorker(wB);
@@ -1284,13 +2073,25 @@ async function runCoordinator() {
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
-      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D11-B: live B must be retained");
+      assert(
+        !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
+        "D11-B: live B must be retained",
+      );
       await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "D11-B: A recovers after B exits");
+      assert(
+        acqA.ok && acqA.fencingToken === 2,
+        "D11-B: A recovers after B exits",
+      );
 
       // Simulate a delayed stale operation reaching the DB guard after owner exit.
-      const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "d8b-after-takeover");
+      const writeB = protectedWrite(
+        db,
+        projectId,
+        idB,
+        acqB.fencingToken,
+        "d8b-after-takeover",
+      );
       assert(
         !writeB.ok && writeB.reason === "STALE_OWNER",
         "D11-B: B write must be rejected with STALE_OWNER",
@@ -1338,29 +2139,43 @@ async function runCoordinator() {
 
       const acqB = await wB.call("ACQUIRE", { projectId });
       assert(acqB.ok, "D7: B should acquire");
-      await sleep(CONFIG.leaseDurationMs + Math.floor(CONFIG.gracePeriodMs / 4));
+      await sleep(
+        CONFIG.leaseDurationMs + Math.floor(CONFIG.gracePeriodMs / 4),
+      );
 
       const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 40 });
       const lockHeld = await wBlocker.waitForEvent("lock-held", 5000);
-      assert(lockHeld.pid === idBlocker.pid, "D7: blocker lock-held barrier must identify blocker");
+      assert(
+        lockHeld.pid === idBlocker.pid,
+        "D7: blocker lock-held barrier must identify blocker",
+      );
       const heartbeatAttemptStartedAt = Date.now();
       assert(
         heartbeatAttemptStartedAt > acqB.expiresAt &&
           heartbeatAttemptStartedAt <= acqB.expiresAt + CONFIG.gracePeriodMs,
         "D7: heartbeat must be attempted after lease expiry but within grace",
       );
-      const heartbeatPromise = wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
+      const heartbeatPromise = wB.call("HEARTBEAT", {
+        projectId,
+        token: acqB.fencingToken,
+      });
       const acquirePromise = wA.call("ACQUIRE", { projectId });
       const [hbB, acqA] = await Promise.all([heartbeatPromise, acquirePromise]);
       await lockPromise;
-      assert(hbB.ok, "D7: B heartbeat should succeed after observed lock contention");
+      assert(
+        hbB.ok,
+        "D7: B heartbeat should succeed after observed lock contention",
+      );
       const heartbeatCommittedAt = hbB.expiresAt - CONFIG.leaseDurationMs;
       assert(
         heartbeatCommittedAt <= acqB.expiresAt + CONFIG.gracePeriodMs,
         "D7: heartbeat must commit before grace expires",
       );
       assert(
-        !acqA.ok && ["OWNER_ALIVE", "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"].includes(acqA.reason),
+        !acqA.ok &&
+          ["OWNER_ALIVE", "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"].includes(
+            acqA.reason,
+          ),
         `D7: A must not recover while B is live and heartbeat is delayed, got ${JSON.stringify(acqA)}`,
       );
 
@@ -1402,19 +2217,32 @@ async function runCoordinator() {
       ]);
       assert(
         idB.pid === idA.pid &&
-          idB.syntheticProcessStartIdentity !== idA.syntheticProcessStartIdentity,
+          idB.syntheticProcessStartIdentity !==
+            idA.syntheticProcessStartIdentity,
         "PID reuse setup",
       );
 
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
-      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "PID metadata: live owner retained");
+      assert(
+        !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
+        "PID metadata: live owner retained",
+      );
       await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "PID metadata: replacement acquires after original exits");
+      assert(
+        acqA.ok && acqA.fencingToken === 2,
+        "PID metadata: replacement acquires after original exits",
+      );
 
-      const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "pid-reuse-stale");
+      const writeB = protectedWrite(
+        db,
+        projectId,
+        idB,
+        acqB.fencingToken,
+        "pid-reuse-stale",
+      );
       assert(
         !writeB.ok && writeB.reason === "STALE_OWNER",
         "PID reuse: B must be rejected despite same PID",
@@ -1424,7 +2252,8 @@ async function runCoordinator() {
       await terminateWorker(wB);
       report.scenarios.SUPPLEMENTAL_DUPLICATE_PID_METADATA = {
         status: "PASS",
-        scope: "duplicate synthetic PID metadata with distinct instance IDs; not an OS PID-reuse identity test",
+        scope:
+          "duplicate synthetic PID metadata with distinct instance IDs; not an OS PID-reuse identity test",
         identities: { A: idA, B: idB },
         deniedWhileAlive,
         writeB,
@@ -1452,6 +2281,7 @@ async function runCoordinator() {
     report.totalWrites = db
       .prepare("SELECT COUNT(*) as c FROM protected_writes")
       .get().c;
+    report.ipcDiagnostics = workerManager.getDiagnostics();
     report.executionStatus = "COMPLETED";
     report.verdict = report.protocolCoverage.D5.startsWith("NOT_TESTED")
       ? "PARTIAL_UNTESTED_D5"
@@ -1460,14 +2290,23 @@ async function runCoordinator() {
     const reportsDir = path.join(__dirname, "reports");
     if (!fs.existsSync(reportsDir)) fs.mkdirSync(reportsDir, { mode: 0o700 });
     const reportsStat = fs.lstatSync(reportsDir);
-    if (!reportsStat.isDirectory() || reportsStat.isSymbolicLink() ||
-        fs.realpathSync(reportsDir) !== reportsDir) {
+    if (
+      !reportsStat.isDirectory() ||
+      reportsStat.isSymbolicLink() ||
+      fs.realpathSync(reportsDir) !== reportsDir
+    ) {
       throw new Error("Refusing unsafe reports directory");
     }
-    const reportJsonPath = path.join(reportsDir, `phase-d-real-report-${runId}.json`);
+    const reportJsonPath = path.join(
+      reportsDir,
+      `phase-d-real-report-${runId}.json`,
+    );
     const reportFd = fs.openSync(reportJsonPath, "wx", 0o600);
-    try { fs.writeFileSync(reportFd, JSON.stringify(report, null, 2)); }
-    finally { fs.closeSync(reportFd); }
+    try {
+      fs.writeFileSync(reportFd, JSON.stringify(report, null, 2));
+    } finally {
+      fs.closeSync(reportFd);
+    }
     console.log(
       JSON.stringify(
         {
@@ -1482,32 +2321,58 @@ async function runCoordinator() {
   } catch (err) {
     report.verdict = "FAIL";
     report.executionStatus = "FAILED";
-    report.failure = { message: err?.message ?? String(err) };
+    report.failure = {
+      message: err?.message ?? String(err),
+      workerDiagnostics: err?.workerDiagnostics ?? null,
+    };
     for (const worker of [...activeWorkers]) {
       await terminateWorker(worker);
     }
+    report.ipcDiagnostics = workerManager.getDiagnostics();
     try {
       report.partialEvidence = {
         scenarioStatuses: Object.fromEntries(
-          Object.entries(report.scenarios).map(([name, value]) => [name, value.status]),
+          Object.entries(report.scenarios).map(([name, value]) => [
+            name,
+            value.status,
+          ]),
         ),
-        eventCount: db.prepare("SELECT COUNT(*) AS count FROM lease_events").get().count,
-        writeCount: db.prepare("SELECT COUNT(*) AS count FROM protected_writes").get().count,
-        events: db.prepare("SELECT * FROM lease_events ORDER BY event_id").all(),
+        eventCount: db
+          .prepare("SELECT COUNT(*) AS count FROM lease_events")
+          .get().count,
+        writeCount: db
+          .prepare("SELECT COUNT(*) AS count FROM protected_writes")
+          .get().count,
+        events: db
+          .prepare("SELECT * FROM lease_events ORDER BY event_id")
+          .all(),
       };
       const reportsDir = path.join(__dirname, "reports");
       if (!fs.existsSync(reportsDir)) fs.mkdirSync(reportsDir, { mode: 0o700 });
       const reportsStat = fs.lstatSync(reportsDir);
-      if (!reportsStat.isDirectory() || reportsStat.isSymbolicLink() ||
-          fs.realpathSync(reportsDir) !== reportsDir) throw new Error("Refusing unsafe reports directory");
-      const failurePath = path.join(reportsDir, `phase-d-real-failure-${runId}.json`);
+      if (
+        !reportsStat.isDirectory() ||
+        reportsStat.isSymbolicLink() ||
+        fs.realpathSync(reportsDir) !== reportsDir
+      )
+        throw new Error("Refusing unsafe reports directory");
+      const failurePath = path.join(
+        reportsDir,
+        `phase-d-real-failure-${runId}.json`,
+      );
       const failureFd = fs.openSync(failurePath, "wx", 0o600);
-      try { fs.writeFileSync(failureFd, JSON.stringify(report, null, 2)); }
-      finally { fs.closeSync(failureFd); }
+      try {
+        fs.writeFileSync(failureFd, JSON.stringify(report, null, 2));
+      } finally {
+        fs.closeSync(failureFd);
+      }
       console.error(`Failure evidence archived at ${failurePath}`);
     } catch (archiveError) {
       report.failureArchiveError = archiveError.message;
-      console.error("Could not archive failure evidence:", archiveError.message);
+      console.error(
+        "Could not archive failure evidence:",
+        archiveError.message,
+      );
     }
     throw err;
   } finally {
@@ -1518,7 +2383,25 @@ async function runCoordinator() {
     if (report.executionStatus === "COMPLETED") {
       fs.rmSync(tempRoot, { recursive: true, force: true });
     } else {
-      console.error(`Phase D evidence retained at private temporary directory: ${tempRoot}`);
+      console.error(
+        `Phase D evidence retained at private temporary directory: ${tempRoot}`,
+      );
     }
+  }
+}
+
+const isEntryPoint =
+  Boolean(process.argv[1]) &&
+  fs.realpathSync(path.resolve(process.argv[1])) ===
+    fs.realpathSync(__filename);
+
+if (isEntryPoint) {
+  if (process.argv.includes("--worker")) {
+    runWorker();
+  } else {
+    runCoordinator().catch((err) => {
+      console.error("Fatal harness error:", err.message);
+      process.exit(1);
+    });
   }
 }
