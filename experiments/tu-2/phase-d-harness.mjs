@@ -388,15 +388,6 @@ function protectedWrite(db, projectId, actor, expectedToken, payload) {
   }
 }
 
-function holdLock(db, durationMs) {
-  db.exec("BEGIN IMMEDIATE;");
-  const start = Date.now();
-  while (Date.now() - start < durationMs) {
-    // busy wait to hold SQLite write lock
-  }
-  db.exec("COMMIT;");
-  return { ok: true, heldMs: Date.now() - start };
-}
 
 // ============================================================================
 // WORKER MODE (Child Process)
