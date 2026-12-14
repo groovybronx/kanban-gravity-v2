@@ -2,7 +2,6 @@
   "timestamp": "2026-12-14T16:19:50.302Z",
   "nodeVersion": "v26.14.0",
   "platform": "darwin 27.2.0",
-  "dbPath": "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/tu2-phase-d-1797265190298.sqlite",
   "config": {
     "leaseDurationMs": 600,
     "heartbeatIntervalMs": 150,
@@ -21,15 +20,13 @@
           "label": "A",
           "serverInstanceId": "A-c21b5d80",
           "pid": 3581,
-          "syntheticProcessStartIdentity": "3581-1797265190374-b1b785",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3581-1797265190374-b1b785"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-5c2d1c2c",
           "pid": 3582,
-          "syntheticProcessStartIdentity": "3582-1797265190373-46a530",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3582-1797265190373-46a530"
         }
       },
       "resA": {
@@ -77,15 +74,13 @@
           "label": "A",
           "serverInstanceId": "A-cf3398c8",
           "pid": 3583,
-          "syntheticProcessStartIdentity": "3583-1797265190446-138d81",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3583-1797265190446-138d81"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-7cf574ca",
           "pid": 3584,
-          "syntheticProcessStartIdentity": "3584-1797265190447-34618c",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3584-1797265190447-34618c"
         }
       },
       "acqB": {
@@ -145,15 +140,13 @@
           "label": "A",
           "serverInstanceId": "A-16c7e102",
           "pid": 3585,
-          "syntheticProcessStartIdentity": "3585-1797265190743-975386",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3585-1797265190743-975386"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-deafecbb",
           "pid": 3586,
-          "syntheticProcessStartIdentity": "3586-1797265190742-c01bd4",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3586-1797265190742-c01bd4"
         }
       },
       "acqB": {
@@ -256,15 +249,13 @@
           "label": "A",
           "serverInstanceId": "A-dc966498",
           "pid": 3590,
-          "syntheticProcessStartIdentity": "3590-1797265191700-72f3a2",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3590-1797265191700-72f3a2"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-35ef4934",
           "pid": 3591,
-          "syntheticProcessStartIdentity": "3591-1797265191699-0a4d6a",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3591-1797265191699-0a4d6a"
         }
       },
       "lateWrites": [
@@ -352,15 +343,13 @@
           "label": "A",
           "serverInstanceId": "A-b0bb6e64",
           "pid": 3594,
-          "syntheticProcessStartIdentity": "3594-1797265192655-1e204d",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3594-1797265192655-1e204d"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-ff70b926",
           "pid": 3595,
-          "syntheticProcessStartIdentity": "3595-1797265192654-e54438",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3595-1797265192654-e54438"
         }
       },
       "lateHb": {
@@ -413,15 +402,13 @@
           "label": "A",
           "serverInstanceId": "A-8cfa0f49",
           "pid": 3599,
-          "syntheticProcessStartIdentity": "3599-1797265193609-eb514e",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3599-1797265193609-eb514e"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-df8dbb7c",
           "pid": 3600,
-          "syntheticProcessStartIdentity": "3600-1797265193609-de036d",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3600-1797265193609-de036d"
         }
       },
       "acqB": {
@@ -488,22 +475,19 @@
           "label": "A",
           "serverInstanceId": "A-e8180bbb",
           "pid": 3602,
-          "syntheticProcessStartIdentity": "3602-1797265194556-b57eb6",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3602-1797265194556-b57eb6"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-93900c80",
           "pid": 3603,
-          "syntheticProcessStartIdentity": "3603-1797265194557-fefa0e",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3603-1797265194557-fefa0e"
         },
         "C": {
           "label": "C",
           "serverInstanceId": "C-28179403",
           "pid": 3604,
-          "syntheticProcessStartIdentity": "3604-1797265194563-4c5d02",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3604-1797265194563-4c5d02"
         }
       },
       "resA": {
@@ -563,15 +547,13 @@
           "label": "A",
           "serverInstanceId": "A-b03f7078",
           "pid": 3605,
-          "syntheticProcessStartIdentity": "3605-1797265195517-9b913a",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3605-1797265195517-9b913a"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-1faed616",
           "pid": 3606,
-          "syntheticProcessStartIdentity": "3606-1797265195518-7b53ae",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3606-1797265195518-7b53ae"
         }
       },
       "commitB": {
@@ -642,15 +624,13 @@
           "label": "A",
           "serverInstanceId": "A-86cefdc9",
           "pid": 3612,
-          "syntheticProcessStartIdentity": "3612-1797265196453-2f24a6",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3612-1797265196453-2f24a6"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-864d5468",
           "pid": 3613,
-          "syntheticProcessStartIdentity": "3613-1797265196452-1ec863",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3613-1797265196452-1ec863"
         }
       },
       "acqA": {
@@ -710,22 +690,19 @@
           "label": "A",
           "serverInstanceId": "A-f483c1be",
           "pid": 3618,
-          "syntheticProcessStartIdentity": "3618-1797265197403-9acf56",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3618-1797265197403-9acf56"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-65fb36e4",
           "pid": 3619,
-          "syntheticProcessStartIdentity": "3619-1797265197404-a57ef9",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3619-1797265197404-a57ef9"
         },
         "Blocker": {
           "label": "Blocker",
           "serverInstanceId": "Blocker-50113579",
           "pid": 3620,
-          "syntheticProcessStartIdentity": "3620-1797265197404-9a488d",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "3620-1797265197404-9a488d"
         }
       },
       "hbB": {
@@ -783,15 +760,13 @@
           "label": "A",
           "serverInstanceId": "A-30a36eb3",
           "pid": 99999,
-          "syntheticProcessStartIdentity": "start-gen-2",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "start-gen-2"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-815c14ab",
           "pid": 99999,
-          "syntheticProcessStartIdentity": "start-gen-1",
-          "hostName": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "start-gen-1"
         }
       },
       "writeB": {
@@ -838,11 +813,14 @@
       ]
     }
   },
-  "verdict": "PASS",
+  "verdict": "SUPERSEDED_HISTORICAL_PASS_NOT_CURRENT_ACCEPTANCE",
   "integrity": {
     "quickCheck": "ok",
     "foreignKeyCheck": "ok"
   },
   "totalEvents": 36,
-  "totalWrites": 3
+  "totalWrites": 3,
+  "evidenceStatus": "HISTORICAL_SUPERSEDED",
+  "supersededReason": "This archive predates independent owner-liveness checks, protocol D1-D8 coverage mapping, heartbeat/recovery race tests, secure temp-root handling, and failure-evidence retention. It must not be used as evidence for the corrected Phase D harness.",
+  "databaseReference": "private temporary database (absolute path intentionally redacted)"
 }
