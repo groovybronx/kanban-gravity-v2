@@ -14,6 +14,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { lstatSync, realpathSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { arch, platform, release, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1858,9 +1859,9 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       `C4 expected restored busy_timeout=${busyTimeoutMs}, got ${busyObs.restoredBusyTimeoutMs}`,
     );
 
-    // Yield briefly so waiter enters its blocking BEGIN IMMEDIATE under busy_timeout=5000,
-    // then SIGKILL the holder and verify strict event ordering.
-    await delay(25);
+    // The SQLite API does not expose a reliable "currently blocked in busy handler"
+    // observation. Kill immediately after the confirmed zero-timeout probe and report
+    // this as probe-then-retry, not as proof that a blocking BEGIN was already waiting.
     const holderKilledAtMs = Date.now();
     holder.kill("SIGKILL");
     const holderExit = await waitExit(holder);
@@ -1898,7 +1899,7 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
       holderExit,
       waiterPid: waiterRes.pid,
       waiterExit,
-      waiterStatus: "resumed-and-committed",
+      waiterStatus: "probe-then-retry-after-holder-kill",
       contentionProbe: busyObs.probeError,
       restoredBusyTimeoutMs: busyObs.restoredBusyTimeoutMs,
       eventOrderMs: {
@@ -2074,14 +2075,25 @@ async function runLeaseModelChecks() {
 
 async function archiveEvidenceReport(experimentId, reportPayload) {
   const reportsDir = join(scriptDir, "reports");
-  await mkdir(reportsDir, { recursive: true });
+  try {
+    const current = lstatSync(reportsDir);
+    if (!current.isDirectory() || current.isSymbolicLink()) {
+      throw new Error("Refusing reports path that is not a real directory");
+    }
+  } catch (err) {
+    if (err?.code !== "ENOENT") throw err;
+    await mkdir(reportsDir, { mode: 0o700 });
+  }
+  if (realpathSync(reportsDir) !== reportsDir) {
+    throw new Error("Refusing reports directory that resolves through a symlink");
+  }
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const fileName = `tu2-bc-report-${stamp}-${experimentId.slice(0, 8)}.json`;
   const reportPath = join(reportsDir, fileName);
   await writeFile(
     reportPath,
     JSON.stringify(reportPayload, null, 2) + "\n",
-    "utf8",
+    { encoding: "utf8", flag: "wx", mode: 0o600 },
   );
   return { fileName, relativePath: `experiments/tu-2/reports/${fileName}` };
 }
@@ -2161,9 +2173,21 @@ async function main() {
     phaseC?.results?.[0]?.pragmasBefore?.sqliteVersion ??
     null;
 
+  const revisionResult = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: scriptDir,
+    encoding: "utf8",
+  });
+  const sourceRevision =
+    revisionResult.status === 0 ? revisionResult.stdout.trim() : null;
   const archivedReport = {
     schemaVersion: "tu2-bc-report-v1",
     experimentId,
+    invocation: {
+      command: "node experiments/tu-2/harness.mjs",
+      arguments: process.argv.slice(2),
+      sourceRevision,
+      retryJitterSeed: experimentId,
+    },
     startedAt,
     finishedAt,
     durationMs,
@@ -2185,8 +2209,10 @@ async function main() {
         boundedMaxAttempts: 8,
         phaseBRetryDeadlineMs: 10000,
         phaseB5RetryDeadlineMs: busyTimeoutMs + B5_HOLD_MARGIN_MS + 10000,
-        backoff: "min(250, 8 * 2^attempt) + random(0..16) ms",
-        retryableSqlitePrimaryCodes: [5, 6],
+        backoff: "min(250, 8 * 2^attempt) + deterministic FNV-derived jitter (0..16 ms)",
+        jitterKey: "experimentId/workerId/sequence/attempt",
+        startupOpenBackoff: "10 + min(20, attempt * 3) ms",
+        retryableSqlitePrimaryCodes: [5],
       },
     },
     verdict: {
