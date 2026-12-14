@@ -165,7 +165,7 @@ function mapConflictRow(raw: unknown): MemoryConflict {
 export function sanitizeFtsQuery(rawQuery: string): string | null {
   const tokens = rawQuery
     .toLowerCase()
-    .match(/[a-z0-9_]+/g)
+    .match(/[\p{L}\p{N}_]+/gu)
     ?.filter((t) => t.length >= 2);
   if (!tokens || tokens.length === 0) {
     return null;
