@@ -151,6 +151,8 @@ release sits in a directory named after its numeric catalog ID, such as
 `-1870732469773246571`. Using `name` where `dir` is expected builds a broken
 link or path.
 
+Before emitting a direct `customization://` link, escape Markdown-special characters in the visible plugin name and verify that the directory identifier contains only URI-safe characters (`A-Z`, `a-z`, `0-9`, `.`, `_`, `-`). If it contains whitespace or URI delimiters, do not guess an encoding the host may not support; provide manual navigation to the plugin page instead.
+
 ## Step 1: Decide the kind
 
 -   The user names an existing plugin and a lifecycle verb — "turn off X",
