@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CycleDetectedError,
   OrphanEntityLinkError,
-  UnsupportedEntityTypeError,
 } from "../../src/server/index.js";
 import {
   createTestWorkspaceEnv,
@@ -115,7 +114,7 @@ describe("IdeaService & EntityLinkService (Lifecycle, Triggers, DFS Cycles & Acc
         targetId: "mem_1",
         relation: "implements",
       }),
-    ).rejects.toBeInstanceOf(UnsupportedEntityTypeError);
+    ).rejects.toBeInstanceOf(OrphanEntityLinkError);
 
     // Verify SQLite BEFORE INSERT trigger ALSO enforces ORPHAN_ENTITY_LINK on direct SQL insert.
     await expect(

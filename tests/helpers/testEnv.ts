@@ -4,9 +4,17 @@ import { join } from "node:path";
 import {
   EntityLinkService,
   IdeaService,
+  LinkRepository,
+  MemoryDedupService,
+  MemoryRepository,
+  MemoryRetrievalService,
+  MemoryService,
+  MemoryThemeRepository,
   MigrationRunner,
+  ProjectRepository,
   ProjectService,
   SqliteTransactionManager,
+  TaskRepository,
   TaskService,
   TimelineService,
   WorkflowService,
@@ -23,6 +31,10 @@ export interface TestWorkspaceEnv {
   readonly taskService: TaskService;
   readonly ideaService: IdeaService;
   readonly entityLinkService: EntityLinkService;
+  readonly memoryThemeRepo: MemoryThemeRepository;
+  readonly memoryRepo: MemoryRepository;
+  readonly memoryService: MemoryService;
+  readonly memoryRetrievalService: MemoryRetrievalService;
   readonly cleanup: () => void;
 }
 
@@ -45,6 +57,28 @@ export async function createTestWorkspaceEnv(options?: {
   const taskService = new TaskService(txManager, timelineService);
   const ideaService = new IdeaService(txManager, timelineService, taskService);
   const entityLinkService = new EntityLinkService(txManager, timelineService);
+  const projectRepo = new ProjectRepository();
+  const taskRepo = new TaskRepository();
+  const linkRepo = new LinkRepository();
+  const memoryThemeRepo = new MemoryThemeRepository();
+  const memoryRepo = new MemoryRepository();
+  const memoryDedupService = new MemoryDedupService(memoryRepo);
+  const memoryService = new MemoryService(
+    txManager,
+    projectRepo,
+    memoryThemeRepo,
+    memoryRepo,
+    memoryDedupService,
+    timelineService,
+    linkRepo,
+  );
+  const memoryRetrievalService = new MemoryRetrievalService(
+    txManager,
+    projectRepo,
+    memoryRepo,
+    linkRepo,
+    taskRepo,
+  );
 
   return {
     tempDir,
@@ -57,6 +91,10 @@ export async function createTestWorkspaceEnv(options?: {
     taskService,
     ideaService,
     entityLinkService,
+    memoryThemeRepo,
+    memoryRepo,
+    memoryService,
+    memoryRetrievalService,
     cleanup: () => {
       txManager.close();
       rmSync(tempDir, { recursive: true, force: true });

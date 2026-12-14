@@ -57,7 +57,12 @@ export class EntityLinkService {
 
       this.timelineService.recordInTx(db, {
         projectId,
-        category: input.sourceType === "idea" ? "idea" : "task",
+        category:
+          input.sourceType === "idea"
+            ? "idea"
+            : input.sourceType === "memory"
+              ? "memory"
+              : "task",
         eventType: "EntityLinkCreated",
         significance: "normal",
         actorType: input.actorType,
@@ -111,7 +116,12 @@ export class EntityLinkService {
 
       this.timelineService.recordInTx(db, {
         projectId,
-        category: removed.sourceType === "idea" ? "idea" : "task",
+        category:
+          removed.sourceType === "idea"
+            ? "idea"
+            : removed.sourceType === "memory"
+              ? "memory"
+              : "task",
         eventType: "EntityLinkDeleted",
         significance: "audit",
         actorType: actor?.actorType ?? "human",
