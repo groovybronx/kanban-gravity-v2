@@ -219,12 +219,8 @@ export const BUILT_IN_MEMORY_THEMES: ReadonlyArray<BuiltInThemeDefinition> = [
     approvalPolicy: "approval_required",
     canonicalKeyFields: ["component"],
     contradictionCheckFields: ["component", "decision", "affectedPaths"],
-    additiveFields: [
-      "alternativesConsidered",
-      "tradeoffs",
-      "constraints",
-      "affectedPaths",
-    ],
+    // Normative fields (e.g. constraints) are changed only via correct.
+    additiveFields: ["alternativesConsidered", "tradeoffs", "affectedPaths"],
     jsonSchema: JSON.stringify({
       type: "object",
       required: ["component", "decision"],
@@ -248,7 +244,8 @@ export const BUILT_IN_MEMORY_THEMES: ReadonlyArray<BuiltInThemeDefinition> = [
     approvalPolicy: "approval_required",
     canonicalKeyFields: ["domain", "ruleName"],
     contradictionCheckFields: ["domain", "ruleName", "ruleStatement"],
-    additiveFields: ["invariants", "exceptions", "examples"],
+    // invariants and exceptions are normative; changed only via correct.
+    additiveFields: ["examples"],
     jsonSchema: JSON.stringify({
       type: "object",
       required: ["domain", "ruleName", "ruleStatement"],
@@ -295,7 +292,8 @@ export const BUILT_IN_MEMORY_THEMES: ReadonlyArray<BuiltInThemeDefinition> = [
     approvalPolicy: "approval_required",
     canonicalKeyFields: ["capability", "scope"],
     contradictionCheckFields: ["capability", "scope", "goal"],
-    additiveFields: ["acceptanceCriteria", "nonGoals"],
+    // acceptanceCriteria and nonGoals are normative; changed only via correct.
+    additiveFields: [],
     jsonSchema: JSON.stringify({
       type: "object",
       required: ["capability", "scope", "goal", "priority"],
