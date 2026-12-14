@@ -1,0 +1,3337 @@
+{
+  "schemaVersion": "tu2-bc-report-v1",
+  "experimentId": "be0883f6-cb2d-479c-ba3c-c3da1cd10229",
+  "invocation": {
+    "command": "node experiments/tu-2/harness.mjs",
+    "arguments": [],
+    "sourceRevision": "68363d11a05318d7a3d70e961557f23b6f0c6c95"
+  },
+  "startedAt": "2026-12-14T18:13:09.363Z",
+  "finishedAt": "2026-12-14T18:15:43.513Z",
+  "durationMs": 154149.11,
+  "environment": {
+    "nodeVersion": "v26.14.0",
+    "platform": "darwin",
+    "osRelease": "27.2.0",
+    "arch": "arm64",
+    "sqliteVersion": "3.54.1"
+  },
+  "config": {
+    "busyTimeoutMs": 5000,
+    "repetitions": 3,
+    "b5HoldDurationMs": 5800,
+    "pragmasTarget": {
+      "journalMode": "wal",
+      "synchronous": "NORMAL (1)",
+      "busyTimeoutMs": 5000,
+      "foreignKeys": "ON (1)"
+    },
+    "retryPolicy": {
+      "boundedMaxAttempts": 8,
+      "phaseBRetryDeadlineMs": 10000,
+      "phaseB5RetryDeadlineMs": 15800,
+      "backoff": "min(250, 8 * 2^attempt) + deterministic FNV-derived jitter (0..16 ms)",
+      "jitterKey": "workerId:sequence:attempt",
+      "jitterAlgorithm": "FNV-1a 32-bit (offset 2166136261, prime 16777619) mod 17",
+      "startupOpenBackoff": "10 + min(20, attempt * 3) ms",
+      "retryableSqlitePrimaryCodes": [
+        5
+      ]
+    }
+  },
+  "verdict": {
+    "phaseB": true,
+    "phaseB5BusyOverflow": true,
+    "phaseC": true,
+    "phaseDModelOnly": true,
+    "overallHarnessPassed": true,
+    "tu2OverallStatus": "OPEN_PENDING_PHASE_A_AND_REAL_PHASE_D"
+  },
+  "fatalError": null,
+  "phaseB": {
+    "passed": true,
+    "totals": {
+      "runs": 24,
+      "totalAttempted": 60000,
+      "totalCommitted": 60000,
+      "totalParts": 180000,
+      "totalRolledBack": 0,
+      "totalRetryExhausted": 0,
+      "totalOutcomeUnknown": 0,
+      "totalBusyErrors": 0,
+      "totalLockedErrors": 0,
+      "totalRetries": 0
+    },
+    "runs": [
+      {
+        "runId": "B1-no-retry-r1-9e03723d",
+        "dbRef": "<disposable-root>/B1-no-retry-r1-9e03723d/B1-no-retry-r1-9e03723d.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B1",
+        "policy": "no-retry",
+        "repetition": 1,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B1-no-retry-r1-9e03723d-w0",
+            "pid": 14777,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B1-no-retry-r1-9e03723d-w1",
+            "pid": 14778,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.395,
+          "p95": 1.622,
+          "p99": 3.367,
+          "max": 555.369
+        },
+        "elapsedMs": 1548.34,
+        "throughputOpsPerSec": 645.85,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "00bdff5bc75cad3f6f9fa04b45aa1db3a7c93c64ec62640ca4b1087b61c951aa",
+          "observedOperationIdsSha256": "00bdff5bc75cad3f6f9fa04b45aa1db3a7c93c64ec62640ca4b1087b61c951aa",
+          "observedPerWorker": {
+            "B1-no-retry-r1-9e03723d-w0": 500,
+            "B1-no-retry-r1-9e03723d-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B1-no-retry-r2-6b4e695b",
+        "dbRef": "<disposable-root>/B1-no-retry-r2-6b4e695b/B1-no-retry-r2-6b4e695b.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B1",
+        "policy": "no-retry",
+        "repetition": 2,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B1-no-retry-r2-6b4e695b-w0",
+            "pid": 14782,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B1-no-retry-r2-6b4e695b-w1",
+            "pid": 14783,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.389,
+          "p95": 1.592,
+          "p99": 1.957,
+          "max": 768.426
+        },
+        "elapsedMs": 1566.71,
+        "throughputOpsPerSec": 638.28,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "ab446fc0ce47edfe8aa9d76b2eb7202aacedb3e556c5ad37baade1a70d005f9c",
+          "observedOperationIdsSha256": "ab446fc0ce47edfe8aa9d76b2eb7202aacedb3e556c5ad37baade1a70d005f9c",
+          "observedPerWorker": {
+            "B1-no-retry-r2-6b4e695b-w0": 500,
+            "B1-no-retry-r2-6b4e695b-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B1-no-retry-r3-cfd09a18",
+        "dbRef": "<disposable-root>/B1-no-retry-r3-cfd09a18/B1-no-retry-r3-cfd09a18.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B1",
+        "policy": "no-retry",
+        "repetition": 3,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B1-no-retry-r3-cfd09a18-w0",
+            "pid": 14784,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B1-no-retry-r3-cfd09a18-w1",
+            "pid": 14785,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.351,
+          "p95": 1.555,
+          "p99": 2.022,
+          "max": 766.714
+        },
+        "elapsedMs": 1573.18,
+        "throughputOpsPerSec": 635.66,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "a485f529211e9abef02e17404aa7cf9fdedeea91392be9df70de5d7fccab6bc2",
+          "observedOperationIdsSha256": "a485f529211e9abef02e17404aa7cf9fdedeea91392be9df70de5d7fccab6bc2",
+          "observedPerWorker": {
+            "B1-no-retry-r3-cfd09a18-w0": 500,
+            "B1-no-retry-r3-cfd09a18-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B1-bounded-retry-r1-29b33d4b",
+        "dbRef": "<disposable-root>/B1-bounded-retry-r1-29b33d4b/B1-bounded-retry-r1-29b33d4b.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B1",
+        "policy": "bounded-retry",
+        "repetition": 1,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B1-bounded-retry-r1-29b33d4b-w0",
+            "pid": 14787,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B1-bounded-retry-r1-29b33d4b-w1",
+            "pid": 14788,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.322,
+          "p95": 1.407,
+          "p99": 1.661,
+          "max": 672
+        },
+        "elapsedMs": 1436.04,
+        "throughputOpsPerSec": 696.36,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "79708d23c64a62042cbf1c520a0381c6a5fe0fdb0d8c8dc927e35f6074d6aedc",
+          "observedOperationIdsSha256": "79708d23c64a62042cbf1c520a0381c6a5fe0fdb0d8c8dc927e35f6074d6aedc",
+          "observedPerWorker": {
+            "B1-bounded-retry-r1-29b33d4b-w0": 500,
+            "B1-bounded-retry-r1-29b33d4b-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B1-bounded-retry-r2-54c5a788",
+        "dbRef": "<disposable-root>/B1-bounded-retry-r2-54c5a788/B1-bounded-retry-r2-54c5a788.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B1",
+        "policy": "bounded-retry",
+        "repetition": 2,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B1-bounded-retry-r2-54c5a788-w0",
+            "pid": 14789,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B1-bounded-retry-r2-54c5a788-w1",
+            "pid": 14790,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.342,
+          "p95": 1.475,
+          "p99": 2.072,
+          "max": 760.645
+        },
+        "elapsedMs": 1553.95,
+        "throughputOpsPerSec": 643.52,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "0f6e747e4ae559b3557f2ea25a8a0885949a5e0a8235a27ddaf81cb0f79bb4c2",
+          "observedOperationIdsSha256": "0f6e747e4ae559b3557f2ea25a8a0885949a5e0a8235a27ddaf81cb0f79bb4c2",
+          "observedPerWorker": {
+            "B1-bounded-retry-r2-54c5a788-w0": 500,
+            "B1-bounded-retry-r2-54c5a788-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B1-bounded-retry-r3-edd1f497",
+        "dbRef": "<disposable-root>/B1-bounded-retry-r3-edd1f497/B1-bounded-retry-r3-edd1f497.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B1",
+        "policy": "bounded-retry",
+        "repetition": 3,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B1-bounded-retry-r3-edd1f497-w0",
+            "pid": 14797,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B1-bounded-retry-r3-edd1f497-w1",
+            "pid": 14798,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.369,
+          "p95": 1.558,
+          "p99": 1.879,
+          "max": 776.481
+        },
+        "elapsedMs": 1563.81,
+        "throughputOpsPerSec": 639.46,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "0ad00423c259785055511378ad5580b5ea997e4ef9e5e1fd8bdc00486d140775",
+          "observedOperationIdsSha256": "0ad00423c259785055511378ad5580b5ea997e4ef9e5e1fd8bdc00486d140775",
+          "observedPerWorker": {
+            "B1-bounded-retry-r3-edd1f497-w0": 500,
+            "B1-bounded-retry-r3-edd1f497-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B2-no-retry-r1-b3cdf664",
+        "dbRef": "<disposable-root>/B2-no-retry-r1-b3cdf664/B2-no-retry-r1-b3cdf664.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B2",
+        "policy": "no-retry",
+        "repetition": 1,
+        "processes": 2,
+        "operationsPerProcess": 2000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B2-no-retry-r1-b3cdf664-w0",
+            "pid": 14801,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B2-no-retry-r1-b3cdf664-w1",
+            "pid": 14802,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.38,
+          "p95": 1.598,
+          "p99": 2.052,
+          "max": 2333.311
+        },
+        "elapsedMs": 5805.25,
+        "throughputOpsPerSec": 689.03,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "ebf694d021a0e52556729f6cff10093921c76e0c3646ee475bd8ef5ee5387294",
+          "observedOperationIdsSha256": "ebf694d021a0e52556729f6cff10093921c76e0c3646ee475bd8ef5ee5387294",
+          "observedPerWorker": {
+            "B2-no-retry-r1-b3cdf664-w0": 2000,
+            "B2-no-retry-r1-b3cdf664-w1": 2000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B2-no-retry-r2-3b2bb8af",
+        "dbRef": "<disposable-root>/B2-no-retry-r2-3b2bb8af/B2-no-retry-r2-3b2bb8af.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B2",
+        "policy": "no-retry",
+        "repetition": 2,
+        "processes": 2,
+        "operationsPerProcess": 2000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B2-no-retry-r2-3b2bb8af-w0",
+            "pid": 14807,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B2-no-retry-r2-3b2bb8af-w1",
+            "pid": 14808,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.348,
+          "p95": 1.549,
+          "p99": 1.926,
+          "max": 2721.916
+        },
+        "elapsedMs": 5639.99,
+        "throughputOpsPerSec": 709.22,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "03e937783e0b22616059db5f95ca7e284958b87e911240f16889fcadb7722ace",
+          "observedOperationIdsSha256": "03e937783e0b22616059db5f95ca7e284958b87e911240f16889fcadb7722ace",
+          "observedPerWorker": {
+            "B2-no-retry-r2-3b2bb8af-w0": 2000,
+            "B2-no-retry-r2-3b2bb8af-w1": 2000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B2-no-retry-r3-aebc60e8",
+        "dbRef": "<disposable-root>/B2-no-retry-r3-aebc60e8/B2-no-retry-r3-aebc60e8.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B2",
+        "policy": "no-retry",
+        "repetition": 3,
+        "processes": 2,
+        "operationsPerProcess": 2000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B2-no-retry-r3-aebc60e8-w0",
+            "pid": 14820,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B2-no-retry-r3-aebc60e8-w1",
+            "pid": 14821,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.323,
+          "p95": 1.393,
+          "p99": 1.612,
+          "max": 2724.719
+        },
+        "elapsedMs": 5489.37,
+        "throughputOpsPerSec": 728.68,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "25e79093cc15b5220db3251e3351a970f6bb35325bafccf149e5b0881ae40080",
+          "observedOperationIdsSha256": "25e79093cc15b5220db3251e3351a970f6bb35325bafccf149e5b0881ae40080",
+          "observedPerWorker": {
+            "B2-no-retry-r3-aebc60e8-w0": 2000,
+            "B2-no-retry-r3-aebc60e8-w1": 2000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B2-bounded-retry-r1-3965fafd",
+        "dbRef": "<disposable-root>/B2-bounded-retry-r1-3965fafd/B2-bounded-retry-r1-3965fafd.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B2",
+        "policy": "bounded-retry",
+        "repetition": 1,
+        "processes": 2,
+        "operationsPerProcess": 2000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B2-bounded-retry-r1-3965fafd-w0",
+            "pid": 14828,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B2-bounded-retry-r1-3965fafd-w1",
+            "pid": 14829,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.349,
+          "p95": 1.553,
+          "p99": 2.31,
+          "max": 2734.193
+        },
+        "elapsedMs": 5658.2,
+        "throughputOpsPerSec": 706.94,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "c0d150d0aa07b6679a60702ea9b6eb53b10e73256e3ae868a6c0f53945f57178",
+          "observedOperationIdsSha256": "c0d150d0aa07b6679a60702ea9b6eb53b10e73256e3ae868a6c0f53945f57178",
+          "observedPerWorker": {
+            "B2-bounded-retry-r1-3965fafd-w0": 2000,
+            "B2-bounded-retry-r1-3965fafd-w1": 2000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B2-bounded-retry-r2-19796e09",
+        "dbRef": "<disposable-root>/B2-bounded-retry-r2-19796e09/B2-bounded-retry-r2-19796e09.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B2",
+        "policy": "bounded-retry",
+        "repetition": 2,
+        "processes": 2,
+        "operationsPerProcess": 2000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B2-bounded-retry-r2-19796e09-w0",
+            "pid": 14847,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B2-bounded-retry-r2-19796e09-w1",
+            "pid": 14848,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.331,
+          "p95": 1.46,
+          "p99": 1.834,
+          "max": 2727.117
+        },
+        "elapsedMs": 5553.17,
+        "throughputOpsPerSec": 720.31,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "dd4421c5887df7ae6990949e2ec8ae510a0bc98bf286f429aa18397406bfcdd2",
+          "observedOperationIdsSha256": "dd4421c5887df7ae6990949e2ec8ae510a0bc98bf286f429aa18397406bfcdd2",
+          "observedPerWorker": {
+            "B2-bounded-retry-r2-19796e09-w0": 2000,
+            "B2-bounded-retry-r2-19796e09-w1": 2000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B2-bounded-retry-r3-0ed4f0cb",
+        "dbRef": "<disposable-root>/B2-bounded-retry-r3-0ed4f0cb/B2-bounded-retry-r3-0ed4f0cb.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B2",
+        "policy": "bounded-retry",
+        "repetition": 3,
+        "processes": 2,
+        "operationsPerProcess": 2000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B2-bounded-retry-r3-0ed4f0cb-w0",
+            "pid": 14871,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B2-bounded-retry-r3-0ed4f0cb-w1",
+            "pid": 14872,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.345,
+          "p95": 1.527,
+          "p99": 1.847,
+          "max": 2835.289
+        },
+        "elapsedMs": 5634.17,
+        "throughputOpsPerSec": 709.95,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "20ceb96454a07e6f62952da9c59f7dc79f7ddf1501fbe7b8ea1087f541f32fc4",
+          "observedOperationIdsSha256": "20ceb96454a07e6f62952da9c59f7dc79f7ddf1501fbe7b8ea1087f541f32fc4",
+          "observedPerWorker": {
+            "B2-bounded-retry-r3-0ed4f0cb-w0": 2000,
+            "B2-bounded-retry-r3-0ed4f0cb-w1": 2000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B3-no-retry-r1-5c4fb29f",
+        "dbRef": "<disposable-root>/B3-no-retry-r1-5c4fb29f/B3-no-retry-r1-5c4fb29f.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B3",
+        "policy": "no-retry",
+        "repetition": 1,
+        "processes": 4,
+        "operationsPerProcess": 1000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B3-no-retry-r1-5c4fb29f-w0",
+            "pid": 14891,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r1-5c4fb29f-w1",
+            "pid": 14892,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r1-5c4fb29f-w2",
+            "pid": 14893,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r1-5c4fb29f-w3",
+            "pid": 14894,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.344,
+          "p95": 1.531,
+          "p99": 1.858,
+          "max": 4299.687
+        },
+        "elapsedMs": 5711.68,
+        "throughputOpsPerSec": 700.32,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "be705c6bf95f1164882fb17941c9fecf81d4b4f72a394e5642c76f4f8fcc2de0",
+          "observedOperationIdsSha256": "be705c6bf95f1164882fb17941c9fecf81d4b4f72a394e5642c76f4f8fcc2de0",
+          "observedPerWorker": {
+            "B3-no-retry-r1-5c4fb29f-w0": 1000,
+            "B3-no-retry-r1-5c4fb29f-w1": 1000,
+            "B3-no-retry-r1-5c4fb29f-w2": 1000,
+            "B3-no-retry-r1-5c4fb29f-w3": 1000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B3-no-retry-r2-6b645c29",
+        "dbRef": "<disposable-root>/B3-no-retry-r2-6b645c29/B3-no-retry-r2-6b645c29.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B3",
+        "policy": "no-retry",
+        "repetition": 2,
+        "processes": 4,
+        "operationsPerProcess": 1000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B3-no-retry-r2-6b645c29-w0",
+            "pid": 14917,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r2-6b645c29-w1",
+            "pid": 14918,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r2-6b645c29-w2",
+            "pid": 14919,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r2-6b645c29-w3",
+            "pid": 14920,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.349,
+          "p95": 1.526,
+          "p99": 1.852,
+          "max": 4188.559
+        },
+        "elapsedMs": 5667.08,
+        "throughputOpsPerSec": 705.83,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "40e1744ca02d4ab2bb8933ab52a7ecc67211241a798610685af81f296883ef51",
+          "observedOperationIdsSha256": "40e1744ca02d4ab2bb8933ab52a7ecc67211241a798610685af81f296883ef51",
+          "observedPerWorker": {
+            "B3-no-retry-r2-6b645c29-w0": 1000,
+            "B3-no-retry-r2-6b645c29-w1": 1000,
+            "B3-no-retry-r2-6b645c29-w2": 1000,
+            "B3-no-retry-r2-6b645c29-w3": 1000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B3-no-retry-r3-ccbf1d6d",
+        "dbRef": "<disposable-root>/B3-no-retry-r3-ccbf1d6d/B3-no-retry-r3-ccbf1d6d.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B3",
+        "policy": "no-retry",
+        "repetition": 3,
+        "processes": 4,
+        "operationsPerProcess": 1000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B3-no-retry-r3-ccbf1d6d-w0",
+            "pid": 14924,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r3-ccbf1d6d-w1",
+            "pid": 14925,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r3-ccbf1d6d-w2",
+            "pid": 14926,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-no-retry-r3-ccbf1d6d-w3",
+            "pid": 14927,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.374,
+          "p95": 1.602,
+          "p99": 1.89,
+          "max": 3762.451
+        },
+        "elapsedMs": 5905.81,
+        "throughputOpsPerSec": 677.3,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "79310f5abd264b19ab1a305fe4f9bd1bac1755c05d85c3bb6c944ed22fd77c6e",
+          "observedOperationIdsSha256": "79310f5abd264b19ab1a305fe4f9bd1bac1755c05d85c3bb6c944ed22fd77c6e",
+          "observedPerWorker": {
+            "B3-no-retry-r3-ccbf1d6d-w0": 1000,
+            "B3-no-retry-r3-ccbf1d6d-w1": 1000,
+            "B3-no-retry-r3-ccbf1d6d-w2": 1000,
+            "B3-no-retry-r3-ccbf1d6d-w3": 1000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B3-bounded-retry-r1-9c0383e2",
+        "dbRef": "<disposable-root>/B3-bounded-retry-r1-9c0383e2/B3-bounded-retry-r1-9c0383e2.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B3",
+        "policy": "bounded-retry",
+        "repetition": 1,
+        "processes": 4,
+        "operationsPerProcess": 1000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B3-bounded-retry-r1-9c0383e2-w0",
+            "pid": 14936,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r1-9c0383e2-w1",
+            "pid": 14937,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r1-9c0383e2-w2",
+            "pid": 14938,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r1-9c0383e2-w3",
+            "pid": 14939,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.34,
+          "p95": 1.505,
+          "p99": 1.797,
+          "max": 4293.706
+        },
+        "elapsedMs": 5778.06,
+        "throughputOpsPerSec": 692.27,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "0dfac5a96672ec7f01057008c4ab7decf5f53db1226578603ef2841c2cc5f8f3",
+          "observedOperationIdsSha256": "0dfac5a96672ec7f01057008c4ab7decf5f53db1226578603ef2841c2cc5f8f3",
+          "observedPerWorker": {
+            "B3-bounded-retry-r1-9c0383e2-w0": 1000,
+            "B3-bounded-retry-r1-9c0383e2-w1": 1000,
+            "B3-bounded-retry-r1-9c0383e2-w2": 1000,
+            "B3-bounded-retry-r1-9c0383e2-w3": 1000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B3-bounded-retry-r2-32bdd30a",
+        "dbRef": "<disposable-root>/B3-bounded-retry-r2-32bdd30a/B3-bounded-retry-r2-32bdd30a.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B3",
+        "policy": "bounded-retry",
+        "repetition": 2,
+        "processes": 4,
+        "operationsPerProcess": 1000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B3-bounded-retry-r2-32bdd30a-w0",
+            "pid": 14944,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r2-32bdd30a-w1",
+            "pid": 14945,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r2-32bdd30a-w2",
+            "pid": 14946,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r2-32bdd30a-w3",
+            "pid": 14947,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.402,
+          "p95": 1.651,
+          "p99": 2.282,
+          "max": 4602.331
+        },
+        "elapsedMs": 6137.04,
+        "throughputOpsPerSec": 651.78,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "5a0edeef963fdb8c979d0c1b5db32cad4441c98d738d56afa0c6509c516a0a57",
+          "observedOperationIdsSha256": "5a0edeef963fdb8c979d0c1b5db32cad4441c98d738d56afa0c6509c516a0a57",
+          "observedPerWorker": {
+            "B3-bounded-retry-r2-32bdd30a-w0": 1000,
+            "B3-bounded-retry-r2-32bdd30a-w1": 1000,
+            "B3-bounded-retry-r2-32bdd30a-w2": 1000,
+            "B3-bounded-retry-r2-32bdd30a-w3": 1000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B3-bounded-retry-r3-bd1e0b6d",
+        "dbRef": "<disposable-root>/B3-bounded-retry-r3-bd1e0b6d/B3-bounded-retry-r3-bd1e0b6d.sqlite",
+        "acknowledgedOperationIdCount": 4000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B3",
+        "policy": "bounded-retry",
+        "repetition": 3,
+        "processes": 4,
+        "operationsPerProcess": 1000,
+        "holdMs": 1,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B3-bounded-retry-r3-bd1e0b6d-w0",
+            "pid": 14957,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r3-bd1e0b6d-w1",
+            "pid": 14958,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r3-bd1e0b6d-w2",
+            "pid": 14959,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B3-bounded-retry-r3-bd1e0b6d-w3",
+            "pid": 14960,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 4000,
+          "committedAcknowledged": 4000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 1.412,
+          "p95": 1.65,
+          "p99": 2.136,
+          "max": 4476.79
+        },
+        "elapsedMs": 6029.19,
+        "throughputOpsPerSec": 663.44,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4000,
+          "expectedTotal": 4000,
+          "totalParts": 12000,
+          "expectedParts": 12000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 4000,
+          "acknowledgedOperationIdsSha256": "729a4e8f443260b41511aa62d98666f3e8023d1872c10fea8981fd41789b51de",
+          "observedOperationIdsSha256": "729a4e8f443260b41511aa62d98666f3e8023d1872c10fea8981fd41789b51de",
+          "observedPerWorker": {
+            "B3-bounded-retry-r3-bd1e0b6d-w0": 1000,
+            "B3-bounded-retry-r3-bd1e0b6d-w1": 1000,
+            "B3-bounded-retry-r3-bd1e0b6d-w2": 1000,
+            "B3-bounded-retry-r3-bd1e0b6d-w3": 1000
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B4-no-retry-r1-7d6f0637",
+        "dbRef": "<disposable-root>/B4-no-retry-r1-7d6f0637/B4-no-retry-r1-7d6f0637.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B4",
+        "policy": "no-retry",
+        "repetition": 1,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 8,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B4-no-retry-r1-7d6f0637-w0",
+            "pid": 14968,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B4-no-retry-r1-7d6f0637-w1",
+            "pid": 14969,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 10.156,
+          "p95": 10.63,
+          "p99": 10.967,
+          "max": 5132.893
+        },
+        "elapsedMs": 10218.03,
+        "throughputOpsPerSec": 97.87,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "ab030122a15d2b6442d0458c0a1a356f3f7696aa841d1f229d5af88fad004310",
+          "observedOperationIdsSha256": "ab030122a15d2b6442d0458c0a1a356f3f7696aa841d1f229d5af88fad004310",
+          "observedPerWorker": {
+            "B4-no-retry-r1-7d6f0637-w0": 500,
+            "B4-no-retry-r1-7d6f0637-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B4-no-retry-r2-a3e6fc47",
+        "dbRef": "<disposable-root>/B4-no-retry-r2-a3e6fc47/B4-no-retry-r2-a3e6fc47.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B4",
+        "policy": "no-retry",
+        "repetition": 2,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 8,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B4-no-retry-r2-a3e6fc47-w0",
+            "pid": 14980,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B4-no-retry-r2-a3e6fc47-w1",
+            "pid": 14981,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 10.299,
+          "p95": 10.716,
+          "p99": 12.555,
+          "max": 5146.517
+        },
+        "elapsedMs": 10305.23,
+        "throughputOpsPerSec": 97.04,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "4bb406af540da2204fe35fbe013fac81dc475c583247692b1ea33079c64dfde2",
+          "observedOperationIdsSha256": "4bb406af540da2204fe35fbe013fac81dc475c583247692b1ea33079c64dfde2",
+          "observedPerWorker": {
+            "B4-no-retry-r2-a3e6fc47-w0": 500,
+            "B4-no-retry-r2-a3e6fc47-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B4-no-retry-r3-e69be87a",
+        "dbRef": "<disposable-root>/B4-no-retry-r3-e69be87a/B4-no-retry-r3-e69be87a.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B4",
+        "policy": "no-retry",
+        "repetition": 3,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 8,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B4-no-retry-r3-e69be87a-w0",
+            "pid": 14993,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B4-no-retry-r3-e69be87a-w1",
+            "pid": 14994,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 10.279,
+          "p95": 10.628,
+          "p99": 10.968,
+          "max": 5132.878
+        },
+        "elapsedMs": 10236.82,
+        "throughputOpsPerSec": 97.69,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "e230d9ecbbfa188724606567acfeb5435d6f5272d8825457dbd567b63dd5e544",
+          "observedOperationIdsSha256": "e230d9ecbbfa188724606567acfeb5435d6f5272d8825457dbd567b63dd5e544",
+          "observedPerWorker": {
+            "B4-no-retry-r3-e69be87a-w0": 500,
+            "B4-no-retry-r3-e69be87a-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B4-bounded-retry-r1-0e151805",
+        "dbRef": "<disposable-root>/B4-bounded-retry-r1-0e151805/B4-bounded-retry-r1-0e151805.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B4",
+        "policy": "bounded-retry",
+        "repetition": 1,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 8,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B4-bounded-retry-r1-0e151805-w0",
+            "pid": 15010,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B4-bounded-retry-r1-0e151805-w1",
+            "pid": 15011,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 10.328,
+          "p95": 10.585,
+          "p99": 11.052,
+          "max": 5122.844
+        },
+        "elapsedMs": 10238.23,
+        "throughputOpsPerSec": 97.67,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "712f1d20eded93e858cea0eac550f902686a8e071b64dd16c988b66aa8ef3bef",
+          "observedOperationIdsSha256": "712f1d20eded93e858cea0eac550f902686a8e071b64dd16c988b66aa8ef3bef",
+          "observedPerWorker": {
+            "B4-bounded-retry-r1-0e151805-w0": 500,
+            "B4-bounded-retry-r1-0e151805-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B4-bounded-retry-r2-a12f6888",
+        "dbRef": "<disposable-root>/B4-bounded-retry-r2-a12f6888/B4-bounded-retry-r2-a12f6888.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B4",
+        "policy": "bounded-retry",
+        "repetition": 2,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 8,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B4-bounded-retry-r2-a12f6888-w0",
+            "pid": 15023,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B4-bounded-retry-r2-a12f6888-w1",
+            "pid": 15024,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 10.336,
+          "p95": 10.604,
+          "p99": 10.999,
+          "max": 5141.128
+        },
+        "elapsedMs": 10291.71,
+        "throughputOpsPerSec": 97.17,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "9b464886d120b3db5eac9b92e4285e778ff8e3a1e661dd78f2f41e73a817ec0a",
+          "observedOperationIdsSha256": "9b464886d120b3db5eac9b92e4285e778ff8e3a1e661dd78f2f41e73a817ec0a",
+          "observedPerWorker": {
+            "B4-bounded-retry-r2-a12f6888-w0": 500,
+            "B4-bounded-retry-r2-a12f6888-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      },
+      {
+        "runId": "B4-bounded-retry-r3-bff82002",
+        "dbRef": "<disposable-root>/B4-bounded-retry-r3-bff82002/B4-bounded-retry-r3-bff82002.sqlite",
+        "acknowledgedOperationIdCount": 1000,
+        "exactAcknowledgedIdsMatch": true,
+        "workload": "B4",
+        "policy": "bounded-retry",
+        "repetition": 3,
+        "processes": 2,
+        "operationsPerProcess": 500,
+        "holdMs": 8,
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "workerPragmas": [
+          {
+            "workerId": "B4-bounded-retry-r3-bff82002-w0",
+            "pid": 15034,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          {
+            "workerId": "B4-bounded-retry-r3-bff82002-w1",
+            "pid": 15035,
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          }
+        ],
+        "accounting": {
+          "attempted": 1000,
+          "committedAcknowledged": 1000,
+          "rolledBack": 0,
+          "retryExhausted": 0,
+          "reconciledCommittedUnacknowledged": 0,
+          "reconciledAbsent": 0,
+          "outcomeUnknown": 0,
+          "nonBusyErrors": 0,
+          "missingWorkerCount": 0,
+          "accountingReconciled": true
+        },
+        "reconciliation": null,
+        "contention": {
+          "startupOpenRetries": 0,
+          "busyErrors": 0,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0
+        },
+        "latencyMs": {
+          "p50": 10.316,
+          "p95": 10.588,
+          "p99": 10.982,
+          "max": 5134.968
+        },
+        "elapsedMs": 10266.8,
+        "throughputOpsPerSec": 97.4,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 1000,
+          "expectedTotal": 1000,
+          "totalParts": 3000,
+          "expectedParts": 3000,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": true,
+          "acknowledgedOperationIdCount": 1000,
+          "acknowledgedOperationIdsSha256": "e5dbfe9c457488e0e1f6eaf00a1ceaa68c6e90a17abada97787696bbbccfa907",
+          "observedOperationIdsSha256": "e5dbfe9c457488e0e1f6eaf00a1ceaa68c6e90a17abada97787696bbbccfa907",
+          "observedPerWorker": {
+            "B4-bounded-retry-r3-bff82002-w0": 500,
+            "B4-bounded-retry-r3-bff82002-w1": 500
+          }
+        },
+        "workloadCompleted": true,
+        "passed": true
+      }
+    ],
+    "comparison": [
+      {
+        "workload": "B1",
+        "purpose": "Minimum contention and accounting baseline",
+        "noRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 3000,
+          "totalCommitted": 3000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 639.93,
+          "worstP99Ms": 3.367
+        },
+        "boundedRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 3000,
+          "totalCommitted": 3000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 659.78,
+          "worstP99Ms": 2.072
+        }
+      },
+      {
+        "workload": "B2",
+        "purpose": "Sustained contention",
+        "noRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 12000,
+          "totalCommitted": 12000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 708.98,
+          "worstP99Ms": 2.052
+        },
+        "boundedRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 12000,
+          "totalCommitted": 12000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 712.4,
+          "worstP99Ms": 2.31
+        }
+      },
+      {
+        "workload": "B3",
+        "purpose": "Higher writer contention",
+        "noRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 12000,
+          "totalCommitted": 12000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 694.48,
+          "worstP99Ms": 1.89
+        },
+        "boundedRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 12000,
+          "totalCommitted": 12000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 669.16,
+          "worstP99Ms": 2.282
+        }
+      },
+      {
+        "workload": "B4",
+        "purpose": "Longer transaction hold — busy timeout and retry behavior",
+        "noRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 3000,
+          "totalCommitted": 3000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 97.53,
+          "worstP99Ms": 12.555
+        },
+        "boundedRetry": {
+          "runs": 3,
+          "passedRuns": 3,
+          "completedAllOpsRuns": 3,
+          "totalAttempted": 3000,
+          "totalCommitted": 3000,
+          "totalRolledBack": 0,
+          "totalRetryExhausted": 0,
+          "totalOutcomeUnknown": 0,
+          "totalBusyErrors": 0,
+          "totalLockedErrors": 0,
+          "totalRetries": 0,
+          "avgThroughputOpsPerSec": 97.41,
+          "worstP99Ms": 11.052
+        }
+      }
+    ]
+  },
+  "phaseB5": {
+    "passed": true,
+    "scenario": "B5-busy-timeout-overflow",
+    "holdDurationMs": 5800,
+    "subCases": {
+      "noRetry": {
+        "runId": "B5-no-retry-b696f055",
+        "dbRef": "<disposable-root>/B5-no-retry-b696f055/B5-no-retry-b696f055.sqlite",
+        "scenario": "B5-busy-timeout-overflow",
+        "policy": "no-retry",
+        "busyTimeoutMs": 5000,
+        "holderHoldDurationMs": 5800,
+        "retryBudget": {
+          "maxAttempts": 0,
+          "retryDeadlineMs": 0
+        },
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "holderPid": 15047,
+        "holderCommittedAtMs": 1797272136574,
+        "contenderPid": 15048,
+        "contenderPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "accounting": {
+          "seedCommitted": 2,
+          "holderCommitted": 1,
+          "contenderAttempted": 1,
+          "contenderCommitted": 0,
+          "contenderRolledBack": 1,
+          "contenderRetryExhausted": 1
+        },
+        "contention": {
+          "busyErrors": 1,
+          "lockedErrors": 0,
+          "retries": 0,
+          "totalWaitMs": 0,
+          "observedErrorCodes": [
+            {
+              "kind": "SQLITE_BUSY",
+              "errcode": 5,
+              "primaryCode": 5,
+              "code": "ERR_SQLITE_ERROR"
+            }
+          ],
+          "recognizedBusyObserved": true
+        },
+        "contenderLatencyMs": 5206.684,
+        "elapsedMs": 5937.42,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 3,
+          "expectedTotal": 3,
+          "totalParts": 9,
+          "expectedParts": 9,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": null,
+          "acknowledgedOperationIdCount": null,
+          "acknowledgedOperationIdsSha256": null,
+          "observedOperationIdsSha256": "a12986747cf59a073aea1ef08387fb26924467c9000a885123c5390b42d286e2",
+          "observedPerWorker": {
+            "B5-no-retry-b696f055-holder": 1,
+            "B5-no-retry-b696f055-seed": 2
+          }
+        },
+        "policyExpectationMet": true,
+        "passed": true
+      },
+      "boundedRetry": {
+        "runId": "B5-bounded-retry-b33e028b",
+        "dbRef": "<disposable-root>/B5-bounded-retry-b33e028b/B5-bounded-retry-b33e028b.sqlite",
+        "scenario": "B5-busy-timeout-overflow",
+        "policy": "bounded-retry",
+        "busyTimeoutMs": 5000,
+        "holderHoldDurationMs": 5800,
+        "retryBudget": {
+          "maxAttempts": 8,
+          "retryDeadlineMs": 15800
+        },
+        "initPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "holderPid": 15056,
+        "holderCommittedAtMs": 1797272142601,
+        "contenderPid": 15057,
+        "contenderPragmas": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "accounting": {
+          "seedCommitted": 2,
+          "holderCommitted": 1,
+          "contenderAttempted": 1,
+          "contenderCommitted": 1,
+          "contenderRolledBack": 0,
+          "contenderRetryExhausted": 0
+        },
+        "contention": {
+          "busyErrors": 1,
+          "lockedErrors": 0,
+          "retries": 1,
+          "totalWaitMs": 10,
+          "observedErrorCodes": [
+            {
+              "kind": "SQLITE_BUSY",
+              "errcode": 5,
+              "primaryCode": 5,
+              "code": "ERR_SQLITE_ERROR"
+            }
+          ],
+          "recognizedBusyObserved": true
+        },
+        "contenderLatencyMs": 5818.062,
+        "elapsedMs": 5948.06,
+        "integrity": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 4,
+          "expectedTotal": 4,
+          "totalParts": 12,
+          "expectedParts": 12,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": null,
+          "acknowledgedOperationIdCount": null,
+          "acknowledgedOperationIdsSha256": null,
+          "observedOperationIdsSha256": "984b4a8fde1dd86f71c03db559e9636c34fa81fd6cdda19b24f103c28ff165d2",
+          "observedPerWorker": {
+            "B5-bounded-retry-b33e028b-contender": 1,
+            "B5-bounded-retry-b33e028b-holder": 1,
+            "B5-bounded-retry-b33e028b-seed": 2
+          }
+        },
+        "policyExpectationMet": true,
+        "passed": true
+      }
+    }
+  },
+  "phaseC": {
+    "passed": true,
+    "results": [
+      {
+        "scenario": "C1-crash-before-commit",
+        "runId": "C1-crash-before-commit-986c2af3",
+        "dbRef": "<disposable-root>/C1-crash-before-commit-986c2af3/C1-crash-before-commit-986c2af3.sqlite",
+        "pragmasBefore": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "pragmasAfterRecovery": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "walShmBeforeRecovery": {
+          "walExists": true,
+          "walBytes": 0,
+          "shmExists": true,
+          "shmBytes": 32768
+        },
+        "walShmAfterRecovery": {
+          "walExists": false,
+          "walBytes": 0,
+          "shmExists": false,
+          "shmBytes": 0
+        },
+        "accounting": {
+          "acknowledgedCommitted": 2,
+          "rolledBack": 1,
+          "outcomeUnknownBeforeRecovery": 0,
+          "outcomeUnknownReconciledCommitted": 0
+        },
+        "recoveryCheck": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 2,
+          "expectedTotal": 2,
+          "totalParts": 6,
+          "expectedParts": 6,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": null,
+          "acknowledgedOperationIdCount": null,
+          "acknowledgedOperationIdsSha256": null,
+          "observedOperationIdsSha256": "96cfe199d471f1e1e18d13d07f8b11c1fb2f09b055eabe7f2c2ecdc3ba6a786f",
+          "observedPerWorker": {
+            "C1-crash-before-commit-986c2af3-seed": 2
+          }
+        },
+        "recoveryVerifierPid": 15070,
+        "coordinatorPid": 14766,
+        "details": {
+          "crashedWorkerPid": 15069,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL"
+          }
+        },
+        "passed": true
+      },
+      {
+        "scenario": "C2-crash-after-commit",
+        "runId": "C2-crash-after-commit-8eb31db4",
+        "dbRef": "<disposable-root>/C2-crash-after-commit-8eb31db4/C2-crash-after-commit-8eb31db4.sqlite",
+        "pragmasBefore": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "pragmasAfterRecovery": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "walShmBeforeRecovery": {
+          "walExists": true,
+          "walBytes": 16512,
+          "shmExists": true,
+          "shmBytes": 32768
+        },
+        "walShmAfterRecovery": {
+          "walExists": false,
+          "walBytes": 0,
+          "shmExists": false,
+          "shmBytes": 0
+        },
+        "accounting": {
+          "acknowledgedCommitted": 3,
+          "rolledBack": 0,
+          "outcomeUnknownBeforeRecovery": 0,
+          "outcomeUnknownReconciledCommitted": 0
+        },
+        "recoveryCheck": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 3,
+          "expectedTotal": 3,
+          "totalParts": 9,
+          "expectedParts": 9,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": null,
+          "acknowledgedOperationIdCount": null,
+          "acknowledgedOperationIdsSha256": null,
+          "observedOperationIdsSha256": "e5dea608e0b701f67f0f60a095d9291c6984956ea46f785437c66cce0f46d453",
+          "observedPerWorker": {
+            "C2-crash-after-commit-8eb31db4-c2": 1,
+            "C2-crash-after-commit-8eb31db4-seed": 2
+          }
+        },
+        "recoveryVerifierPid": 15073,
+        "coordinatorPid": 14766,
+        "details": {
+          "crashedWorkerPid": 15072,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL"
+          }
+        },
+        "passed": true
+      },
+      {
+        "scenario": "C3-uncertain-ack",
+        "runId": "C3-uncertain-ack-7e38b537",
+        "dbRef": "<disposable-root>/C3-uncertain-ack-7e38b537/C3-uncertain-ack-7e38b537.sqlite",
+        "pragmasBefore": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "pragmasAfterRecovery": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "walShmBeforeRecovery": {
+          "walExists": true,
+          "walBytes": 16512,
+          "shmExists": true,
+          "shmBytes": 32768
+        },
+        "walShmAfterRecovery": {
+          "walExists": false,
+          "walBytes": 0,
+          "shmExists": false,
+          "shmBytes": 0
+        },
+        "accounting": {
+          "acknowledgedCommitted": 2,
+          "rolledBack": 0,
+          "outcomeUnknownBeforeRecovery": 1,
+          "outcomeUnknownReconciledCommitted": 1
+        },
+        "recoveryCheck": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 3,
+          "expectedTotal": 3,
+          "totalParts": 9,
+          "expectedParts": 9,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": null,
+          "acknowledgedOperationIdCount": null,
+          "acknowledgedOperationIdsSha256": null,
+          "observedOperationIdsSha256": "53dd880190b8c095ecfa271681a30ae81b944adf631d2dba3424650bbe467df2",
+          "observedPerWorker": {
+            "C3-uncertain-ack-7e38b537-c3": 1,
+            "C3-uncertain-ack-7e38b537-seed": 2
+          }
+        },
+        "recoveryVerifierPid": 15076,
+        "coordinatorPid": 14766,
+        "details": {
+          "crashedWorkerPid": 15075,
+          "exit": {
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          "reconciliation": "verified committed in fresh process",
+          "exactLedgerReconciliation": {
+            "exists": true,
+            "workerId": "C3-uncertain-ack-7e38b537-c3",
+            "seq": 0,
+            "parts": [
+              {
+                "part_no": 0,
+                "payload": "committed-before-sigkill-part-0"
+              },
+              {
+                "part_no": 1,
+                "payload": "committed-before-sigkill-part-1"
+              },
+              {
+                "part_no": 2,
+                "payload": "committed-before-sigkill-part-2"
+              }
+            ],
+            "partsMatch": true
+          }
+        },
+        "passed": true
+      },
+      {
+        "scenario": "C4-kill-holder-with-waiter",
+        "runId": "C4-kill-holder-with-waiter-1c6597cb",
+        "dbRef": "<disposable-root>/C4-kill-holder-with-waiter-1c6597cb/C4-kill-holder-with-waiter-1c6597cb.sqlite",
+        "pragmasBefore": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "pragmasAfterRecovery": {
+          "sqliteVersion": "3.54.1",
+          "journalMode": "wal",
+          "busyTimeoutMs": 5000,
+          "synchronous": 1,
+          "foreignKeys": 1
+        },
+        "walShmBeforeRecovery": {
+          "walExists": false,
+          "walBytes": 0,
+          "shmExists": false,
+          "shmBytes": 0
+        },
+        "walShmAfterRecovery": {
+          "walExists": false,
+          "walBytes": 0,
+          "shmExists": false,
+          "shmBytes": 0
+        },
+        "accounting": {
+          "acknowledgedCommitted": 3,
+          "rolledBack": 1,
+          "outcomeUnknownBeforeRecovery": 0,
+          "outcomeUnknownReconciledCommitted": 0
+        },
+        "recoveryCheck": {
+          "integrityPassed": true,
+          "baseIntegrityOk": true,
+          "pragmas": {
+            "sqliteVersion": "3.54.1",
+            "journalMode": "wal",
+            "busyTimeoutMs": 5000,
+            "synchronous": 1,
+            "foreignKeys": 1
+          },
+          "quickCheck": [
+            "ok"
+          ],
+          "fkViolationCount": 0,
+          "totalOps": 3,
+          "expectedTotal": 3,
+          "totalParts": 9,
+          "expectedParts": 9,
+          "orphanParts": 0,
+          "incompleteOps": 0,
+          "duplicateOpIds": 0,
+          "duplicatePartKeys": 0,
+          "workerMismatch": null,
+          "exactAcknowledgedIdsMatch": null,
+          "acknowledgedOperationIdCount": null,
+          "acknowledgedOperationIdsSha256": null,
+          "observedOperationIdsSha256": "0d318ee9b85ffb902b5ad8964446bc97ae3b7dc498a3ab7764a32d6edb06fea9",
+          "observedPerWorker": {
+            "C4-kill-holder-with-waiter-1c6597cb-seed": 2,
+            "C4-kill-holder-with-waiter-1c6597cb-waiter": 1
+          }
+        },
+        "recoveryVerifierPid": 15080,
+        "coordinatorPid": 14766,
+        "details": {
+          "holderPid": 15078,
+          "holderExit": {
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          "waiterPid": 15079,
+          "waiterExit": {
+            "code": 0,
+            "signal": null
+          },
+          "waiterStatus": "probe-then-retry-after-holder-kill",
+          "limitation": "The harness does not observe entry into SQLite's busy handler; it proves a confirmed lock conflict followed by a retry after the holder is killed, not that the waiter was already blocked when the kill occurred.",
+          "contentionProbe": {
+            "retryable": true,
+            "kind": "SQLITE_BUSY",
+            "errcode": 5,
+            "primaryCode": 5,
+            "code": "ERR_SQLITE_ERROR"
+          },
+          "restoredBusyTimeoutMs": 5000,
+          "eventOrderMs": {
+            "holderLockedAtMs": 1797272143376,
+            "busyObservedAtMs": 1797272143441,
+            "holderKilledAtMs": 1797272143441,
+            "waiterCommittedAtMs": 1797272143443,
+            "eventOrderValid": true
+          },
+          "waiterLatencyMs": 1.651,
+          "waiterBusyErrors": 0,
+          "waiterLockedErrors": 0,
+          "waiterRetries": 0
+        },
+        "passed": true
+      }
+    ]
+  },
+  "phaseD": {
+    "mode": "model-only",
+    "passed": true,
+    "cases": [
+      {
+        "scenario": "stale heartbeat but live process",
+        "expected": "retain",
+        "actual": "retain",
+        "passed": true
+      },
+      {
+        "scenario": "dead owner, stale lease, identity matches, CAS wins",
+        "expected": "reclaim",
+        "actual": "reclaim",
+        "passed": true
+      },
+      {
+        "scenario": "dead owner but PID/start identity differs",
+        "expected": "reconcile-identity",
+        "actual": "reconcile-identity",
+        "passed": true
+      },
+      {
+        "scenario": "concurrent reclaimer loses CAS",
+        "expected": "retain-race-lost",
+        "actual": "retain-race-lost",
+        "passed": true
+      },
+      {
+        "scenario": "fresh heartbeat even if liveness oracle is inconclusive",
+        "expected": "retain",
+        "actual": "retain",
+        "passed": true
+      }
+    ]
+  }
+}

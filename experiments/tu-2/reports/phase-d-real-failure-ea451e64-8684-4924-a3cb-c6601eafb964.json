@@ -1,0 +1,5323 @@
+{
+  "timestamp": "2026-12-14T17:13:49.834Z",
+  "nodeVersion": "v26.14.0",
+  "platform": "darwin 27.2.0",
+  "dbRef": "private-temp-root/phase-d.sqlite",
+  "runId": "ea451e64-8684-4924-a3cb-c6601eafb964",
+  "invocation": {
+    "command": "node experiments/tu-2/phase-d-harness.mjs",
+    "arguments": [],
+    "sourceRevision": "849c9d8840a505527d451f62bc046d1a7ce60555"
+  },
+  "config": {
+    "leaseDurationMs": 600,
+    "heartbeatIntervalMs": 150,
+    "gracePeriodMs": 150,
+    "busyTimeoutMs": 2000
+  },
+  "scenarios": {
+    "SUPPLEMENTAL_INITIAL_ACQUIRE_RACE": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-a9862320",
+          "pid": 7999,
+          "syntheticProcessStartIdentity": "7999-1797268429897-00c60e"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-313b021d",
+          "pid": 8000,
+          "syntheticProcessStartIdentity": "8000-1797268429897-790f9c"
+        }
+      },
+      "resA": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268429900,
+        "expiresAt": 1797268430500
+      },
+      "resB": {
+        "ok": false,
+        "reason": "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"
+      },
+      "events": [
+        {
+          "event_id": 1,
+          "project_id": "proj-supplemental-initial-acquire",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-a9862320",
+          "actor_pid": 7999,
+          "actor_synthetic_process_start_identity": "7999-1797268429897-00c60e",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268429900
+        },
+        {
+          "event_id": 2,
+          "project_id": "proj-supplemental-initial-acquire",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-313b021d",
+          "actor_pid": 8000,
+          "actor_synthetic_process_start_identity": "8000-1797268429897-790f9c",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LIVENESS_OBSERVATION_STALE_OR_UNKNOWN\",\"observedOwner\":null,\"currentOwner\":\"A-a9862320\"}",
+          "created_at": 1797268429901
+        }
+      ]
+    },
+    "D1_LIVE_FRESH_HEARTBEAT": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-e9a739ac",
+          "pid": 8001,
+          "syntheticProcessStartIdentity": "8001-1797268429971-c2c3c4"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-c4d8f5a3",
+          "pid": 8002,
+          "syntheticProcessStartIdentity": "8002-1797268429971-ad4d47"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268429973,
+        "expiresAt": 1797268430573
+      },
+      "heartbeatAgeMs": 50,
+      "acqA": {
+        "ok": false,
+        "reason": "OWNER_ALIVE",
+        "currentToken": 1
+      },
+      "events": [
+        {
+          "event_id": 3,
+          "project_id": "proj-d1",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-c4d8f5a3",
+          "actor_pid": 8002,
+          "actor_synthetic_process_start_identity": "8002-1797268429971-ad4d47",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268429973
+        },
+        {
+          "event_id": 4,
+          "project_id": "proj-d1",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-c4d8f5a3",
+          "actor_pid": 8002,
+          "actor_synthetic_process_start_identity": "8002-1797268429971-ad4d47",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_OK",
+          "details": "{\"expiresAt\":1797268430725}",
+          "created_at": 1797268430125
+        },
+        {
+          "event_id": 5,
+          "project_id": "proj-d1",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-e9a739ac",
+          "actor_pid": 8001,
+          "actor_synthetic_process_start_identity": "8001-1797268429971-c2c3c4",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-c4d8f5a3\",\"heartbeatAt\":1797268430125}",
+          "created_at": 1797268430176
+        }
+      ]
+    },
+    "D2_LIVE_OWNER_WITHIN_GRACE": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-d98cfcfe",
+          "pid": 8004,
+          "syntheticProcessStartIdentity": "8004-1797268430274-a79f67"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-a2d5af99",
+          "pid": 8005,
+          "syntheticProcessStartIdentity": "8005-1797268430274-b38e82"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268430276,
+        "expiresAt": 1797268430876
+      },
+      "acqA": {
+        "ok": false,
+        "reason": "OWNER_ALIVE",
+        "currentToken": 1
+      },
+      "heartbeatAgeMs": 653,
+      "events": [
+        {
+          "event_id": 6,
+          "project_id": "proj-d2",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-a2d5af99",
+          "actor_pid": 8005,
+          "actor_synthetic_process_start_identity": "8005-1797268430274-b38e82",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268430277
+        },
+        {
+          "event_id": 7,
+          "project_id": "proj-d2",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-d98cfcfe",
+          "actor_pid": 8004,
+          "actor_synthetic_process_start_identity": "8004-1797268430274-a79f67",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-a2d5af99\",\"heartbeatAt\":1797268430276}",
+          "created_at": 1797268430931
+        }
+      ]
+    },
+    "D3_DEAD_OWNER_RECOVERY": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-e4005d0e",
+          "pid": 8008,
+          "syntheticProcessStartIdentity": "8008-1797268431974-5a8753"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-82058657",
+          "pid": 8006,
+          "syntheticProcessStartIdentity": "8006-1797268431028-28f295"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268431030,
+        "expiresAt": 1797268431630
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797268431976,
+        "expiresAt": 1797268432576
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-286cf7d7",
+        "fencingToken": 2,
+        "commitObservedAt": 1797268431977
+      },
+      "ownerExitObserved": true,
+      "events": [
+        {
+          "event_id": 8,
+          "project_id": "proj-d3",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-82058657",
+          "actor_pid": 8006,
+          "actor_synthetic_process_start_identity": "8006-1797268431028-28f295",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268431031
+        },
+        {
+          "event_id": 9,
+          "project_id": "proj-d3",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-e4005d0e",
+          "actor_pid": 8008,
+          "actor_synthetic_process_start_identity": "8008-1797268431974-5a8753",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-82058657\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268431976
+        },
+        {
+          "event_id": 10,
+          "project_id": "proj-d3",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-e4005d0e",
+          "actor_pid": 8008,
+          "actor_synthetic_process_start_identity": "8008-1797268431974-5a8753",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-286cf7d7\",\"payload\":\"dead-owner-recovered\"}",
+          "created_at": 1797268431977
+        }
+      ]
+    },
+    "D4_REPLACEMENT_AFTER_EXIT": {
+      "status": "PASS",
+      "previousOwner": {
+        "label": "B",
+        "serverInstanceId": "B-93bf5308",
+        "pid": 8009,
+        "syntheticProcessStartIdentity": "8009-1797268432041-f244ed"
+      },
+      "replacement": {
+        "label": "Replacement",
+        "serverInstanceId": "Replacement-26936afd",
+        "pid": 8013,
+        "syntheticProcessStartIdentity": "8013-1797268432980-5424e5"
+      },
+      "previousOwnerExitObserved": true,
+      "previousAcquire": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268432043,
+        "expiresAt": 1797268432643
+      },
+      "replacementAcquire": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797268432983,
+        "expiresAt": 1797268433583
+      },
+      "events": [
+        {
+          "event_id": 11,
+          "project_id": "proj-d4",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-93bf5308",
+          "actor_pid": 8009,
+          "actor_synthetic_process_start_identity": "8009-1797268432041-f244ed",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268432043
+        },
+        {
+          "event_id": 12,
+          "project_id": "proj-d4",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "Replacement-26936afd",
+          "actor_pid": 8013,
+          "actor_synthetic_process_start_identity": "8013-1797268432980-5424e5",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-93bf5308\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268432983
+        }
+      ]
+    },
+    "D6_LIVE_SIBLING_AFTER_TTL": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-79c1b3ea",
+          "pid": 8014,
+          "syntheticProcessStartIdentity": "8014-1797268433049-3e6281"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-c59428d6",
+          "pid": 8015,
+          "syntheticProcessStartIdentity": "8015-1797268433050-9f593e"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268433052,
+        "expiresAt": 1797268433652
+      },
+      "deniedWhileAlive": {
+        "ok": false,
+        "reason": "OWNER_ALIVE",
+        "currentToken": 1
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797268433914,
+        "expiresAt": 1797268434514
+      },
+      "pingB": {
+        "alive": true,
+        "pid": 8015
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "hbB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-df0ec6a0",
+        "fencingToken": 2,
+        "commitObservedAt": 1797268433916
+      },
+      "events": [
+        {
+          "event_id": 13,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-c59428d6",
+          "actor_pid": 8015,
+          "actor_synthetic_process_start_identity": "8015-1797268433050-9f593e",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268433052
+        },
+        {
+          "event_id": 14,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-79c1b3ea",
+          "actor_pid": 8014,
+          "actor_synthetic_process_start_identity": "8014-1797268433049-3e6281",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-c59428d6\",\"heartbeatAt\":1797268433052}",
+          "created_at": 1797268433905
+        },
+        {
+          "event_id": 15,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-79c1b3ea",
+          "actor_pid": 8014,
+          "actor_synthetic_process_start_identity": "8014-1797268433049-3e6281",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-c59428d6\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268433914
+        },
+        {
+          "event_id": 16,
+          "project_id": "proj-d6",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-c59428d6",
+          "actor_pid": 8015,
+          "actor_synthetic_process_start_identity": "8015-1797268433050-9f593e",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-79c1b3ea\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
+          "created_at": 1797268433915
+        },
+        {
+          "event_id": 17,
+          "project_id": "proj-d6",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-c59428d6",
+          "actor_pid": 8015,
+          "actor_synthetic_process_start_identity": "8015-1797268433050-9f593e",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-79c1b3ea\",\"actualToken\":2}",
+          "created_at": 1797268433915
+        },
+        {
+          "event_id": 18,
+          "project_id": "proj-d6",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-79c1b3ea",
+          "actor_pid": 8014,
+          "actor_synthetic_process_start_identity": "8014-1797268433049-3e6281",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-df0ec6a0\",\"payload\":\"valid-d6\"}",
+          "created_at": 1797268433916
+        }
+      ]
+    },
+    "SUPPLEMENTAL_STALE_WRITE_FENCING": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-66db8ebb",
+          "pid": 8016,
+          "syntheticProcessStartIdentity": "8016-1797268434003-6a6911"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-503d6b96",
+          "pid": 8017,
+          "syntheticProcessStartIdentity": "8017-1797268434003-d2a5d9"
+        }
+      },
+      "lateWrites": [
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        },
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        },
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        }
+      ],
+      "persistedCount": 0,
+      "events": [
+        {
+          "event_id": 19,
+          "project_id": "proj-supplemental-stale-write",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-503d6b96",
+          "actor_pid": 8017,
+          "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268434005
+        },
+        {
+          "event_id": 20,
+          "project_id": "proj-supplemental-stale-write",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-66db8ebb",
+          "actor_pid": 8016,
+          "actor_synthetic_process_start_identity": "8016-1797268434003-6a6911",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-503d6b96\",\"heartbeatAt\":1797268434005}",
+          "created_at": 1797268434860
+        },
+        {
+          "event_id": 21,
+          "project_id": "proj-supplemental-stale-write",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-66db8ebb",
+          "actor_pid": 8016,
+          "actor_synthetic_process_start_identity": "8016-1797268434003-6a6911",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-503d6b96\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268434871
+        },
+        {
+          "event_id": 22,
+          "project_id": "proj-supplemental-stale-write",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-503d6b96",
+          "actor_pid": 8017,
+          "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-66db8ebb\",\"actualToken\":2,\"payload\":\"late-0\"}",
+          "created_at": 1797268434871
+        },
+        {
+          "event_id": 23,
+          "project_id": "proj-supplemental-stale-write",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-503d6b96",
+          "actor_pid": 8017,
+          "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-66db8ebb\",\"actualToken\":2,\"payload\":\"late-1\"}",
+          "created_at": 1797268434872
+        },
+        {
+          "event_id": 24,
+          "project_id": "proj-supplemental-stale-write",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-503d6b96",
+          "actor_pid": 8017,
+          "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-66db8ebb\",\"actualToken\":2,\"payload\":\"late-2\"}",
+          "created_at": 1797268434872
+        }
+      ]
+    },
+    "SUPPLEMENTAL_STALE_HEARTBEAT_FENCING": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-6f8ec2e9",
+          "pid": 8018,
+          "syntheticProcessStartIdentity": "8018-1797268434959-a0e964"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-cedb167c",
+          "pid": 8019,
+          "syntheticProcessStartIdentity": "8019-1797268434959-879c27"
+        }
+      },
+      "lateHb": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "events": [
+        {
+          "event_id": 25,
+          "project_id": "proj-supplemental-stale-heartbeat",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-cedb167c",
+          "actor_pid": 8019,
+          "actor_synthetic_process_start_identity": "8019-1797268434959-879c27",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268434961
+        },
+        {
+          "event_id": 26,
+          "project_id": "proj-supplemental-stale-heartbeat",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-6f8ec2e9",
+          "actor_pid": 8018,
+          "actor_synthetic_process_start_identity": "8018-1797268434959-a0e964",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-cedb167c\",\"heartbeatAt\":1797268434961}",
+          "created_at": 1797268435814
+        },
+        {
+          "event_id": 27,
+          "project_id": "proj-supplemental-stale-heartbeat",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-6f8ec2e9",
+          "actor_pid": 8018,
+          "actor_synthetic_process_start_identity": "8018-1797268434959-a0e964",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-cedb167c\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268435825
+        },
+        {
+          "event_id": 28,
+          "project_id": "proj-supplemental-stale-heartbeat",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-cedb167c",
+          "actor_pid": 8019,
+          "actor_synthetic_process_start_identity": "8019-1797268434959-879c27",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-6f8ec2e9\",\"actualToken\":2}",
+          "created_at": 1797268435826
+        }
+      ]
+    },
+    "SUPPLEMENTAL_DEAD_OWNER_RECOVERY_EXISTING_COORDINATOR": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-071d28e5",
+          "pid": 8021,
+          "syntheticProcessStartIdentity": "8021-1797268435913-b67982"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-bd66a8d6",
+          "pid": 8022,
+          "syntheticProcessStartIdentity": "8022-1797268435913-f604ef"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797268435916,
+        "expiresAt": 1797268436516
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797268436771,
+        "expiresAt": 1797268437371
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-fa419692",
+        "fencingToken": 2,
+        "commitObservedAt": 1797268436774
+      },
+      "events": [
+        {
+          "event_id": 29,
+          "project_id": "proj-supplemental-dead-owner-existing-coordinator",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-bd66a8d6",
+          "actor_pid": 8022,
+          "actor_synthetic_process_start_identity": "8022-1797268435913-f604ef",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268435916
+        },
+        {
+          "event_id": 30,
+          "project_id": "proj-supplemental-dead-owner-existing-coordinator",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-071d28e5",
+          "actor_pid": 8021,
+          "actor_synthetic_process_start_identity": "8021-1797268435913-b67982",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-bd66a8d6\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268436772
+        },
+        {
+          "event_id": 31,
+          "project_id": "proj-supplemental-dead-owner-existing-coordinator",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-071d28e5",
+          "actor_pid": 8021,
+          "actor_synthetic_process_start_identity": "8021-1797268435913-b67982",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-fa419692\",\"payload\":\"after-kill\"}",
+          "created_at": 1797268436774
+        }
+      ]
+    },
+    "SUPPLEMENTAL_CONCURRENT_RECOVERY": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-90a8cbf2",
+          "pid": 8023,
+          "syntheticProcessStartIdentity": "8023-1797268436870-30a3a8"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-58a61f33",
+          "pid": 8024,
+          "syntheticProcessStartIdentity": "8024-1797268436870-1403de"
+        },
+        "C": {
+          "label": "C",
+          "serverInstanceId": "C-6be2e6e1",
+          "pid": 8025,
+          "syntheticProcessStartIdentity": "8025-1797268436870-f7e649"
+        }
+      },
+      "resA": {
+        "ok": false,
+        "reason": "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"
+      },
+      "resC": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797268437727,
+        "expiresAt": 1797268438327
+      },
+      "events": [
+        {
+          "event_id": 32,
+          "project_id": "proj-supplemental-concurrent-recovery",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-58a61f33",
+          "actor_pid": 8024,
+          "actor_synthetic_process_start_identity": "8024-1797268436870-1403de",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797268436873
+        },
+        {
+          "event_id": 33,
+          "project_id": "proj-supplemental-concurrent-recovery",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "C-6be2e6e1",
+          "actor_pid": 8025,
+          "actor_synthetic_process_start_identity": "8025-1797268436870-f7e649",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-58a61f33\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797268437727
+        },
+        {
+          "event_id": 34,
+          "project_id": "proj-supplemental-concurrent-recovery",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-90a8cbf2",
+          "actor_pid": 8023,
+          "actor_synthetic_process_start_identity": "8023-1797268436870-30a3a8",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LIVENESS_OBSERVATION_STALE_OR_UNKNOWN\",\"observedOwner\":\"B-58a61f33\",\"currentOwner\":\"C-6be2e6e1\"}",
+          "created_at": 1797268437731
+        }
+      ]
+    }
+  },
+  "verdict": "FAIL",
+  "executionStatus": "FAILED",
+  "failure": {
+    "message": "ASSERTION FAILED: D8-A: stale heartbeat snapshot must never authorize takeover",
+    "workerDiagnostics": null
+  },
+  "ipcDiagnostics": {
+    "totalSpawned": 23,
+    "readyCount": 23,
+    "activeCount": 0,
+    "allWorkersReachedReady": true,
+    "workers": [
+      {
+        "workerId": "A-1",
+        "label": "A",
+        "pid": 7999,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:49.835Z",
+        "spawnedAt": "2026-12-14T17:13:49.836Z",
+        "ipcOpenAt": "2026-12-14T17:13:49.836Z",
+        "readyAt": "2026-12-14T17:13:49.899Z",
+        "ipcClosedAt": "2026-12-14T17:13:49.903Z",
+        "disconnectedAt": "2026-12-14T17:13:49.903Z",
+        "exitedAt": "2026-12-14T17:13:49.906Z",
+        "closedAt": "2026-12-14T17:13:49.906Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:49.899Z",
+            "completedAt": "2026-12-14T17:13:49.900Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:49.900Z",
+            "completedAt": "2026-12-14T17:13:49.900Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:49.902Z",
+            "completedAt": "2026-12-14T17:13:49.902Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:49.835Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:49.836Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 7999
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:49.836Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 7999
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:49.899Z",
+            "elapsedMs": 64,
+            "type": "ready",
+            "pid": 7999,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:49.899Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:49.900Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:49.900Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:49.900Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:49.902Z",
+            "elapsedMs": 67,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:49.902Z",
+            "elapsedMs": 67,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:49.903Z",
+            "elapsedMs": 68,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:49.906Z",
+            "elapsedMs": 71,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:49.906Z",
+            "elapsedMs": 71,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-2",
+        "label": "B",
+        "pid": 8000,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:49.836Z",
+        "spawnedAt": "2026-12-14T17:13:49.836Z",
+        "ipcOpenAt": "2026-12-14T17:13:49.836Z",
+        "readyAt": "2026-12-14T17:13:49.899Z",
+        "ipcClosedAt": "2026-12-14T17:13:49.907Z",
+        "disconnectedAt": "2026-12-14T17:13:49.907Z",
+        "exitedAt": "2026-12-14T17:13:49.908Z",
+        "closedAt": "2026-12-14T17:13:49.908Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:49.899Z",
+            "completedAt": "2026-12-14T17:13:49.900Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:49.900Z",
+            "completedAt": "2026-12-14T17:13:49.902Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:49.906Z",
+            "completedAt": "2026-12-14T17:13:49.906Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:49.836Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:49.836Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8000
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:49.836Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8000
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:49.899Z",
+            "elapsedMs": 63,
+            "type": "ready",
+            "pid": 8000,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:49.899Z",
+            "elapsedMs": 63,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:49.900Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:49.900Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:49.902Z",
+            "elapsedMs": 66,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:49.906Z",
+            "elapsedMs": 70,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:49.906Z",
+            "elapsedMs": 70,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:49.907Z",
+            "elapsedMs": 71,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 72,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 72,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-3",
+        "label": "A",
+        "pid": 8001,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:49.908Z",
+        "spawnedAt": "2026-12-14T17:13:49.908Z",
+        "ipcOpenAt": "2026-12-14T17:13:49.908Z",
+        "readyAt": "2026-12-14T17:13:49.973Z",
+        "ipcClosedAt": "2026-12-14T17:13:50.183Z",
+        "disconnectedAt": "2026-12-14T17:13:50.183Z",
+        "exitedAt": "2026-12-14T17:13:50.183Z",
+        "closedAt": "2026-12-14T17:13:50.183Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:49.973Z",
+            "completedAt": "2026-12-14T17:13:49.973Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:50.176Z",
+            "completedAt": "2026-12-14T17:13:50.177Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:50.177Z",
+            "completedAt": "2026-12-14T17:13:50.178Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8001
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8001
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "ready",
+            "pid": 8001,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:50.176Z",
+            "elapsedMs": 268,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:50.177Z",
+            "elapsedMs": 269,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:50.177Z",
+            "elapsedMs": 269,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:50.178Z",
+            "elapsedMs": 270,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:50.183Z",
+            "elapsedMs": 275,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:50.183Z",
+            "elapsedMs": 275,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:50.183Z",
+            "elapsedMs": 275,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-4",
+        "label": "B",
+        "pid": 8002,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:49.908Z",
+        "spawnedAt": "2026-12-14T17:13:49.908Z",
+        "ipcOpenAt": "2026-12-14T17:13:49.908Z",
+        "readyAt": "2026-12-14T17:13:49.973Z",
+        "ipcClosedAt": "2026-12-14T17:13:50.186Z",
+        "disconnectedAt": "2026-12-14T17:13:50.186Z",
+        "exitedAt": "2026-12-14T17:13:50.186Z",
+        "closedAt": "2026-12-14T17:13:50.186Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:49.973Z",
+            "completedAt": "2026-12-14T17:13:49.973Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:49.973Z",
+            "completedAt": "2026-12-14T17:13:49.974Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "START_HEARTBEAT",
+            "sentAt": "2026-12-14T17:13:49.974Z",
+            "completedAt": "2026-12-14T17:13:49.974Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "STOP_HEARTBEAT",
+            "sentAt": "2026-12-14T17:13:50.177Z",
+            "completedAt": "2026-12-14T17:13:50.177Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 5,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:50.183Z",
+            "completedAt": "2026-12-14T17:13:50.183Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8002
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:49.908Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8002
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "ready",
+            "pid": 8002,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:49.973Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:49.974Z",
+            "elapsedMs": 66,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:49.974Z",
+            "elapsedMs": 66,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "START_HEARTBEAT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:49.974Z",
+            "elapsedMs": 66,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "START_HEARTBEAT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:50.177Z",
+            "elapsedMs": 269,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "STOP_HEARTBEAT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:50.177Z",
+            "elapsedMs": 269,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "STOP_HEARTBEAT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:50.183Z",
+            "elapsedMs": 275,
+            "type": "request_sent",
+            "id": 5,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:50.183Z",
+            "elapsedMs": 275,
+            "type": "request_response",
+            "id": 5,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:50.186Z",
+            "elapsedMs": 278,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 16,
+            "at": "2026-12-14T17:13:50.186Z",
+            "elapsedMs": 278,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 17,
+            "at": "2026-12-14T17:13:50.186Z",
+            "elapsedMs": 278,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-5",
+        "label": "A",
+        "pid": 8004,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:50.187Z",
+        "spawnedAt": "2026-12-14T17:13:50.189Z",
+        "ipcOpenAt": "2026-12-14T17:13:50.189Z",
+        "readyAt": "2026-12-14T17:13:50.275Z",
+        "ipcClosedAt": "2026-12-14T17:13:50.939Z",
+        "disconnectedAt": "2026-12-14T17:13:50.939Z",
+        "exitedAt": "2026-12-14T17:13:50.939Z",
+        "closedAt": "2026-12-14T17:13:50.940Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:50.275Z",
+            "completedAt": "2026-12-14T17:13:50.276Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:50.929Z",
+            "completedAt": "2026-12-14T17:13:50.933Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:50.933Z",
+            "completedAt": "2026-12-14T17:13:50.934Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:50.187Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:50.189Z",
+            "elapsedMs": 2,
+            "type": "spawn",
+            "pid": 8004
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:50.189Z",
+            "elapsedMs": 2,
+            "type": "ipc_open",
+            "pid": 8004
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:50.275Z",
+            "elapsedMs": 88,
+            "type": "ready",
+            "pid": 8004,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:50.275Z",
+            "elapsedMs": 88,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:50.276Z",
+            "elapsedMs": 89,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:50.929Z",
+            "elapsedMs": 742,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:50.933Z",
+            "elapsedMs": 746,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:50.933Z",
+            "elapsedMs": 746,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:50.934Z",
+            "elapsedMs": 747,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:50.939Z",
+            "elapsedMs": 752,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:50.939Z",
+            "elapsedMs": 752,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:50.940Z",
+            "elapsedMs": 753,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-6",
+        "label": "B",
+        "pid": 8005,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:50.188Z",
+        "spawnedAt": "2026-12-14T17:13:50.189Z",
+        "ipcOpenAt": "2026-12-14T17:13:50.189Z",
+        "readyAt": "2026-12-14T17:13:50.275Z",
+        "ipcClosedAt": "2026-12-14T17:13:50.943Z",
+        "disconnectedAt": "2026-12-14T17:13:50.943Z",
+        "exitedAt": "2026-12-14T17:13:50.943Z",
+        "closedAt": "2026-12-14T17:13:50.944Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:50.275Z",
+            "completedAt": "2026-12-14T17:13:50.276Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:50.276Z",
+            "completedAt": "2026-12-14T17:13:50.277Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:50.940Z",
+            "completedAt": "2026-12-14T17:13:50.940Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:50.188Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:50.189Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8005
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:50.189Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8005
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:50.275Z",
+            "elapsedMs": 87,
+            "type": "ready",
+            "pid": 8005,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:50.275Z",
+            "elapsedMs": 87,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:50.276Z",
+            "elapsedMs": 88,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:50.276Z",
+            "elapsedMs": 88,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:50.277Z",
+            "elapsedMs": 89,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:50.940Z",
+            "elapsedMs": 752,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:50.940Z",
+            "elapsedMs": 752,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:50.943Z",
+            "elapsedMs": 755,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:50.944Z",
+            "elapsedMs": 756,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:50.944Z",
+            "elapsedMs": 756,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-7",
+        "label": "B",
+        "pid": 8006,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:50.944Z",
+        "spawnedAt": "2026-12-14T17:13:50.945Z",
+        "ipcOpenAt": "2026-12-14T17:13:50.945Z",
+        "readyAt": "2026-12-14T17:13:51.030Z",
+        "ipcClosedAt": "2026-12-14T17:13:51.033Z",
+        "disconnectedAt": "2026-12-14T17:13:51.033Z",
+        "exitedAt": "2026-12-14T17:13:51.033Z",
+        "closedAt": "2026-12-14T17:13:51.033Z",
+        "exitCode": null,
+        "signal": "SIGKILL",
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:51.030Z",
+            "completedAt": "2026-12-14T17:13:51.030Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:51.030Z",
+            "completedAt": "2026-12-14T17:13:51.031Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:50.944Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:50.945Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8006
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:50.945Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8006
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:51.030Z",
+            "elapsedMs": 86,
+            "type": "ready",
+            "pid": 8006,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:51.030Z",
+            "elapsedMs": 86,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:51.030Z",
+            "elapsedMs": 86,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:51.030Z",
+            "elapsedMs": 86,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:51.031Z",
+            "elapsedMs": 87,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:51.033Z",
+            "elapsedMs": 89,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:51.033Z",
+            "elapsedMs": 89,
+            "type": "exit",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:51.033Z",
+            "elapsedMs": 89,
+            "type": "close",
+            "code": null,
+            "signal": "SIGKILL"
+          }
+        ]
+      },
+      {
+        "workerId": "A-8",
+        "label": "A",
+        "pid": 8008,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:51.884Z",
+        "spawnedAt": "2026-12-14T17:13:51.886Z",
+        "ipcOpenAt": "2026-12-14T17:13:51.886Z",
+        "readyAt": "2026-12-14T17:13:51.976Z",
+        "ipcClosedAt": "2026-12-14T17:13:51.980Z",
+        "disconnectedAt": "2026-12-14T17:13:51.980Z",
+        "exitedAt": "2026-12-14T17:13:51.980Z",
+        "closedAt": "2026-12-14T17:13:51.980Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:51.976Z",
+            "completedAt": "2026-12-14T17:13:51.976Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:51.976Z",
+            "completedAt": "2026-12-14T17:13:51.977Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "WRITE",
+            "sentAt": "2026-12-14T17:13:51.977Z",
+            "completedAt": "2026-12-14T17:13:51.977Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:51.977Z",
+            "completedAt": "2026-12-14T17:13:51.978Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:51.884Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:51.886Z",
+            "elapsedMs": 2,
+            "type": "spawn",
+            "pid": 8008
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:51.886Z",
+            "elapsedMs": 2,
+            "type": "ipc_open",
+            "pid": 8008
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:51.976Z",
+            "elapsedMs": 92,
+            "type": "ready",
+            "pid": 8008,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:51.976Z",
+            "elapsedMs": 92,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:51.976Z",
+            "elapsedMs": 92,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:51.976Z",
+            "elapsedMs": 92,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:51.977Z",
+            "elapsedMs": 93,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:51.977Z",
+            "elapsedMs": 93,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "WRITE"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:51.977Z",
+            "elapsedMs": 93,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "WRITE"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:51.977Z",
+            "elapsedMs": 93,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:51.978Z",
+            "elapsedMs": 94,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:51.980Z",
+            "elapsedMs": 96,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:51.980Z",
+            "elapsedMs": 96,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:51.980Z",
+            "elapsedMs": 96,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-9",
+        "label": "B",
+        "pid": 8009,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:51.980Z",
+        "spawnedAt": "2026-12-14T17:13:51.980Z",
+        "ipcOpenAt": "2026-12-14T17:13:51.980Z",
+        "readyAt": "2026-12-14T17:13:52.042Z",
+        "ipcClosedAt": "2026-12-14T17:13:52.045Z",
+        "disconnectedAt": "2026-12-14T17:13:52.045Z",
+        "exitedAt": "2026-12-14T17:13:52.045Z",
+        "closedAt": "2026-12-14T17:13:52.045Z",
+        "exitCode": null,
+        "signal": "SIGKILL",
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:52.042Z",
+            "completedAt": "2026-12-14T17:13:52.043Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:52.043Z",
+            "completedAt": "2026-12-14T17:13:52.044Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:51.980Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:51.980Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8009
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:51.980Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8009
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:52.042Z",
+            "elapsedMs": 62,
+            "type": "ready",
+            "pid": 8009,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:52.042Z",
+            "elapsedMs": 62,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:52.043Z",
+            "elapsedMs": 63,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:52.043Z",
+            "elapsedMs": 63,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:52.044Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:52.045Z",
+            "elapsedMs": 65,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:52.045Z",
+            "elapsedMs": 65,
+            "type": "exit",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:52.045Z",
+            "elapsedMs": 65,
+            "type": "close",
+            "code": null,
+            "signal": "SIGKILL"
+          }
+        ]
+      },
+      {
+        "workerId": "Replacement-10",
+        "label": "Replacement",
+        "pid": 8013,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "Replacement"
+        ],
+        "createdAt": "2026-12-14T17:13:52.896Z",
+        "spawnedAt": "2026-12-14T17:13:52.897Z",
+        "ipcOpenAt": "2026-12-14T17:13:52.897Z",
+        "readyAt": "2026-12-14T17:13:52.982Z",
+        "ipcClosedAt": "2026-12-14T17:13:52.985Z",
+        "disconnectedAt": "2026-12-14T17:13:52.985Z",
+        "exitedAt": "2026-12-14T17:13:52.985Z",
+        "closedAt": "2026-12-14T17:13:52.986Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:52.982Z",
+            "completedAt": "2026-12-14T17:13:52.982Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:52.983Z",
+            "completedAt": "2026-12-14T17:13:52.984Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:52.984Z",
+            "completedAt": "2026-12-14T17:13:52.984Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:52.896Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "Replacement",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "Replacement"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:52.897Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8013
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:52.897Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8013
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:52.982Z",
+            "elapsedMs": 86,
+            "type": "ready",
+            "pid": 8013,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:52.982Z",
+            "elapsedMs": 86,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:52.982Z",
+            "elapsedMs": 86,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:52.983Z",
+            "elapsedMs": 87,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:52.984Z",
+            "elapsedMs": 88,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:52.984Z",
+            "elapsedMs": 88,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:52.984Z",
+            "elapsedMs": 88,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:52.985Z",
+            "elapsedMs": 89,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:52.985Z",
+            "elapsedMs": 89,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 90,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-11",
+        "label": "A",
+        "pid": 8014,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:52.986Z",
+        "spawnedAt": "2026-12-14T17:13:52.986Z",
+        "ipcOpenAt": "2026-12-14T17:13:52.986Z",
+        "readyAt": "2026-12-14T17:13:53.051Z",
+        "ipcClosedAt": "2026-12-14T17:13:53.920Z",
+        "disconnectedAt": "2026-12-14T17:13:53.920Z",
+        "exitedAt": "2026-12-14T17:13:53.921Z",
+        "closedAt": "2026-12-14T17:13:53.922Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:53.051Z",
+            "completedAt": "2026-12-14T17:13:53.051Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:53.903Z",
+            "completedAt": "2026-12-14T17:13:53.907Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:53.913Z",
+            "completedAt": "2026-12-14T17:13:53.914Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "WRITE",
+            "sentAt": "2026-12-14T17:13:53.916Z",
+            "completedAt": "2026-12-14T17:13:53.916Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 5,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:53.916Z",
+            "completedAt": "2026-12-14T17:13:53.917Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8014
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8014
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:53.051Z",
+            "elapsedMs": 65,
+            "type": "ready",
+            "pid": 8014,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:53.051Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:53.051Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:53.904Z",
+            "elapsedMs": 918,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:53.907Z",
+            "elapsedMs": 921,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:53.913Z",
+            "elapsedMs": 927,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:53.914Z",
+            "elapsedMs": 928,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:53.916Z",
+            "elapsedMs": 930,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "WRITE"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:53.916Z",
+            "elapsedMs": 930,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "WRITE"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:53.916Z",
+            "elapsedMs": 930,
+            "type": "request_sent",
+            "id": 5,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:53.917Z",
+            "elapsedMs": 931,
+            "type": "request_response",
+            "id": 5,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:53.920Z",
+            "elapsedMs": 934,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 16,
+            "at": "2026-12-14T17:13:53.921Z",
+            "elapsedMs": 935,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 17,
+            "at": "2026-12-14T17:13:53.922Z",
+            "elapsedMs": 936,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-12",
+        "label": "B",
+        "pid": 8015,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:52.986Z",
+        "spawnedAt": "2026-12-14T17:13:52.986Z",
+        "ipcOpenAt": "2026-12-14T17:13:52.986Z",
+        "readyAt": "2026-12-14T17:13:53.051Z",
+        "ipcClosedAt": "2026-12-14T17:13:53.913Z",
+        "disconnectedAt": "2026-12-14T17:13:53.913Z",
+        "exitedAt": "2026-12-14T17:13:53.913Z",
+        "closedAt": "2026-12-14T17:13:53.913Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:53.051Z",
+            "completedAt": "2026-12-14T17:13:53.052Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:53.052Z",
+            "completedAt": "2026-12-14T17:13:53.052Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "PING",
+            "sentAt": "2026-12-14T17:13:53.907Z",
+            "completedAt": "2026-12-14T17:13:53.907Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:53.907Z",
+            "completedAt": "2026-12-14T17:13:53.908Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8015
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:52.986Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8015
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:53.051Z",
+            "elapsedMs": 65,
+            "type": "ready",
+            "pid": 8015,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:53.051Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:53.052Z",
+            "elapsedMs": 66,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:53.052Z",
+            "elapsedMs": 66,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:53.052Z",
+            "elapsedMs": 66,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:53.907Z",
+            "elapsedMs": 921,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "PING"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:53.907Z",
+            "elapsedMs": 921,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "PING"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:53.907Z",
+            "elapsedMs": 921,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:53.908Z",
+            "elapsedMs": 922,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:53.913Z",
+            "elapsedMs": 927,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:53.913Z",
+            "elapsedMs": 927,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:53.913Z",
+            "elapsedMs": 927,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-13",
+        "label": "A",
+        "pid": 8016,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:53.921Z",
+        "spawnedAt": "2026-12-14T17:13:53.922Z",
+        "ipcOpenAt": "2026-12-14T17:13:53.922Z",
+        "readyAt": "2026-12-14T17:13:54.005Z",
+        "ipcClosedAt": "2026-12-14T17:13:54.877Z",
+        "disconnectedAt": "2026-12-14T17:13:54.877Z",
+        "exitedAt": "2026-12-14T17:13:54.877Z",
+        "closedAt": "2026-12-14T17:13:54.877Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:54.005Z",
+            "completedAt": "2026-12-14T17:13:54.005Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:54.858Z",
+            "completedAt": "2026-12-14T17:13:54.862Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:54.871Z",
+            "completedAt": "2026-12-14T17:13:54.871Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:54.872Z",
+            "completedAt": "2026-12-14T17:13:54.873Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:53.921Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:53.922Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8016
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:53.922Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8016
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:54.005Z",
+            "elapsedMs": 84,
+            "type": "ready",
+            "pid": 8016,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:54.005Z",
+            "elapsedMs": 84,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:54.005Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:54.858Z",
+            "elapsedMs": 937,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:54.862Z",
+            "elapsedMs": 941,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:54.871Z",
+            "elapsedMs": 950,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:54.871Z",
+            "elapsedMs": 950,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:54.872Z",
+            "elapsedMs": 951,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:54.873Z",
+            "elapsedMs": 952,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:54.877Z",
+            "elapsedMs": 956,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:54.877Z",
+            "elapsedMs": 956,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:54.877Z",
+            "elapsedMs": 956,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-14",
+        "label": "B",
+        "pid": 8017,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:53.922Z",
+        "spawnedAt": "2026-12-14T17:13:53.922Z",
+        "ipcOpenAt": "2026-12-14T17:13:53.922Z",
+        "readyAt": "2026-12-14T17:13:54.004Z",
+        "ipcClosedAt": "2026-12-14T17:13:54.870Z",
+        "disconnectedAt": "2026-12-14T17:13:54.870Z",
+        "exitedAt": "2026-12-14T17:13:54.870Z",
+        "closedAt": "2026-12-14T17:13:54.871Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:54.004Z",
+            "completedAt": "2026-12-14T17:13:54.005Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:54.005Z",
+            "completedAt": "2026-12-14T17:13:54.006Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:54.862Z",
+            "completedAt": "2026-12-14T17:13:54.863Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:53.922Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:53.922Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8017
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:53.922Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8017
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:54.004Z",
+            "elapsedMs": 82,
+            "type": "ready",
+            "pid": 8017,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:54.004Z",
+            "elapsedMs": 82,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:54.005Z",
+            "elapsedMs": 83,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:54.005Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:54.006Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:54.862Z",
+            "elapsedMs": 940,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:54.863Z",
+            "elapsedMs": 941,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:54.870Z",
+            "elapsedMs": 948,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:54.870Z",
+            "elapsedMs": 948,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:54.871Z",
+            "elapsedMs": 949,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-15",
+        "label": "A",
+        "pid": 8018,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:54.877Z",
+        "spawnedAt": "2026-12-14T17:13:54.878Z",
+        "ipcOpenAt": "2026-12-14T17:13:54.878Z",
+        "readyAt": "2026-12-14T17:13:54.960Z",
+        "ipcClosedAt": "2026-12-14T17:13:55.831Z",
+        "disconnectedAt": "2026-12-14T17:13:55.831Z",
+        "exitedAt": "2026-12-14T17:13:55.831Z",
+        "closedAt": "2026-12-14T17:13:55.832Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:54.960Z",
+            "completedAt": "2026-12-14T17:13:54.961Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:55.812Z",
+            "completedAt": "2026-12-14T17:13:55.816Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:55.825Z",
+            "completedAt": "2026-12-14T17:13:55.826Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:55.826Z",
+            "completedAt": "2026-12-14T17:13:55.827Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:54.877Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:54.878Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8018
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:54.878Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8018
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:54.960Z",
+            "elapsedMs": 83,
+            "type": "ready",
+            "pid": 8018,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:54.960Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:54.961Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:55.813Z",
+            "elapsedMs": 936,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:55.816Z",
+            "elapsedMs": 939,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:55.825Z",
+            "elapsedMs": 948,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:55.826Z",
+            "elapsedMs": 949,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:55.826Z",
+            "elapsedMs": 949,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:55.827Z",
+            "elapsedMs": 950,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:55.831Z",
+            "elapsedMs": 954,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:55.831Z",
+            "elapsedMs": 954,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:55.832Z",
+            "elapsedMs": 955,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-16",
+        "label": "B",
+        "pid": 8019,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:54.878Z",
+        "spawnedAt": "2026-12-14T17:13:54.878Z",
+        "ipcOpenAt": "2026-12-14T17:13:54.878Z",
+        "readyAt": "2026-12-14T17:13:54.960Z",
+        "ipcClosedAt": "2026-12-14T17:13:55.825Z",
+        "disconnectedAt": "2026-12-14T17:13:55.825Z",
+        "exitedAt": "2026-12-14T17:13:55.825Z",
+        "closedAt": "2026-12-14T17:13:55.825Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:54.960Z",
+            "completedAt": "2026-12-14T17:13:54.961Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:54.961Z",
+            "completedAt": "2026-12-14T17:13:54.962Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:55.816Z",
+            "completedAt": "2026-12-14T17:13:55.817Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:54.878Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:54.878Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8019
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:54.878Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8019
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:54.960Z",
+            "elapsedMs": 82,
+            "type": "ready",
+            "pid": 8019,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:54.960Z",
+            "elapsedMs": 82,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:54.961Z",
+            "elapsedMs": 83,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:54.961Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:54.962Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:55.816Z",
+            "elapsedMs": 938,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:55.817Z",
+            "elapsedMs": 939,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:55.825Z",
+            "elapsedMs": 947,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:55.825Z",
+            "elapsedMs": 947,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:55.825Z",
+            "elapsedMs": 947,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-17",
+        "label": "A",
+        "pid": 8021,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:55.831Z",
+        "spawnedAt": "2026-12-14T17:13:55.832Z",
+        "ipcOpenAt": "2026-12-14T17:13:55.832Z",
+        "readyAt": "2026-12-14T17:13:55.915Z",
+        "ipcClosedAt": "2026-12-14T17:13:56.783Z",
+        "disconnectedAt": "2026-12-14T17:13:56.783Z",
+        "exitedAt": "2026-12-14T17:13:56.783Z",
+        "closedAt": "2026-12-14T17:13:56.783Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:55.915Z",
+            "completedAt": "2026-12-14T17:13:55.915Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:56.770Z",
+            "completedAt": "2026-12-14T17:13:56.773Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "WRITE",
+            "sentAt": "2026-12-14T17:13:56.774Z",
+            "completedAt": "2026-12-14T17:13:56.775Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:56.775Z",
+            "completedAt": "2026-12-14T17:13:56.775Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:55.831Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:55.832Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8021
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:55.832Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8021
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 84,
+            "type": "ready",
+            "pid": 8021,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 84,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:56.770Z",
+            "elapsedMs": 939,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:56.773Z",
+            "elapsedMs": 942,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:56.774Z",
+            "elapsedMs": 943,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "WRITE"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:56.775Z",
+            "elapsedMs": 944,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "WRITE"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:56.775Z",
+            "elapsedMs": 944,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:56.775Z",
+            "elapsedMs": 944,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:56.783Z",
+            "elapsedMs": 952,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:56.783Z",
+            "elapsedMs": 952,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:56.783Z",
+            "elapsedMs": 952,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-18",
+        "label": "B",
+        "pid": 8022,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:55.832Z",
+        "spawnedAt": "2026-12-14T17:13:55.832Z",
+        "ipcOpenAt": "2026-12-14T17:13:55.832Z",
+        "readyAt": "2026-12-14T17:13:55.915Z",
+        "ipcClosedAt": "2026-12-14T17:13:55.918Z",
+        "disconnectedAt": "2026-12-14T17:13:55.918Z",
+        "exitedAt": "2026-12-14T17:13:55.918Z",
+        "closedAt": "2026-12-14T17:13:55.918Z",
+        "exitCode": null,
+        "signal": "SIGKILL",
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:55.915Z",
+            "completedAt": "2026-12-14T17:13:55.915Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:55.915Z",
+            "completedAt": "2026-12-14T17:13:55.916Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:55.832Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:55.832Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8022
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:55.832Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8022
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 83,
+            "type": "ready",
+            "pid": 8022,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 83,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:55.915Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:55.916Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:55.918Z",
+            "elapsedMs": 86,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:55.918Z",
+            "elapsedMs": 86,
+            "type": "exit",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:55.918Z",
+            "elapsedMs": 86,
+            "type": "close",
+            "code": null,
+            "signal": "SIGKILL"
+          }
+        ]
+      },
+      {
+        "workerId": "A-19",
+        "label": "A",
+        "pid": 8023,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:56.783Z",
+        "spawnedAt": "2026-12-14T17:13:56.786Z",
+        "ipcOpenAt": "2026-12-14T17:13:56.786Z",
+        "readyAt": "2026-12-14T17:13:56.872Z",
+        "ipcClosedAt": "2026-12-14T17:13:57.740Z",
+        "disconnectedAt": "2026-12-14T17:13:57.740Z",
+        "exitedAt": "2026-12-14T17:13:57.740Z",
+        "closedAt": "2026-12-14T17:13:57.740Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:56.872Z",
+            "completedAt": "2026-12-14T17:13:56.872Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:57.726Z",
+            "completedAt": "2026-12-14T17:13:57.732Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:57.732Z",
+            "completedAt": "2026-12-14T17:13:57.732Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:56.783Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:56.786Z",
+            "elapsedMs": 3,
+            "type": "spawn",
+            "pid": 8023
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:56.786Z",
+            "elapsedMs": 3,
+            "type": "ipc_open",
+            "pid": 8023
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:56.872Z",
+            "elapsedMs": 89,
+            "type": "ready",
+            "pid": 8023,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:56.872Z",
+            "elapsedMs": 89,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:56.872Z",
+            "elapsedMs": 89,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:57.726Z",
+            "elapsedMs": 943,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:57.732Z",
+            "elapsedMs": 949,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:57.732Z",
+            "elapsedMs": 949,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:57.732Z",
+            "elapsedMs": 949,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:57.740Z",
+            "elapsedMs": 957,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:57.740Z",
+            "elapsedMs": 957,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:57.740Z",
+            "elapsedMs": 957,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-20",
+        "label": "B",
+        "pid": 8024,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:56.784Z",
+        "spawnedAt": "2026-12-14T17:13:56.786Z",
+        "ipcOpenAt": "2026-12-14T17:13:56.786Z",
+        "readyAt": "2026-12-14T17:13:56.871Z",
+        "ipcClosedAt": "2026-12-14T17:13:56.875Z",
+        "disconnectedAt": "2026-12-14T17:13:56.875Z",
+        "exitedAt": "2026-12-14T17:13:56.875Z",
+        "closedAt": "2026-12-14T17:13:56.875Z",
+        "exitCode": null,
+        "signal": "SIGKILL",
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:56.871Z",
+            "completedAt": "2026-12-14T17:13:56.872Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:56.872Z",
+            "completedAt": "2026-12-14T17:13:56.873Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:56.784Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:56.786Z",
+            "elapsedMs": 2,
+            "type": "spawn",
+            "pid": 8024
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:56.786Z",
+            "elapsedMs": 2,
+            "type": "ipc_open",
+            "pid": 8024
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:56.871Z",
+            "elapsedMs": 87,
+            "type": "ready",
+            "pid": 8024,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:56.871Z",
+            "elapsedMs": 87,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:56.872Z",
+            "elapsedMs": 88,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:56.872Z",
+            "elapsedMs": 88,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:56.873Z",
+            "elapsedMs": 89,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:56.875Z",
+            "elapsedMs": 91,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:56.875Z",
+            "elapsedMs": 91,
+            "type": "exit",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:56.875Z",
+            "elapsedMs": 91,
+            "type": "close",
+            "code": null,
+            "signal": "SIGKILL"
+          }
+        ]
+      },
+      {
+        "workerId": "C-21",
+        "label": "C",
+        "pid": 8025,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "C"
+        ],
+        "createdAt": "2026-12-14T17:13:56.785Z",
+        "spawnedAt": "2026-12-14T17:13:56.786Z",
+        "ipcOpenAt": "2026-12-14T17:13:56.786Z",
+        "readyAt": "2026-12-14T17:13:56.871Z",
+        "ipcClosedAt": "2026-12-14T17:13:57.745Z",
+        "disconnectedAt": "2026-12-14T17:13:57.745Z",
+        "exitedAt": "2026-12-14T17:13:57.746Z",
+        "closedAt": "2026-12-14T17:13:57.746Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:56.871Z",
+            "completedAt": "2026-12-14T17:13:56.872Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:57.726Z",
+            "completedAt": "2026-12-14T17:13:57.728Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:57.740Z",
+            "completedAt": "2026-12-14T17:13:57.741Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:56.785Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "C",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "C"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:56.786Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8025
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:56.786Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8025
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:56.871Z",
+            "elapsedMs": 86,
+            "type": "ready",
+            "pid": 8025,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:56.871Z",
+            "elapsedMs": 86,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:56.872Z",
+            "elapsedMs": 87,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:57.726Z",
+            "elapsedMs": 941,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:57.728Z",
+            "elapsedMs": 943,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:57.740Z",
+            "elapsedMs": 955,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:57.741Z",
+            "elapsedMs": 956,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:57.745Z",
+            "elapsedMs": 960,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:57.746Z",
+            "elapsedMs": 961,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:57.746Z",
+            "elapsedMs": 961,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "A-22",
+        "label": "A",
+        "pid": 8029,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "A"
+        ],
+        "createdAt": "2026-12-14T17:13:57.746Z",
+        "spawnedAt": "2026-12-14T17:13:57.747Z",
+        "ipcOpenAt": "2026-12-14T17:13:57.747Z",
+        "readyAt": "2026-12-14T17:13:57.829Z",
+        "ipcClosedAt": "2026-12-14T17:13:57.833Z",
+        "disconnectedAt": "2026-12-14T17:13:57.833Z",
+        "exitedAt": "2026-12-14T17:13:57.833Z",
+        "closedAt": "2026-12-14T17:13:57.833Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:57.829Z",
+            "completedAt": "2026-12-14T17:13:57.829Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:57.831Z",
+            "completedAt": "2026-12-14T17:13:57.831Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:57.831Z",
+            "completedAt": "2026-12-14T17:13:57.831Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:57.746Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:57.747Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 8029
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:57.747Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 8029
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:57.829Z",
+            "elapsedMs": 83,
+            "type": "ready",
+            "pid": 8029,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:57.829Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:57.829Z",
+            "elapsedMs": 83,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:57.831Z",
+            "elapsedMs": 85,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:57.831Z",
+            "elapsedMs": 85,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:57.831Z",
+            "elapsedMs": 85,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:57.831Z",
+            "elapsedMs": 85,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:57.833Z",
+            "elapsedMs": 87,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:57.833Z",
+            "elapsedMs": 87,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:57.833Z",
+            "elapsedMs": 87,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "B-23",
+        "label": "B",
+        "pid": 8030,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "B"
+        ],
+        "createdAt": "2026-12-14T17:13:57.747Z",
+        "spawnedAt": "2026-12-14T17:13:57.747Z",
+        "ipcOpenAt": "2026-12-14T17:13:57.747Z",
+        "readyAt": "2026-12-14T17:13:57.829Z",
+        "ipcClosedAt": "2026-12-14T17:13:57.834Z",
+        "disconnectedAt": "2026-12-14T17:13:57.834Z",
+        "exitedAt": "2026-12-14T17:13:57.834Z",
+        "closedAt": "2026-12-14T17:13:57.834Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T17:13:57.829Z",
+            "completedAt": "2026-12-14T17:13:57.829Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "ACQUIRE",
+            "sentAt": "2026-12-14T17:13:57.830Z",
+            "completedAt": "2026-12-14T17:13:57.830Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "HEARTBEAT",
+            "sentAt": "2026-12-14T17:13:57.830Z",
+            "completedAt": "2026-12-14T17:13:57.831Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T17:13:57.833Z",
+            "completedAt": "2026-12-14T17:13:57.833Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T17:13:57.747Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T17:13:57.747Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 8030
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T17:13:57.747Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 8030
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T17:13:57.829Z",
+            "elapsedMs": 82,
+            "type": "ready",
+            "pid": 8030,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T17:13:57.829Z",
+            "elapsedMs": 82,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T17:13:57.829Z",
+            "elapsedMs": 82,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T17:13:57.830Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T17:13:57.830Z",
+            "elapsedMs": 83,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "ACQUIRE"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T17:13:57.830Z",
+            "elapsedMs": 83,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "HEARTBEAT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T17:13:57.831Z",
+            "elapsedMs": 84,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "HEARTBEAT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T17:13:57.833Z",
+            "elapsedMs": 86,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T17:13:57.833Z",
+            "elapsedMs": 86,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T17:13:57.834Z",
+            "elapsedMs": 87,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T17:13:57.834Z",
+            "elapsedMs": 87,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T17:13:57.834Z",
+            "elapsedMs": 87,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      }
+    ]
+  },
+  "partialEvidence": {
+    "scenarioStatuses": {
+      "SUPPLEMENTAL_INITIAL_ACQUIRE_RACE": "PASS",
+      "D1_LIVE_FRESH_HEARTBEAT": "PASS",
+      "D2_LIVE_OWNER_WITHIN_GRACE": "PASS",
+      "D3_DEAD_OWNER_RECOVERY": "PASS",
+      "D4_REPLACEMENT_AFTER_EXIT": "PASS",
+      "D6_LIVE_SIBLING_AFTER_TTL": "PASS",
+      "SUPPLEMENTAL_STALE_WRITE_FENCING": "PASS",
+      "SUPPLEMENTAL_STALE_HEARTBEAT_FENCING": "PASS",
+      "SUPPLEMENTAL_DEAD_OWNER_RECOVERY_EXISTING_COORDINATOR": "PASS",
+      "SUPPLEMENTAL_CONCURRENT_RECOVERY": "PASS"
+    },
+    "eventCount": 37,
+    "writeCount": 3,
+    "events": [
+      {
+        "event_id": 1,
+        "project_id": "proj-supplemental-initial-acquire",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-a9862320",
+        "actor_pid": 7999,
+        "actor_synthetic_process_start_identity": "7999-1797268429897-00c60e",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268429900
+      },
+      {
+        "event_id": 2,
+        "project_id": "proj-supplemental-initial-acquire",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-313b021d",
+        "actor_pid": 8000,
+        "actor_synthetic_process_start_identity": "8000-1797268429897-790f9c",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"LIVENESS_OBSERVATION_STALE_OR_UNKNOWN\",\"observedOwner\":null,\"currentOwner\":\"A-a9862320\"}",
+        "created_at": 1797268429901
+      },
+      {
+        "event_id": 3,
+        "project_id": "proj-d1",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-c4d8f5a3",
+        "actor_pid": 8002,
+        "actor_synthetic_process_start_identity": "8002-1797268429971-ad4d47",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268429973
+      },
+      {
+        "event_id": 4,
+        "project_id": "proj-d1",
+        "event_type": "HEARTBEAT",
+        "actor_instance_id": "B-c4d8f5a3",
+        "actor_pid": 8002,
+        "actor_synthetic_process_start_identity": "8002-1797268429971-ad4d47",
+        "fencing_token": 1,
+        "outcome": "HEARTBEAT_OK",
+        "details": "{\"expiresAt\":1797268430725}",
+        "created_at": 1797268430125
+      },
+      {
+        "event_id": 5,
+        "project_id": "proj-d1",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-e9a739ac",
+        "actor_pid": 8001,
+        "actor_synthetic_process_start_identity": "8001-1797268429971-c2c3c4",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-c4d8f5a3\",\"heartbeatAt\":1797268430125}",
+        "created_at": 1797268430176
+      },
+      {
+        "event_id": 6,
+        "project_id": "proj-d2",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-a2d5af99",
+        "actor_pid": 8005,
+        "actor_synthetic_process_start_identity": "8005-1797268430274-b38e82",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268430277
+      },
+      {
+        "event_id": 7,
+        "project_id": "proj-d2",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-d98cfcfe",
+        "actor_pid": 8004,
+        "actor_synthetic_process_start_identity": "8004-1797268430274-a79f67",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-a2d5af99\",\"heartbeatAt\":1797268430276}",
+        "created_at": 1797268430931
+      },
+      {
+        "event_id": 8,
+        "project_id": "proj-d3",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-82058657",
+        "actor_pid": 8006,
+        "actor_synthetic_process_start_identity": "8006-1797268431028-28f295",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268431031
+      },
+      {
+        "event_id": 9,
+        "project_id": "proj-d3",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-e4005d0e",
+        "actor_pid": 8008,
+        "actor_synthetic_process_start_identity": "8008-1797268431974-5a8753",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-82058657\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268431976
+      },
+      {
+        "event_id": 10,
+        "project_id": "proj-d3",
+        "event_type": "WRITE",
+        "actor_instance_id": "A-e4005d0e",
+        "actor_pid": 8008,
+        "actor_synthetic_process_start_identity": "8008-1797268431974-5a8753",
+        "fencing_token": 2,
+        "outcome": "WRITE_OK",
+        "details": "{\"writeId\":\"w-286cf7d7\",\"payload\":\"dead-owner-recovered\"}",
+        "created_at": 1797268431977
+      },
+      {
+        "event_id": 11,
+        "project_id": "proj-d4",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-93bf5308",
+        "actor_pid": 8009,
+        "actor_synthetic_process_start_identity": "8009-1797268432041-f244ed",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268432043
+      },
+      {
+        "event_id": 12,
+        "project_id": "proj-d4",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "Replacement-26936afd",
+        "actor_pid": 8013,
+        "actor_synthetic_process_start_identity": "8013-1797268432980-5424e5",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-93bf5308\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268432983
+      },
+      {
+        "event_id": 13,
+        "project_id": "proj-d6",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-c59428d6",
+        "actor_pid": 8015,
+        "actor_synthetic_process_start_identity": "8015-1797268433050-9f593e",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268433052
+      },
+      {
+        "event_id": 14,
+        "project_id": "proj-d6",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-79c1b3ea",
+        "actor_pid": 8014,
+        "actor_synthetic_process_start_identity": "8014-1797268433049-3e6281",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-c59428d6\",\"heartbeatAt\":1797268433052}",
+        "created_at": 1797268433905
+      },
+      {
+        "event_id": 15,
+        "project_id": "proj-d6",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-79c1b3ea",
+        "actor_pid": 8014,
+        "actor_synthetic_process_start_identity": "8014-1797268433049-3e6281",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-c59428d6\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268433914
+      },
+      {
+        "event_id": 16,
+        "project_id": "proj-d6",
+        "event_type": "WRITE",
+        "actor_instance_id": "B-c59428d6",
+        "actor_pid": 8015,
+        "actor_synthetic_process_start_identity": "8015-1797268433050-9f593e",
+        "fencing_token": 1,
+        "outcome": "WRITE_DENIED",
+        "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-79c1b3ea\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
+        "created_at": 1797268433915
+      },
+      {
+        "event_id": 17,
+        "project_id": "proj-d6",
+        "event_type": "HEARTBEAT",
+        "actor_instance_id": "B-c59428d6",
+        "actor_pid": 8015,
+        "actor_synthetic_process_start_identity": "8015-1797268433050-9f593e",
+        "fencing_token": 1,
+        "outcome": "HEARTBEAT_DENIED",
+        "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-79c1b3ea\",\"actualToken\":2}",
+        "created_at": 1797268433915
+      },
+      {
+        "event_id": 18,
+        "project_id": "proj-d6",
+        "event_type": "WRITE",
+        "actor_instance_id": "A-79c1b3ea",
+        "actor_pid": 8014,
+        "actor_synthetic_process_start_identity": "8014-1797268433049-3e6281",
+        "fencing_token": 2,
+        "outcome": "WRITE_OK",
+        "details": "{\"writeId\":\"w-df0ec6a0\",\"payload\":\"valid-d6\"}",
+        "created_at": 1797268433916
+      },
+      {
+        "event_id": 19,
+        "project_id": "proj-supplemental-stale-write",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-503d6b96",
+        "actor_pid": 8017,
+        "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268434005
+      },
+      {
+        "event_id": 20,
+        "project_id": "proj-supplemental-stale-write",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-66db8ebb",
+        "actor_pid": 8016,
+        "actor_synthetic_process_start_identity": "8016-1797268434003-6a6911",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-503d6b96\",\"heartbeatAt\":1797268434005}",
+        "created_at": 1797268434860
+      },
+      {
+        "event_id": 21,
+        "project_id": "proj-supplemental-stale-write",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-66db8ebb",
+        "actor_pid": 8016,
+        "actor_synthetic_process_start_identity": "8016-1797268434003-6a6911",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-503d6b96\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268434871
+      },
+      {
+        "event_id": 22,
+        "project_id": "proj-supplemental-stale-write",
+        "event_type": "WRITE",
+        "actor_instance_id": "B-503d6b96",
+        "actor_pid": 8017,
+        "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+        "fencing_token": 1,
+        "outcome": "WRITE_DENIED",
+        "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-66db8ebb\",\"actualToken\":2,\"payload\":\"late-0\"}",
+        "created_at": 1797268434871
+      },
+      {
+        "event_id": 23,
+        "project_id": "proj-supplemental-stale-write",
+        "event_type": "WRITE",
+        "actor_instance_id": "B-503d6b96",
+        "actor_pid": 8017,
+        "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+        "fencing_token": 1,
+        "outcome": "WRITE_DENIED",
+        "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-66db8ebb\",\"actualToken\":2,\"payload\":\"late-1\"}",
+        "created_at": 1797268434872
+      },
+      {
+        "event_id": 24,
+        "project_id": "proj-supplemental-stale-write",
+        "event_type": "WRITE",
+        "actor_instance_id": "B-503d6b96",
+        "actor_pid": 8017,
+        "actor_synthetic_process_start_identity": "8017-1797268434003-d2a5d9",
+        "fencing_token": 1,
+        "outcome": "WRITE_DENIED",
+        "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-66db8ebb\",\"actualToken\":2,\"payload\":\"late-2\"}",
+        "created_at": 1797268434872
+      },
+      {
+        "event_id": 25,
+        "project_id": "proj-supplemental-stale-heartbeat",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-cedb167c",
+        "actor_pid": 8019,
+        "actor_synthetic_process_start_identity": "8019-1797268434959-879c27",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268434961
+      },
+      {
+        "event_id": 26,
+        "project_id": "proj-supplemental-stale-heartbeat",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-6f8ec2e9",
+        "actor_pid": 8018,
+        "actor_synthetic_process_start_identity": "8018-1797268434959-a0e964",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-cedb167c\",\"heartbeatAt\":1797268434961}",
+        "created_at": 1797268435814
+      },
+      {
+        "event_id": 27,
+        "project_id": "proj-supplemental-stale-heartbeat",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-6f8ec2e9",
+        "actor_pid": 8018,
+        "actor_synthetic_process_start_identity": "8018-1797268434959-a0e964",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-cedb167c\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268435825
+      },
+      {
+        "event_id": 28,
+        "project_id": "proj-supplemental-stale-heartbeat",
+        "event_type": "HEARTBEAT",
+        "actor_instance_id": "B-cedb167c",
+        "actor_pid": 8019,
+        "actor_synthetic_process_start_identity": "8019-1797268434959-879c27",
+        "fencing_token": 1,
+        "outcome": "HEARTBEAT_DENIED",
+        "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-6f8ec2e9\",\"actualToken\":2}",
+        "created_at": 1797268435826
+      },
+      {
+        "event_id": 29,
+        "project_id": "proj-supplemental-dead-owner-existing-coordinator",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-bd66a8d6",
+        "actor_pid": 8022,
+        "actor_synthetic_process_start_identity": "8022-1797268435913-f604ef",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268435916
+      },
+      {
+        "event_id": 30,
+        "project_id": "proj-supplemental-dead-owner-existing-coordinator",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-071d28e5",
+        "actor_pid": 8021,
+        "actor_synthetic_process_start_identity": "8021-1797268435913-b67982",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-bd66a8d6\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268436772
+      },
+      {
+        "event_id": 31,
+        "project_id": "proj-supplemental-dead-owner-existing-coordinator",
+        "event_type": "WRITE",
+        "actor_instance_id": "A-071d28e5",
+        "actor_pid": 8021,
+        "actor_synthetic_process_start_identity": "8021-1797268435913-b67982",
+        "fencing_token": 2,
+        "outcome": "WRITE_OK",
+        "details": "{\"writeId\":\"w-fa419692\",\"payload\":\"after-kill\"}",
+        "created_at": 1797268436774
+      },
+      {
+        "event_id": 32,
+        "project_id": "proj-supplemental-concurrent-recovery",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-58a61f33",
+        "actor_pid": 8024,
+        "actor_synthetic_process_start_identity": "8024-1797268436870-1403de",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268436873
+      },
+      {
+        "event_id": 33,
+        "project_id": "proj-supplemental-concurrent-recovery",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "C-6be2e6e1",
+        "actor_pid": 8025,
+        "actor_synthetic_process_start_identity": "8025-1797268436870-f7e649",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"previousOwner\":\"B-58a61f33\",\"previousToken\":1,\"isExpired\":true}",
+        "created_at": 1797268437727
+      },
+      {
+        "event_id": 34,
+        "project_id": "proj-supplemental-concurrent-recovery",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-90a8cbf2",
+        "actor_pid": 8023,
+        "actor_synthetic_process_start_identity": "8023-1797268436870-30a3a8",
+        "fencing_token": 2,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"LIVENESS_OBSERVATION_STALE_OR_UNKNOWN\",\"observedOwner\":\"B-58a61f33\",\"currentOwner\":\"C-6be2e6e1\"}",
+        "created_at": 1797268437731
+      },
+      {
+        "event_id": 35,
+        "project_id": "proj-d8-heartbeat-first",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "B-2f736d90",
+        "actor_pid": 8030,
+        "actor_synthetic_process_start_identity": "8030-1797268437827-7922bc",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_SUCCESS",
+        "details": "{\"initial\":true}",
+        "created_at": 1797268437830
+      },
+      {
+        "event_id": 36,
+        "project_id": "proj-d8-heartbeat-first",
+        "event_type": "HEARTBEAT",
+        "actor_instance_id": "B-2f736d90",
+        "actor_pid": 8030,
+        "actor_synthetic_process_start_identity": "8030-1797268437827-7922bc",
+        "fencing_token": 1,
+        "outcome": "HEARTBEAT_OK",
+        "details": "{\"expiresAt\":1797268438430}",
+        "created_at": 1797268437830
+      },
+      {
+        "event_id": 37,
+        "project_id": "proj-d8-heartbeat-first",
+        "event_type": "ACQUIRE",
+        "actor_instance_id": "A-5b688fc5",
+        "actor_pid": 8029,
+        "actor_synthetic_process_start_identity": "8029-1797268437827-1c0eb1",
+        "fencing_token": 1,
+        "outcome": "ACQUIRE_DENIED",
+        "details": "{\"reason\":\"OWNER_ALIVE\",\"currentOwner\":\"B-2f736d90\",\"heartbeatAt\":1797268437830}",
+        "created_at": 1797268437831
+      }
+    ]
+  }
+}

@@ -1,0 +1,829 @@
+{
+  "timestamp": "2026-12-14T16:19:50.302Z",
+  "nodeVersion": "v26.14.0",
+  "platform": "darwin 27.2.0",
+  "config": {
+    "leaseDurationMs": 600,
+    "heartbeatIntervalMs": 150,
+    "gracePeriodMs": 150,
+    "busyTimeoutMs": 2000,
+    "retryPolicy": {
+      "maxRetries": 5,
+      "backoffMs": 25
+    }
+  },
+  "scenarios": {
+    "D1": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-c21b5d80",
+          "pid": 3581,
+          "syntheticProcessStartIdentity": "3581-1797265190374-b1b785"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-5c2d1c2c",
+          "pid": 3582,
+          "syntheticProcessStartIdentity": "3582-1797265190373-46a530"
+        }
+      },
+      "resA": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797265190375,
+        "expiresAt": 1797265190975
+      },
+      "resB": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 1
+      },
+      "events": [
+        {
+          "event_id": 1,
+          "project_id": "proj-d1",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-c21b5d80",
+          "actor_pid": 3581,
+          "actor_synthetic_process_start_identity": "3581-1797265190374-b1b785",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265190375
+        },
+        {
+          "event_id": 2,
+          "project_id": "proj-d1",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-5c2d1c2c",
+          "actor_pid": 3582,
+          "actor_synthetic_process_start_identity": "3582-1797265190373-46a530",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"A-c21b5d80\",\"now\":1797265190376,\"effectiveExpiry\":1797265191125}",
+          "created_at": 1797265190376
+        }
+      ]
+    },
+    "D2": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-cf3398c8",
+          "pid": 3583,
+          "syntheticProcessStartIdentity": "3583-1797265190446-138d81"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-7cf574ca",
+          "pid": 3584,
+          "syntheticProcessStartIdentity": "3584-1797265190447-34618c"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797265190449,
+        "expiresAt": 1797265191049
+      },
+      "acqA": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 1
+      },
+      "events": [
+        {
+          "event_id": 3,
+          "project_id": "proj-d2",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-7cf574ca",
+          "actor_pid": 3584,
+          "actor_synthetic_process_start_identity": "3584-1797265190447-34618c",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265190449
+        },
+        {
+          "event_id": 4,
+          "project_id": "proj-d2",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-7cf574ca",
+          "actor_pid": 3584,
+          "actor_synthetic_process_start_identity": "3584-1797265190447-34618c",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_OK",
+          "details": "{\"expiresAt\":1797265191201}",
+          "created_at": 1797265190601
+        },
+        {
+          "event_id": 5,
+          "project_id": "proj-d2",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-cf3398c8",
+          "actor_pid": 3583,
+          "actor_synthetic_process_start_identity": "3583-1797265190446-138d81",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-7cf574ca\",\"now\":1797265190651,\"effectiveExpiry\":1797265191351}",
+          "created_at": 1797265190651
+        }
+      ]
+    },
+    "D3": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-16c7e102",
+          "pid": 3585,
+          "syntheticProcessStartIdentity": "3585-1797265190743-975386"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-deafecbb",
+          "pid": 3586,
+          "syntheticProcessStartIdentity": "3586-1797265190742-c01bd4"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797265190744,
+        "expiresAt": 1797265191344
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797265191598,
+        "expiresAt": 1797265192198
+      },
+      "pingB": {
+        "alive": true,
+        "pid": 3586
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "hbB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-3a3b98ad",
+        "fencingToken": 2,
+        "committedAt": 1797265191603
+      },
+      "events": [
+        {
+          "event_id": 6,
+          "project_id": "proj-d3",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-deafecbb",
+          "actor_pid": 3586,
+          "actor_synthetic_process_start_identity": "3586-1797265190742-c01bd4",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265190744
+        },
+        {
+          "event_id": 7,
+          "project_id": "proj-d3",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-16c7e102",
+          "actor_pid": 3585,
+          "actor_synthetic_process_start_identity": "3585-1797265190743-975386",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-deafecbb\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265191599
+        },
+        {
+          "event_id": 8,
+          "project_id": "proj-d3",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-deafecbb",
+          "actor_pid": 3586,
+          "actor_synthetic_process_start_identity": "3586-1797265190742-c01bd4",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-16c7e102\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
+          "created_at": 1797265191602
+        },
+        {
+          "event_id": 9,
+          "project_id": "proj-d3",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-deafecbb",
+          "actor_pid": 3586,
+          "actor_synthetic_process_start_identity": "3586-1797265190742-c01bd4",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-16c7e102\",\"actualToken\":2}",
+          "created_at": 1797265191603
+        },
+        {
+          "event_id": 10,
+          "project_id": "proj-d3",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-16c7e102",
+          "actor_pid": 3585,
+          "actor_synthetic_process_start_identity": "3585-1797265190743-975386",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-3a3b98ad\",\"payload\":\"valid-d3\"}",
+          "created_at": 1797265191603
+        }
+      ]
+    },
+    "D4": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-dc966498",
+          "pid": 3590,
+          "syntheticProcessStartIdentity": "3590-1797265191700-72f3a2"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-35ef4934",
+          "pid": 3591,
+          "syntheticProcessStartIdentity": "3591-1797265191699-0a4d6a"
+        }
+      },
+      "lateWrites": [
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        },
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        },
+        {
+          "ok": false,
+          "reason": "STALE_OWNER"
+        }
+      ],
+      "persistedCount": 0,
+      "events": [
+        {
+          "event_id": 11,
+          "project_id": "proj-d4",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265191701
+        },
+        {
+          "event_id": 12,
+          "project_id": "proj-d4",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-dc966498",
+          "actor_pid": 3590,
+          "actor_synthetic_process_start_identity": "3590-1797265191700-72f3a2",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-35ef4934\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265192555
+        },
+        {
+          "event_id": 13,
+          "project_id": "proj-d4",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-dc966498\",\"actualToken\":2,\"payload\":\"late-0\"}",
+          "created_at": 1797265192558
+        },
+        {
+          "event_id": 14,
+          "project_id": "proj-d4",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-dc966498\",\"actualToken\":2,\"payload\":\"late-1\"}",
+          "created_at": 1797265192559
+        },
+        {
+          "event_id": 15,
+          "project_id": "proj-d4",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-dc966498\",\"actualToken\":2,\"payload\":\"late-2\"}",
+          "created_at": 1797265192559
+        }
+      ]
+    },
+    "D5": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-b0bb6e64",
+          "pid": 3594,
+          "syntheticProcessStartIdentity": "3594-1797265192655-1e204d"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-ff70b926",
+          "pid": 3595,
+          "syntheticProcessStartIdentity": "3595-1797265192654-e54438"
+        }
+      },
+      "lateHb": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "events": [
+        {
+          "event_id": 16,
+          "project_id": "proj-d5",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-ff70b926",
+          "actor_pid": 3595,
+          "actor_synthetic_process_start_identity": "3595-1797265192654-e54438",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265192656
+        },
+        {
+          "event_id": 17,
+          "project_id": "proj-d5",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-b0bb6e64",
+          "actor_pid": 3594,
+          "actor_synthetic_process_start_identity": "3594-1797265192655-1e204d",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-ff70b926\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265193509
+        },
+        {
+          "event_id": 18,
+          "project_id": "proj-d5",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-ff70b926",
+          "actor_pid": 3595,
+          "actor_synthetic_process_start_identity": "3595-1797265192654-e54438",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-b0bb6e64\",\"actualToken\":2}",
+          "created_at": 1797265193512
+        }
+      ]
+    },
+    "D6": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-8cfa0f49",
+          "pid": 3599,
+          "syntheticProcessStartIdentity": "3599-1797265193609-eb514e"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-df8dbb7c",
+          "pid": 3600,
+          "syntheticProcessStartIdentity": "3600-1797265193609-de036d"
+        }
+      },
+      "acqB": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797265193611,
+        "expiresAt": 1797265194211
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797265194464,
+        "expiresAt": 1797265195064
+      },
+      "writeA": {
+        "ok": true,
+        "writeId": "w-c8b835b7",
+        "fencingToken": 2,
+        "committedAt": 1797265194467
+      },
+      "events": [
+        {
+          "event_id": 19,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-df8dbb7c",
+          "actor_pid": 3600,
+          "actor_synthetic_process_start_identity": "3600-1797265193609-de036d",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265193611
+        },
+        {
+          "event_id": 20,
+          "project_id": "proj-d6",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-8cfa0f49",
+          "actor_pid": 3599,
+          "actor_synthetic_process_start_identity": "3599-1797265193609-eb514e",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-df8dbb7c\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265194465
+        },
+        {
+          "event_id": 21,
+          "project_id": "proj-d6",
+          "event_type": "WRITE",
+          "actor_instance_id": "A-8cfa0f49",
+          "actor_pid": 3599,
+          "actor_synthetic_process_start_identity": "3599-1797265193609-eb514e",
+          "fencing_token": 2,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-c8b835b7\",\"payload\":\"after-kill\"}",
+          "created_at": 1797265194467
+        }
+      ]
+    },
+    "D7": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-e8180bbb",
+          "pid": 3602,
+          "syntheticProcessStartIdentity": "3602-1797265194556-b57eb6"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-93900c80",
+          "pid": 3603,
+          "syntheticProcessStartIdentity": "3603-1797265194557-fefa0e"
+        },
+        "C": {
+          "label": "C",
+          "serverInstanceId": "C-28179403",
+          "pid": 3604,
+          "syntheticProcessStartIdentity": "3604-1797265194563-4c5d02"
+        }
+      },
+      "resA": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 2
+      },
+      "resC": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797265195417,
+        "expiresAt": 1797265196017
+      },
+      "events": [
+        {
+          "event_id": 22,
+          "project_id": "proj-d7",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-93900c80",
+          "actor_pid": 3603,
+          "actor_synthetic_process_start_identity": "3603-1797265194557-fefa0e",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265194564
+        },
+        {
+          "event_id": 23,
+          "project_id": "proj-d7",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "C-28179403",
+          "actor_pid": 3604,
+          "actor_synthetic_process_start_identity": "3604-1797265194563-4c5d02",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-93900c80\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265195418
+        },
+        {
+          "event_id": 24,
+          "project_id": "proj-d7",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-e8180bbb",
+          "actor_pid": 3602,
+          "actor_synthetic_process_start_identity": "3602-1797265194556-b57eb6",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"C-28179403\",\"now\":1797265195421,\"effectiveExpiry\":1797265196167}",
+          "created_at": 1797265195421
+        }
+      ]
+    },
+    "D8-A": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-b03f7078",
+          "pid": 3605,
+          "syntheticProcessStartIdentity": "3605-1797265195517-9b913a"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-1faed616",
+          "pid": 3606,
+          "syntheticProcessStartIdentity": "3606-1797265195518-7b53ae"
+        }
+      },
+      "commitB": {
+        "ok": true,
+        "writeId": "w-4b561a96",
+        "fencingToken": 1,
+        "committedAt": 1797265196372
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797265196385,
+        "expiresAt": 1797265196985
+      },
+      "persistedWrites": [
+        {
+          "write_id": "w-4b561a96",
+          "project_id": "proj-d8-a",
+          "writer_instance_id": "B-1faed616",
+          "fencing_token": 1,
+          "payload": "d8a-before-takeover",
+          "committed_at": 1797265195520
+        }
+      ],
+      "events": [
+        {
+          "event_id": 25,
+          "project_id": "proj-d8-a",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-1faed616",
+          "actor_pid": 3606,
+          "actor_synthetic_process_start_identity": "3606-1797265195518-7b53ae",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265195520
+        },
+        {
+          "event_id": 26,
+          "project_id": "proj-d8-a",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-1faed616",
+          "actor_pid": 3606,
+          "actor_synthetic_process_start_identity": "3606-1797265195518-7b53ae",
+          "fencing_token": 1,
+          "outcome": "WRITE_OK",
+          "details": "{\"writeId\":\"w-4b561a96\",\"payload\":\"d8a-before-takeover\",\"staged\":true}",
+          "created_at": 1797265195520
+        },
+        {
+          "event_id": 27,
+          "project_id": "proj-d8-a",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-b03f7078",
+          "actor_pid": 3605,
+          "actor_synthetic_process_start_identity": "3605-1797265195517-9b913a",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-1faed616\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265196385
+        }
+      ]
+    },
+    "D8-B": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-86cefdc9",
+          "pid": 3612,
+          "syntheticProcessStartIdentity": "3612-1797265196453-2f24a6"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-864d5468",
+          "pid": 3613,
+          "syntheticProcessStartIdentity": "3613-1797265196452-1ec863"
+        }
+      },
+      "acqA": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797265197308,
+        "expiresAt": 1797265197908
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "persistedWrites": [],
+      "events": [
+        {
+          "event_id": 28,
+          "project_id": "proj-d8-b",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-864d5468",
+          "actor_pid": 3613,
+          "actor_synthetic_process_start_identity": "3613-1797265196452-1ec863",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265196455
+        },
+        {
+          "event_id": 29,
+          "project_id": "proj-d8-b",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-86cefdc9",
+          "actor_pid": 3612,
+          "actor_synthetic_process_start_identity": "3612-1797265196453-2f24a6",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-864d5468\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265197309
+        },
+        {
+          "event_id": 30,
+          "project_id": "proj-d8-b",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-864d5468",
+          "actor_pid": 3613,
+          "actor_synthetic_process_start_identity": "3613-1797265196452-1ec863",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-86cefdc9\",\"actualToken\":2,\"payload\":\"d8b-after-takeover\"}",
+          "created_at": 1797265197311
+        }
+      ]
+    },
+    "D9": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-f483c1be",
+          "pid": 3618,
+          "syntheticProcessStartIdentity": "3618-1797265197403-9acf56"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-65fb36e4",
+          "pid": 3619,
+          "syntheticProcessStartIdentity": "3619-1797265197404-a57ef9"
+        },
+        "Blocker": {
+          "label": "Blocker",
+          "serverInstanceId": "Blocker-50113579",
+          "pid": 3620,
+          "syntheticProcessStartIdentity": "3620-1797265197404-9a488d"
+        }
+      },
+      "hbB": {
+        "ok": true,
+        "expiresAt": 1797265198301
+      },
+      "acqA": {
+        "ok": false,
+        "reason": "LEASE_ACTIVE",
+        "currentToken": 1
+      },
+      "events": [
+        {
+          "event_id": 31,
+          "project_id": "proj-d9",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-65fb36e4",
+          "actor_pid": 3619,
+          "actor_synthetic_process_start_identity": "3619-1797265197404-a57ef9",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265197406
+        },
+        {
+          "event_id": 32,
+          "project_id": "proj-d9",
+          "event_type": "HEARTBEAT",
+          "actor_instance_id": "B-65fb36e4",
+          "actor_pid": 3619,
+          "actor_synthetic_process_start_identity": "3619-1797265197404-a57ef9",
+          "fencing_token": 1,
+          "outcome": "HEARTBEAT_OK",
+          "details": "{\"expiresAt\":1797265198301}",
+          "created_at": 1797265197701
+        },
+        {
+          "event_id": 33,
+          "project_id": "proj-d9",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-f483c1be",
+          "actor_pid": 3618,
+          "actor_synthetic_process_start_identity": "3618-1797265197403-9acf56",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_DENIED",
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-65fb36e4\",\"now\":1797265197702,\"effectiveExpiry\":1797265198451}",
+          "created_at": 1797265197702
+        }
+      ]
+    },
+    "PID_REUSE": {
+      "status": "PASS",
+      "identities": {
+        "A": {
+          "label": "A",
+          "serverInstanceId": "A-30a36eb3",
+          "pid": 99999,
+          "syntheticProcessStartIdentity": "start-gen-2"
+        },
+        "B": {
+          "label": "B",
+          "serverInstanceId": "B-815c14ab",
+          "pid": 99999,
+          "syntheticProcessStartIdentity": "start-gen-1"
+        }
+      },
+      "writeB": {
+        "ok": false,
+        "reason": "STALE_OWNER"
+      },
+      "events": [
+        {
+          "event_id": 34,
+          "project_id": "proj-pid-reuse",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "B-815c14ab",
+          "actor_pid": 99999,
+          "actor_synthetic_process_start_identity": "start-gen-1",
+          "fencing_token": 1,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"initial\":true}",
+          "created_at": 1797265197777
+        },
+        {
+          "event_id": 35,
+          "project_id": "proj-pid-reuse",
+          "event_type": "ACQUIRE",
+          "actor_instance_id": "A-30a36eb3",
+          "actor_pid": 99999,
+          "actor_synthetic_process_start_identity": "start-gen-2",
+          "fencing_token": 2,
+          "outcome": "ACQUIRE_SUCCESS",
+          "details": "{\"previousOwner\":\"B-815c14ab\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265198630
+        },
+        {
+          "event_id": 36,
+          "project_id": "proj-pid-reuse",
+          "event_type": "WRITE",
+          "actor_instance_id": "B-815c14ab",
+          "actor_pid": 99999,
+          "actor_synthetic_process_start_identity": "start-gen-1",
+          "fencing_token": 1,
+          "outcome": "WRITE_DENIED",
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-30a36eb3\",\"actualToken\":2,\"payload\":\"pid-reuse-stale\"}",
+          "created_at": 1797265198631
+        }
+      ]
+    }
+  },
+  "verdict": "SUPERSEDED_HISTORICAL_PASS_NOT_CURRENT_ACCEPTANCE",
+  "integrity": {
+    "quickCheck": "ok",
+    "foreignKeyCheck": "ok"
+  },
+  "totalEvents": 36,
+  "totalWrites": 3,
+  "evidenceStatus": "HISTORICAL_SUPERSEDED",
+  "supersededReason": "This archive predates independent owner-liveness checks, protocol D1-D8 coverage mapping, heartbeat/recovery race tests, secure temp-root handling, and failure-evidence retention. It must not be used as evidence for the corrected Phase D harness.",
+  "databaseReference": "private temporary database (absolute path intentionally redacted)",
+  "archiveStatus": "HISTORICAL_SUPERSEDED",
+  "archiveNotice": "This report predates the corrected Phase D liveness-oracle and D1-D8 protocol coverage. Its PASS verdict is historical only and is not acceptance evidence for the corrected harness.",
+  "supersededBy": "Rerun the current experiments/tu-2/harness.mjs and experiments/tu-2/phase-d-harness.mjs; review the newly generated reports before assigning TU-2 status."
+}

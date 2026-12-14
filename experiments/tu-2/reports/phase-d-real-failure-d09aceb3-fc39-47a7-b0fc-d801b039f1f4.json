@@ -1,0 +1,30 @@
+{
+  "timestamp": "2026-12-14T17:03:12.273Z",
+  "nodeVersion": "v26.14.0",
+  "platform": "darwin 27.2.0",
+  "dbRef": "private-temp-root/phase-d.sqlite",
+  "runId": "d09aceb3-fc39-47a7-b0fc-d801b039f1f4",
+  "invocation": {
+    "command": "node experiments/tu-2/phase-d-harness.mjs",
+    "arguments": [],
+    "sourceRevision": "7bd2fdb2ba3ac8c6dad6c17448fb30d0e74d3e6e"
+  },
+  "config": {
+    "leaseDurationMs": 600,
+    "heartbeatIntervalMs": 150,
+    "gracePeriodMs": 150,
+    "busyTimeoutMs": 2000
+  },
+  "scenarios": {},
+  "verdict": "FAIL",
+  "executionStatus": "FAILED",
+  "failure": {
+    "message": "Worker B IPC disconnected"
+  },
+  "partialEvidence": {
+    "scenarioStatuses": {},
+    "eventCount": 0,
+    "writeCount": 0,
+    "events": []
+  }
+}

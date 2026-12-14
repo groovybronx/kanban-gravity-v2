@@ -75,10 +75,10 @@
 
 ### ADR-06: Session Continuity & Boot/Lease Crash Recovery
 
-- **Recommended Option:** Introduce `AgentSession`, `ExecutionRun`, and `SessionCheckpoint` with a server `bootId` and activity heartbeat lease (`RUN_LEASE_MS`). On startup, any `running` run from a previous `bootId` or expired lease transitions automatically to `interrupted` (even when its task exists and is active).
-- **Rationale:** Fixes V1's verified crash-recovery bug where `running` runs on active tasks stayed locked forever.
-- **Alternatives:** Require manual user cancellation of stale runs after 30 minutes (V1 behavior).
-- **Reversibility:** Medium.
+- **Recommended Option:** Introduce `AgentSession`, `ExecutionRun`, and `SessionCheckpoint` with a server `bootId`, activity heartbeat lease (`RUN_LEASE_MS`), and mandatory independent process liveness/identity verification. Dead-owner recovery transitions a `running` run from another `bootId` to `interrupted` (even when its task exists and is active) **only** after both lease expiry and verified confirmation that the owning process is no longer alive—never interrupting a confirmed live sibling based on lease expiry alone (gated by **`TU-2`**).
+- **Rationale:** Fixes V1's verified crash-recovery bug where `running` runs on active tasks stayed locked forever, while preventing false interruption of a live sibling process under multi-window concurrency (`TU-2`).
+- **Alternatives:** Require manual user cancellation of stale runs after 30 minutes (V1 behavior), or interrupt purely on lease expiry (unsafe when a live sibling's heartbeat is delayed).
+- **Reversibility:** Medium. **Tech Gate Required:** Empirical multi-process lease and liveness validation (`TU-2`).
 
 ### ADR-07: Context Snapshot & Provenance Auditing
 
