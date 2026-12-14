@@ -822,5 +822,8 @@
   "totalWrites": 3,
   "evidenceStatus": "HISTORICAL_SUPERSEDED",
   "supersededReason": "This archive predates independent owner-liveness checks, protocol D1-D8 coverage mapping, heartbeat/recovery race tests, secure temp-root handling, and failure-evidence retention. It must not be used as evidence for the corrected Phase D harness.",
-  "databaseReference": "private temporary database (absolute path intentionally redacted)"
+  "databaseReference": "private temporary database (absolute path intentionally redacted)",
+  "archiveStatus": "HISTORICAL_SUPERSEDED",
+  "archiveNotice": "This report predates the corrected Phase D liveness-oracle and D1-D8 protocol coverage. Its PASS verdict is historical only and is not acceptance evidence for the corrected harness.",
+  "supersededBy": "Rerun the current experiments/tu-2/harness.mjs and experiments/tu-2/phase-d-harness.mjs; review the newly generated reports before assigning TU-2 status."
 }
