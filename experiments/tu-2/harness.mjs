@@ -294,7 +294,7 @@ async function openDbWithStartupRetry(
       const classified = classifyContentionError(err);
       if (!classified.retryable || attempt >= maxOpenAttempts) throw err;
       startupOpenRetries++;
-      await delay(10 + Math.floor(Math.random() * 25));
+      await delay(10 + Math.min(20, attempt * 3));
     }
   }
 }
@@ -350,7 +350,7 @@ function classifyContentionError(err) {
     }
     if (primaryCode === 6) {
       return {
-        retryable: true,
+        retryable: false,
         kind: "SQLITE_LOCKED",
         errcode: err.errcode,
         primaryCode,
@@ -377,7 +377,7 @@ function classifyContentionError(err) {
   }
   if (code === "SQLITE_LOCKED") {
     return {
-      retryable: true,
+      retryable: false,
       kind: "SQLITE_LOCKED",
       errcode: null,
       primaryCode: 6,
@@ -485,6 +485,8 @@ async function workerMain() {
   const insertPart = db.prepare(
     "INSERT INTO operation_parts(op_id, part_no, payload) VALUES (?, ?, ?)",
   );
+  const readOperation = db.prepare("SELECT op_id, worker_id, seq FROM operations WHERE op_id = ?");
+  const readParts = db.prepare("SELECT part_no, payload FROM operation_parts WHERE op_id = ? ORDER BY part_no");
 
   const waitForeverForSigkill = () => {
     setInterval(() => {}, 60000);
@@ -509,6 +511,7 @@ async function workerMain() {
     let nonBusyErrors = 0;
     const observedErrorCodes = [];
     const latenciesMs = [];
+    const acknowledgedOperationIds = [];
     let probeError = null;
     let busyObservedAtMs = null;
 
@@ -564,6 +567,17 @@ async function workerMain() {
       let commitAttempted = false;
 
       for (;;) {
+        const elapsedBeforeAttempt = now() - opStarted;
+        const remainingBeforeAttempt = retryDeadlineMs - elapsedBeforeAttempt;
+        if (attempt > 0 && remainingBeforeAttempt <= 0) {
+          rolledBack++;
+          retryExhausted++;
+          break;
+        }
+        const attemptBusyTimeout = attempt === 0
+          ? busyTimeoutMs
+          : Math.max(0, Math.min(busyTimeoutMs, Math.floor(remainingBeforeAttempt)));
+        db.exec(`PRAGMA busy_timeout=${attemptBusyTimeout};`);
         try {
           db.exec("BEGIN IMMEDIATE");
           inTx = true;
@@ -576,11 +590,23 @@ async function workerMain() {
             seq,
             mode,
           );
+          const insertedOperation = readOperation.get(opId);
+          const insertedParts = readParts.all(opId);
+          assert(
+            insertedOperation?.worker_id === workerId &&
+              insertedOperation?.seq === seq &&
+              insertedParts.length === 3 &&
+              insertedParts.every((part, index) =>
+                part.part_no === index && part.payload === `${mode}-part-${index}`
+              ),
+            `Transaction-local operation validation failed for ${opId}`,
+          );
           if (holdMs > 0) sleepSync(holdMs);
           commitAttempted = true;
           db.exec("COMMIT");
           inTx = false;
           committedAcknowledged++;
+          acknowledgedOperationIds.push(opId);
           lastCommittedAtMs = Date.now();
           break;
         } catch (err) {
@@ -631,8 +657,24 @@ async function workerMain() {
             break;
           }
 
-          const wait =
-            Math.min(250, 8 * 2 ** attempt) + Math.floor(Math.random() * 17);
+          const deterministicJitter = (() => {
+            let hash = 2166136261;
+            const key = `${workerId}:${seq}:${attempt}`;
+            for (let i = 0; i < key.length; i++) {
+              hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+            }
+            return (hash >>> 0) % 17;
+          })();
+          const remainingBeforeBackoff = retryDeadlineMs - (now() - opStarted);
+          const wait = Math.min(
+            remainingBeforeBackoff,
+            Math.min(250, 8 * 2 ** attempt) + deterministicJitter,
+          );
+          if (wait <= 0) {
+            rolledBack++;
+            retryExhausted++;
+            break;
+          }
           retries++;
           attempt++;
           totalWaitMs += wait;
@@ -662,6 +704,7 @@ async function workerMain() {
       observedErrorCodes,
       totalWaitMs,
       latenciesMs,
+      acknowledgedOperationIds,
       probeError,
       busyObservedAtMs,
       committedAtMs: lastCommittedAtMs,
@@ -906,6 +949,7 @@ function verifyDatabaseIntegrityAndRelations(
   harnessRoot,
   busyTimeoutMs,
   expectedPerWorkerCounts,
+  expectedOperationIds = null,
 ) {
   const { db, pragmas } = openDb(dbPath, harnessRoot, busyTimeoutMs);
   try {
@@ -938,6 +982,10 @@ function verifyDatabaseIntegrityAndRelations(
       )
       .get().n;
 
+    const observedOperationIds = db
+      .prepare("SELECT op_id FROM operations ORDER BY op_id")
+      .all()
+      .map((row) => row.op_id);
     const observedRows = db
       .prepare(
         "SELECT worker_id, COUNT(*) AS n FROM operations GROUP BY worker_id",
@@ -979,9 +1027,15 @@ function verifyDatabaseIntegrityAndRelations(
         : totalOps === expectedTotal &&
           observedMap.size === activeWorkersExpected &&
           workerMismatch === null;
+    const exactAcknowledgedIdsMatch =
+      expectedOperationIds === null
+        ? null
+        : expectedOperationIds.length === observedOperationIds.length &&
+          new Set(expectedOperationIds).size === expectedOperationIds.length &&
+          expectedOperationIds.every((id) => observedOperationIds.includes(id));
 
     return {
-      integrityPassed: baseIntegrityOk && countsMatchExpected,
+      integrityPassed: baseIntegrityOk && countsMatchExpected && exactAcknowledgedIdsMatch !== false,
       baseIntegrityOk,
       pragmas,
       quickCheck: quickCheck.map((r) => r.quick_check),
@@ -995,6 +1049,9 @@ function verifyDatabaseIntegrityAndRelations(
       duplicateOpIds,
       duplicatePartKeys,
       workerMismatch,
+      exactAcknowledgedIdsMatch,
+      acknowledgedOperationIdCount: expectedOperationIds?.length ?? null,
+      observedOperationIds,
       observedPerWorker: Object.fromEntries(observedMap),
     };
   } finally {
@@ -1227,6 +1284,9 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
         const acknowledgedPerWorker = Object.fromEntries(
           messages.map((m) => [m.workerId, m.committedAcknowledged]),
         );
+        const acknowledgedOperationIds = messages.flatMap(
+          (m) => m.acknowledgedOperationIds ?? [],
+        );
 
         let dbCheck;
         let reconciliation = null;
@@ -1243,6 +1303,7 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
             harnessRoot,
             busyTimeoutMs,
             acknowledgedPerWorker,
+            acknowledgedOperationIds,
           );
         } else {
           reconciliation = reconcileMissingWorkersAgainstLedger(
@@ -1310,11 +1371,13 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
           accountingReconciled &&
           nonBusyErrors === 0 &&
           outcomeUnknown === 0 &&
-          (policy.name === "no-retry" || workloadCompleted);
+          workloadCompleted;
 
         const report = {
           runId,
           dbRef: sanitizeDbRef(safePath, harnessRoot),
+          acknowledgedOperationIds,
+          exactAcknowledgedIdsMatch: dbCheck?.exactAcknowledgedIdsMatch ?? null,
           workload: workload.id,
           policy: policy.name,
           repetition: rep,
