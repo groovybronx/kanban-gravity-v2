@@ -85,12 +85,22 @@ Runs four disposable scenarios, each on a **fresh database seeded with 2 prior c
 
 Each scenario records PRAGMAs before and after recovery, `-wal`/`-shm` presence and byte sizes before and after recovery, `PRAGMA quick_check`, `PRAGMA foreign_key_check`, and full relational ledger reconciliation. This tests process termination at selected transaction boundaries; it is **not** a power-loss, kernel-crash, filesystem-failure, or full Antigravity-host crash test.
 
-### Phase D — lease decision-model fixture only (out of scope for this batch)
+### Phase D — real multi-process lease/fencing harness
 
-The script checks five pure in-memory decision cases (`runLeaseModelChecks`). It does not prove real process liveness, PID reuse protection, cross-platform process-start identity, or atomic lease reclamation in SQLite. Those remain explicit TU-2 evidence requirements in `../TU-2_EXPERIMENT_PROTOCOL.md`.
+Run the separate real-process harness with:
+
+```bash
+node experiments/tu-2/phase-d-harness.mjs
+```
+
+The harness uses independent Node child processes and SQLite connections. The coordinator observes child-process exit independently from the SQLite heartbeat, captures a lease snapshot, and passes that evidence to the worker. The worker validates the exact owner/token/heartbeat snapshot inside `BEGIN IMMEDIATE`; stale or unknown observations fail closed, and a confirmed live owner cannot be evicted solely because its TTL expired.
+
+The protocol's D1–D8 coverage is listed in [PHASE_D_REAL_REPORT.md](./PHASE_D_REAL_REPORT.md). Initial-acquisition, stale-write and write-ordering tests are supplemental cases, not substitutes for the protocol scenarios. Synthetic PID metadata is not evidence of OS PID-reuse detection or real process-start identity.
+
+The earlier archived Phase D PASS predates these corrections and is historical only. **Re-run the corrected harness and review its new report before assigning a Phase D verdict.** Failure evidence is archived and the private temporary directory is retained on failure; cleanup occurs only after successful archival.
 
 ## Interpretation
 
-- A failure is useful evidence; preserve the output and preserved temporary directory without silently tuning parameters until it passes.
-- Passing B/B5/C establishes only the tested SQLite/runtime behavior for this environment and these workloads.
-- TU-2 overall remains **open** (`OPEN_PENDING_PHASE_A_AND_REAL_PHASE_D`) until Phase A host topology and all required real Phase D lease/live-sibling/crash-recovery evidence in `../TU-2_EXPERIMENT_PROTOCOL.md` have been collected and reviewed.
+- A failure is useful evidence; preserve the output and private temporary directory without silently tuning parameters until it passes.
+- B/B5/C results remain limited to the exact workloads and runtime reported. Their harness findings are still being remediated; do not treat the previous aggregate PASS as a final TU-2 acceptance result.
+- TU-2 remains **open** until the corrected B/C and real Phase D harnesses have been executed and reviewed against the protocol. Phase A R1–R3 observations are limited to the documented IDE runtime run; they do not prove all Antigravity lifecycle or crash behaviors.
