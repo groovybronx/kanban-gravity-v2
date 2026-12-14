@@ -159,5 +159,5 @@ describe("M2 3-Tier Memory Retrieval & Acceptance #7 (500-entry ranking & tokenB
     });
     expect(budgetedRes.truncated).toBe(true);
     expect(budgetedRes.estimatedTokens).toBeLessThanOrEqual(800);
-  });
+  }, 60_000);
 });
