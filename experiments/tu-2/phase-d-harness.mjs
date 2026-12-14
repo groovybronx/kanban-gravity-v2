@@ -724,7 +724,7 @@ async function runCoordinator() {
   async function terminateWorker(worker) {
     if (worker.exited || worker.child.exitCode !== null) return;
     try {
-      worker.child.send({ id: ++msgCounter, cmd: "EXIT" });
+      worker.call("EXIT").catch(() => {});
     } catch {}
     await waitForWorkerExit(worker, 500);
     if (!worker.exited && worker.child.exitCode === null) {
@@ -743,7 +743,7 @@ async function runCoordinator() {
     invocation: "node experiments/tu-2/phase-d-harness.mjs",
     config: CONFIG,
     scenarios: {},
-    verdict: "PASS",
+    verdict: "RUNNING",
   };
 
   try {
@@ -1262,6 +1262,7 @@ async function runCoordinator() {
     report.totalWrites = db
       .prepare("SELECT COUNT(*) as c FROM protected_writes")
       .get().c;
+    report.verdict = "PASS";
 
     const reportsDir = path.join(__dirname, "reports");
     if (!fs.existsSync(reportsDir)) fs.mkdirSync(reportsDir, { mode: 0o700 });
@@ -1285,6 +1286,33 @@ async function runCoordinator() {
         2,
       ),
     );
+  } catch (err) {
+    report.verdict = "FAIL";
+    report.failure = { message: err?.message ?? String(err) };
+    for (const worker of [...activeWorkers]) {
+      await terminateWorker(worker);
+    }
+    try {
+      report.partialEvidence = {
+        eventCount: db.prepare("SELECT COUNT(*) AS count FROM lease_events").get().count,
+        writeCount: db.prepare("SELECT COUNT(*) AS count FROM protected_writes").get().count,
+        events: db.prepare("SELECT * FROM lease_events ORDER BY event_id").all(),
+      };
+      const reportsDir = path.join(__dirname, "reports");
+      if (!fs.existsSync(reportsDir)) fs.mkdirSync(reportsDir, { mode: 0o700 });
+      const reportsStat = fs.lstatSync(reportsDir);
+      if (!reportsStat.isDirectory() || reportsStat.isSymbolicLink() ||
+          fs.realpathSync(reportsDir) !== reportsDir) throw new Error("Refusing unsafe reports directory");
+      const failurePath = path.join(reportsDir, `phase-d-real-failure-${runId}.json`);
+      const failureFd = fs.openSync(failurePath, "wx", 0o600);
+      try { fs.writeFileSync(failureFd, JSON.stringify(report, null, 2)); }
+      finally { fs.closeSync(failureFd); }
+      console.error(`Failure evidence archived at ${failurePath}`);
+    } catch (archiveError) {
+      report.failureArchiveError = archiveError.message;
+      console.error("Could not archive failure evidence:", archiveError.message);
+    }
+    throw err;
   } finally {
     for (const worker of [...activeWorkers]) {
       await terminateWorker(worker);
