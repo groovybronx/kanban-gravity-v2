@@ -2150,11 +2150,12 @@ async function verifyLedgerMain() {
       db.close();
     }
   }
-  send({ type: "verifier-result", dbCheck, exactOperation });
-  if (!dbCheck.integrityPassed || (exactSpec && !exactOperation?.partsMatch)) {
-    process.exitCode = 1;
+  const message = { type: "verifier-result", dbCheck, exactOperation };
+  if (typeof process.send === "function") {
+    process.send(message, () => {
+      if (process.connected) process.disconnect();
+    });
   }
-  if (typeof process.disconnect === "function" && process.connected) process.disconnect();
 }
 
 async function verifyInFreshProcess(dbPath, rootDir, busyTimeoutMs, expectedCounts, exactSpec = null) {
