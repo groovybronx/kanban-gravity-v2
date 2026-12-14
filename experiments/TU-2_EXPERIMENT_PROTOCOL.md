@@ -1,7 +1,8 @@
 # TU-2 — Multi-Process SQLite Contention & Lease Recovery Experiment Protocol
 
-**Status:** Protocol proposed; not executed  
-**Baseline:** `4955fdebcfc76c39efebee008e77f313eed5637b`  
+**Status:** Executed on `HEAD` (`81b2499`, `2026-12-14`) — Phases A (IDE R1–R3), B (`B1`–`B4`), B5, C (`C1`–`C4`), and Phase D real (`D1`–`D4`, `D6`–`D8B` + IPC `T1`–`T7`) passed; **`D5` (OS PID reuse) remains explicitly `NOT_TESTED` (not validated; deferred by PO on `2026-12-14` to M3)**; Phase A inter-window routing (`R1`) and brutal host crash (`R4`) remain known scope limits.  
+**Baseline:** `4955fdebcfc76c39efebee008e77f313eed5637b` (verified rerun on `81b2499`)  
+**Evidence:** [PHASE_A_DOC_ANALYSIS.md](./tu-2/PHASE_A_DOC_ANALYSIS.md), [PHASE_A_RUNTIME_REPORT.md](./tu-2/PHASE_A_RUNTIME_REPORT.md), [PHASE_D_REAL_REPORT.md](./tu-2/PHASE_D_REAL_REPORT.md), [tu2-bc-report-2026-12-14T20-05-11-618Z-e8175f67.json](./tu-2/reports/tu2-bc-report-2026-12-14T20-05-11-618Z-e8175f67.json), [phase-d-real-report-6657d9a5-bac0-4fb0-9546-d28a7c420da4.json](./tu-2/reports/phase-d-real-report-6657d9a5-bac0-4fb0-9546-d28a7c420da4.json), [phase-d-ipc-tests-3bb3dbf2-244e-41f9-b630-27d714d4bd68.json](./tu-2/reports/phase-d-ipc-tests-3bb3dbf2-244e-41f9-b630-27d714d4bd68.json)  
 **Scope:** Empirical investigation only. No application implementation and no use of V1 or real V2 project databases.
 
 ## 1. Purpose
@@ -65,6 +66,7 @@ Procedure:
 Record a table with: window count, server PID(s), parent PID(s), process start identity, executable/entrypoint, observed database path (if available), and confidence.
 
 **Phase A outcomes:**
+
 - A1: one server process demonstrably shared by both windows;
 - A2: separate server process per window;
 - A3: mixed/conditional topology;
@@ -91,12 +93,12 @@ Harness requirements:
 
 Workloads:
 
-| Workload | Processes | Operations | Purpose |
-|---|---:|---:|---|
-| B1 | 2 | 500 each | Minimum contention and accounting baseline |
-| B2 | 2 | 2,000 each | Sustained contention |
-| B3 | 4 | 1,000 each | Higher writer contention |
-| B4 | 2 | 500 each, longer transaction hold | Busy timeout and retry behavior |
+| Workload | Processes |                        Operations | Purpose                                    |
+| -------- | --------: | --------------------------------: | ------------------------------------------ |
+| B1       |         2 |                          500 each | Minimum contention and accounting baseline |
+| B2       |         2 |                        2,000 each | Sustained contention                       |
+| B3       |         4 |                        1,000 each | Higher writer contention                   |
+| B4       |         2 | 500 each, longer transaction hold | Busy timeout and retry behavior            |
 
 Run each workload at least three times with a fresh database. Do not tune the retry policy between repetitions without recording a new configuration.
 
@@ -118,12 +120,12 @@ Do not declare success solely because the process exits with code zero.
 
 Use a fresh disposable database for every scenario. The parent coordinator must use explicit IPC barriers so the kill point is deterministic.
 
-| Scenario | Kill point | Expected result |
-|---|---|---|
-| C1 | After `BEGIN IMMEDIATE` and partial uncommitted writes, before COMMIT | Transaction's uncommitted changes absent after recovery; prior acknowledged commits intact |
-| C2 | After COMMIT returns successfully, after parent records acknowledgement | All acknowledged rows intact after recovery |
-| C3 | Immediately after COMMIT returns but before the child can send its acknowledgement | Outcome may be unknown to the parent; database must be internally consistent and ledger must reveal whether commit occurred |
-| C4 | During a held write transaction while another process is waiting for the writer lock | Killed transaction rolls back; surviving writer proceeds within bounded time or reports a bounded, explicit failure |
+| Scenario | Kill point                                                                           | Expected result                                                                                                             |
+| -------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| C1       | After `BEGIN IMMEDIATE` and partial uncommitted writes, before COMMIT                | Transaction's uncommitted changes absent after recovery; prior acknowledged commits intact                                  |
+| C2       | After COMMIT returns successfully, after parent records acknowledgement              | All acknowledged rows intact after recovery                                                                                 |
+| C3       | Immediately after COMMIT returns but before the child can send its acknowledgement   | Outcome may be unknown to the parent; database must be internally consistent and ledger must reveal whether commit occurred |
+| C4       | During a held write transaction while another process is waiting for the writer lock | Killed transaction rolls back; surviving writer proceeds within bounded time or reports a bounded, explicit failure         |
 
 After each restart:
 
@@ -152,16 +154,16 @@ Candidate test data:
 
 Scenarios (these IDs are the protocol acceptance cases; supplemental harness cases must use separate IDs):
 
-| Scenario | Setup | Required result |
-|---|---|---|
-| D1 | A and B alive; B heartbeat fresh; A scans | B's run remains running |
-| D2 | A and B alive; B heartbeat delayed but still inside configured grace | B's run remains running |
-| D3 | B is terminated; heartbeat becomes older than lease; A scans | B's run may become interrupted only after independent liveness and lease policy both classify it stale |
-| D4 | B is terminated and a replacement process starts with a new instance ID | Old B run is recoverable; replacement process does not inherit ownership implicitly |
-| D5 | PID value is genuinely reused and process-start identity differs | Old process must not be mistaken for the new process; synthetic PID metadata alone is not a pass |
-| D6 | Both processes are alive on the same OS boot but have different server instance IDs | Neither process may mark the other's run stale merely because IDs differ |
-| D7 | Heartbeat writer is temporarily delayed by SQLite contention | Recovery must not falsely interrupt a live owner during the defined grace period |
-| D8 | Recovery scan races with a heartbeat update in both orderings | Transactional ordering must produce one deterministic outcome; no stale decision based on an obsolete read |
+| Scenario | Setup                                                                               | Required result                                                                                            |
+| -------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| D1       | A and B alive; B heartbeat fresh; A scans                                           | B's run remains running                                                                                    |
+| D2       | A and B alive; B heartbeat delayed but still inside configured grace                | B's run remains running                                                                                    |
+| D3       | B is terminated; heartbeat becomes older than lease; A scans                        | B's run may become interrupted only after independent liveness and lease policy both classify it stale     |
+| D4       | B is terminated and a replacement process starts with a new instance ID             | Old B run is recoverable; replacement process does not inherit ownership implicitly                        |
+| D5       | PID value is genuinely reused and process-start identity differs                    | Old process must not be mistaken for the new process; synthetic PID metadata alone is not a pass           |
+| D6       | Both processes are alive on the same OS boot but have different server instance IDs | Neither process may mark the other's run stale merely because IDs differ                                   |
+| D7       | Heartbeat writer is temporarily delayed by SQLite contention                        | Recovery must not falsely interrupt a live owner during the defined grace period                           |
+| D8       | Recovery scan races with a heartbeat update in both orderings                       | Transactional ordering must produce one deterministic outcome; no stale decision based on an obsolete read |
 
 Initial acquisition races, stale-write fencing and write-vs-takeover ordering are supplemental cases and must not be labelled D1–D8.
 
@@ -201,22 +203,27 @@ At minimum, test the proposed `busy_timeout = 5000 ms` configuration. Do not tre
 TU-2 is not a single Boolean test. Report a result for each phase.
 
 **Phase A — Topology**
+
 - Pass only when process topology is repeatable and the evidence is sufficient to identify the relevant server process(es).
 - Otherwise report inconclusive, not pass.
 
 **Phase B — Concurrent SQLite writes**
+
 - Pass only with zero corruption, zero missing acknowledged commits, zero partial transactions, exact ledger reconciliation, and bounded handling of contention across all repetitions.
 - A retry-exhausted operation is not automatically database corruption, but it is a workload failure and must be reported.
 
 **Phase C — Process interruption**
+
 - Pass only when transaction atomicity and recovery assertions hold for every controlled kill point.
 - C3 must explicitly reconcile the unknown acknowledgement boundary rather than count it as a lost acknowledged commit.
 
 **Phase D — Lease safety**
+
 - Pass only if no live sibling run is falsely interrupted in D1, D2, D6, D7, or D8, and genuinely dead-owner recovery works in D3/D4 without PID-reuse confusion in D5.
 - Any false interruption is an unconditional failure of the candidate lease algorithm.
 
 **Overall TU-2**
+
 - Do not report TU-2 as passed unless B, C, and D pass. A must be reported separately and used to characterize the host deployment topology.
 - If B/C pass but D fails, SQLite concurrency may be viable while the proposed session-recovery model is not.
 - If only A1 (single shared server) is observed, retain multi-process tests as a robustness test; do not infer that independent processes are impossible.
