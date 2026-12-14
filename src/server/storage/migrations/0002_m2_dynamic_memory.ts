@@ -1,11 +1,108 @@
-import { BUILT_IN_MEMORY_THEMES } from "../../../shared/schemas/memory.js";
 import type { SqlMigration } from "./types.js";
 
 function sqlStringLiteral(value: string): string {
   return `'${value.replace(/'/g, "''")}'`;
 }
 
-const BUILT_IN_THEME_SEED_SQL = BUILT_IN_MEMORY_THEMES.map(
+/**
+ * Migration-private, immutable snapshot of the built-in theme seed rows as they
+ * existed when migration 0002 was written. This intentionally does NOT import
+ * the live BUILT_IN_MEMORY_THEMES: editing those definitions must not change
+ * this migration's SQL (and therefore its checksum). Future seed changes belong
+ * in a new migration.
+ */
+interface FrozenThemeSeed {
+  readonly themeId: string;
+  readonly schemaVersion: number;
+  readonly displayName: string;
+  readonly description: string;
+  readonly jsonSchema: string;
+  readonly canonicalKeyFields: ReadonlyArray<string>;
+  readonly contradictionCheckFields: ReadonlyArray<string>;
+  readonly approvalPolicy: "approval_required" | "verify_with_evidence";
+}
+
+const FROZEN_BUILT_IN_THEME_SEEDS: ReadonlyArray<FrozenThemeSeed> = [
+  {
+    themeId: "architecture",
+    schemaVersion: 1,
+    displayName: "Architecture",
+    description:
+      "Structural system decisions, boundaries, tradeoffs, and affected paths.",
+    approvalPolicy: "approval_required",
+    canonicalKeyFields: ["component"],
+    contradictionCheckFields: ["component", "decision", "affectedPaths"],
+    jsonSchema: `{"type":"object","required":["component","decision"],"properties":{"component":{"type":"string"},"decision":{"type":"string"},"alternativesConsidered":{"type":"array","items":{"type":"string"}},"tradeoffs":{"type":"array","items":{"type":"string"}},"constraints":{"type":"array","items":{"type":"string"}},"affectedPaths":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}`,
+  },
+  {
+    themeId: "domain_rule",
+    schemaVersion: 1,
+    displayName: "Domain Rule",
+    description:
+      "Authoritative business rules, state invariants, exceptions, and examples.",
+    approvalPolicy: "approval_required",
+    canonicalKeyFields: ["domain", "ruleName"],
+    contradictionCheckFields: ["domain", "ruleName", "ruleStatement"],
+    jsonSchema: `{"type":"object","required":["domain","ruleName","ruleStatement"],"properties":{"domain":{"type":"string"},"ruleName":{"type":"string"},"ruleStatement":{"type":"string"},"invariants":{"type":"array","items":{"type":"string"}},"exceptions":{"type":"array","items":{"type":"string"}},"examples":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}`,
+  },
+  {
+    themeId: "convention",
+    schemaVersion: 1,
+    displayName: "Convention",
+    description:
+      "Coding standards, naming conventions, and team engineering norms.",
+    approvalPolicy: "approval_required",
+    canonicalKeyFields: ["area", "topic"],
+    contradictionCheckFields: ["area", "topic", "standard"],
+    jsonSchema: `{"type":"object","required":["area","topic","standard","rationale"],"properties":{"area":{"type":"string"},"topic":{"type":"string"},"standard":{"type":"string"},"rationale":{"type":"string"},"enforcementHint":{"type":"string"}},"additionalProperties":false}`,
+  },
+  {
+    themeId: "requirement",
+    schemaVersion: 1,
+    displayName: "Requirement",
+    description:
+      "Product and technical capabilities, acceptance criteria, and non-goals.",
+    approvalPolicy: "approval_required",
+    canonicalKeyFields: ["capability", "scope"],
+    contradictionCheckFields: ["capability", "scope", "goal"],
+    jsonSchema: `{"type":"object","required":["capability","scope","goal","priority"],"properties":{"capability":{"type":"string"},"scope":{"type":"string"},"goal":{"type":"string"},"acceptanceCriteria":{"type":"array","items":{"type":"string"}},"nonGoals":{"type":"array","items":{"type":"string"}},"priority":{"type":"string","enum":["low","medium","high","critical"]}},"additionalProperties":false}`,
+  },
+  {
+    themeId: "constraint",
+    schemaVersion: 1,
+    displayName: "Constraint",
+    description:
+      "Technical, security, compliance, and runtime limits that bind implementation.",
+    approvalPolicy: "approval_required",
+    canonicalKeyFields: ["kind", "subject"],
+    contradictionCheckFields: ["kind", "subject", "statement"],
+    jsonSchema: `{"type":"object","required":["kind","subject","statement","impact"],"properties":{"kind":{"type":"string","enum":["technical","security","compliance","runtime"]},"subject":{"type":"string"},"statement":{"type":"string"},"impact":{"type":"string"},"workaround":{"type":"string"}},"additionalProperties":false}`,
+  },
+  {
+    themeId: "reference",
+    schemaVersion: 1,
+    displayName: "Reference",
+    description:
+      "Factual project references, system notes, key facts, and external links (absorbs V1 Note).",
+    approvalPolicy: "verify_with_evidence",
+    canonicalKeyFields: ["topic", "system"],
+    contradictionCheckFields: ["topic", "system", "summary"],
+    jsonSchema: `{"type":"object","required":["topic","summary"],"properties":{"topic":{"type":"string"},"system":{"type":"string"},"summary":{"type":"string"},"keyFacts":{"type":"array","items":{"type":"string"}},"references":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}`,
+  },
+  {
+    themeId: "troubleshooting",
+    schemaVersion: 1,
+    displayName: "Troubleshooting",
+    description:
+      "Observed failure symptoms, root causes, resolutions, and prevention steps.",
+    approvalPolicy: "verify_with_evidence",
+    canonicalKeyFields: ["symptomKey", "component"],
+    contradictionCheckFields: ["symptomKey", "component", "resolution"],
+    jsonSchema: `{"type":"object","required":["symptomKey","component","symptom","rootCause","resolution","prevention"],"properties":{"symptomKey":{"type":"string"},"component":{"type":"string"},"symptom":{"type":"string"},"rootCause":{"type":"string"},"resolution":{"type":"string"},"prevention":{"type":"string"},"affectedPaths":{"type":"array","items":{"type":"string"}}},"additionalProperties":false}`,
+  },
+];
+
+const BUILT_IN_THEME_SEED_SQL = FROZEN_BUILT_IN_THEME_SEEDS.map(
   (theme) => `INSERT INTO memory_theme_schemas (
   project_id,
   theme_id,
@@ -170,6 +267,57 @@ AFTER DELETE ON memory_entries
 BEGIN
   INSERT INTO fts_memory(fts_memory, rowid, title, payload_text, tags_json, affected_paths_json)
   VALUES ('delete', OLD.rowid, OLD.title, OLD.payload_text, OLD.tags_json, OLD.affected_paths_json);
+END;
+
+-- Revisions are append-only. Individual deletes are rejected while both the
+-- entry and the project still exist. Cascades from deleting the entry or the
+-- whole project run after their parent row is gone, so they are still allowed.
+CREATE TRIGGER trg_memory_revisions_append_only_delete
+BEFORE DELETE ON memory_revisions
+WHEN EXISTS (SELECT 1 FROM memory_entries WHERE id = OLD.entry_id)
+  AND EXISTS (SELECT 1 FROM projects WHERE id = OLD.project_id)
+BEGIN
+  SELECT RAISE(ABORT, 'MEMORY_REVISION_APPEND_ONLY');
+END;
+
+-- Memory relationships must stay within one project.
+CREATE TRIGGER trg_memory_revisions_same_project_insert
+BEFORE INSERT ON memory_revisions
+WHEN NOT EXISTS (
+  SELECT 1 FROM memory_entries WHERE id = NEW.entry_id AND project_id = NEW.project_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'CROSS_PROJECT_MEMORY_REFERENCE');
+END;
+
+CREATE TRIGGER trg_memory_conflicts_same_project_insert
+BEFORE INSERT ON memory_conflicts
+WHEN NOT EXISTS (
+    SELECT 1 FROM memory_entries WHERE id = NEW.entry_a_id AND project_id = NEW.project_id
+  )
+  OR NOT EXISTS (
+    SELECT 1 FROM memory_entries WHERE id = NEW.entry_b_id AND project_id = NEW.project_id
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'CROSS_PROJECT_MEMORY_REFERENCE');
+END;
+
+CREATE TRIGGER trg_memory_entries_same_project_successor_insert
+BEFORE INSERT ON memory_entries
+WHEN NEW.superseded_by_id IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM memory_entries WHERE id = NEW.superseded_by_id AND project_id = NEW.project_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'CROSS_PROJECT_MEMORY_REFERENCE');
+END;
+
+CREATE TRIGGER trg_memory_entries_same_project_successor_update
+BEFORE UPDATE OF superseded_by_id ON memory_entries
+WHEN NEW.superseded_by_id IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM memory_entries WHERE id = NEW.superseded_by_id AND project_id = NEW.project_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'CROSS_PROJECT_MEMORY_REFERENCE');
 END;
 
 DROP TRIGGER IF EXISTS trg_entity_links_validate_insert;
