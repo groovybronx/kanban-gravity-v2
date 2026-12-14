@@ -46,7 +46,7 @@ Les valeurs courtes de lease/grace sont des paramètres de test uniquement; elle
 
 ## 5. Verdict
 
-Aucun verdict PASS n'est revendiqué pour la version corrigée avant sa réexécution. Après exécution, le rapport devra inclure la matrice de couverture, les événements observés, les assertions exactes, l'intégrité SQLite et la provenance du run.
+Aucun verdict PASS complet ne peut être revendiqué tant que D5 (réutilisation réelle d'un PID OS avec identité de démarrage différente) reste non testé. Après exécution, le harness peut conclure PARTIAL_UNTESTED_D5 si les autres cas réussissent; le rapport doit inclure la matrice de couverture, les événements observés, les assertions exactes, l'intégrité SQLite et la provenance du run.
 
 ## 6. Limites
 
