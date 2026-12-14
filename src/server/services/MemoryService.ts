@@ -221,10 +221,7 @@ export class MemoryService {
         excludeEntryId: input.replacesEntryId,
       });
 
-      if (
-        dedup.canonicalCollision !== null &&
-        !input.allowConflictCreation
-      ) {
+      if (dedup.canonicalCollision !== null && !input.allowConflictCreation) {
         throw new DuplicateOrConflictError(
           `Memory entry with canonicalKey "${canonicalKey}" already exists ("${dedup.canonicalCollision.id}"). Use enrich/correct or set replacesEntryId/allowConflictCreation.`,
           {
@@ -919,6 +916,16 @@ export class MemoryService {
             input.supersededById,
           );
           if (
+            this.memoryRepo.isSupersededReachable(
+              db,
+              projectId,
+              successor.id,
+              target.id,
+            )
+          ) {
+            throw new CycleDetectedError(target.id, successor.id, "supersedes");
+          }
+          if (
             successor.status !== "active" ||
             (successor.reliability !== "verified" &&
               successor.reliability !== "approved")
@@ -932,16 +939,6 @@ export class MemoryService {
                 reliability: successor.reliability,
               },
             );
-          }
-          if (
-            this.memoryRepo.isSupersededReachable(
-              db,
-              projectId,
-              successor.id,
-              target.id,
-            )
-          ) {
-            throw new CycleDetectedError(target.id, successor.id, "supersedes");
           }
 
           const nextRevNum = target.currentRevision + 1;
@@ -1035,13 +1032,14 @@ export class MemoryService {
             theme.canonicalKeyFields,
           );
           if (restoredCanonicalKey !== target.canonicalKey) {
-            const collision = this.memoryRepo.findActiveOrProposedByCanonicalKey(
-              db,
-              projectId,
-              theme.themeId,
-              restoredCanonicalKey,
-              target.id,
-            );
+            const collision =
+              this.memoryRepo.findActiveOrProposedByCanonicalKey(
+                db,
+                projectId,
+                theme.themeId,
+                restoredCanonicalKey,
+                target.id,
+              );
             if (collision !== null) {
               throw new DuplicateOrConflictError(
                 `Restored payload's canonicalKey "${restoredCanonicalKey}" collides with existing entry "${collision.id}".`,
@@ -1177,7 +1175,8 @@ export class MemoryService {
             { entryId: entry.id, replacesEntryId: input.replacesEntryId },
           );
         }
-        const predecessorId = storedPredecessorId ?? input.replacesEntryId ?? null;
+        const predecessorId =
+          storedPredecessorId ?? input.replacesEntryId ?? null;
 
         const nextRevNum = entry.currentRevision + 1;
         const facets = extractPayloadFacets(entry.themeId, entry.payload);
@@ -1504,18 +1503,20 @@ export class MemoryService {
           mergeTheme.canonicalKeyFields,
         );
         if (mergedCanonicalKey !== entryA.canonicalKey) {
-          const collision =
-            this.memoryRepo.findActiveOrProposedByCanonicalKey(
-              db,
-              projectId,
-              entryA.themeId,
-              mergedCanonicalKey,
-              entryA.id,
-            );
+          const collision = this.memoryRepo.findActiveOrProposedByCanonicalKey(
+            db,
+            projectId,
+            entryA.themeId,
+            mergedCanonicalKey,
+            entryA.id,
+          );
           if (collision !== null) {
             throw new DuplicateOrConflictError(
               `Merged payload's canonicalKey "${mergedCanonicalKey}" collides with existing entry "${collision.id}".`,
-              { canonicalKey: mergedCanonicalKey, existingEntryId: collision.id },
+              {
+                canonicalKey: mergedCanonicalKey,
+                existingEntryId: collision.id,
+              },
             );
           }
         }
@@ -1625,13 +1626,6 @@ export class MemoryService {
 
       return {
         action: "resolve_conflict",
-        entry: resultingEntry,
-        supersededEntry,
-        conflict: updatedConflict,
-      };
-    });
-  }
-}
         entry: resultingEntry,
         supersededEntry,
         conflict: updatedConflict,
