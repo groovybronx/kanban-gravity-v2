@@ -1,0 +1,638 @@
+import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import {
+  CreateTaskInputSchema,
+  MoveTaskInputSchema,
+  UpdateTaskInputSchema,
+  type ChecklistOperation,
+  type CreateTaskInput,
+  type MoveTaskInput,
+  type MoveTaskResult,
+  type Task,
+  type TaskChecklistItem,
+  type UpdateTaskInput,
+  type WipWarning,
+} from "../../shared/schemas/index.js";
+import {
+  DoneGateViolationError,
+  InvariantViolationError,
+  NotFoundError,
+  ValidationError,
+} from "../../shared/errors.js";
+import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
+import { LinkRepository } from "../storage/repositories/LinkRepository.js";
+import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
+import {
+  TaskRepository,
+  type TaskRowRecord,
+} from "../storage/repositories/TaskRepository.js";
+import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
+import { TimelineService } from "./TimelineService.js";
+import {
+  assertProjectWritable,
+  parseInput,
+  truncateSummary,
+} from "./validation.js";
+
+function mergeStringArray(
+  current: ReadonlyArray<string>,
+  replace: ReadonlyArray<string> | undefined,
+  add: ReadonlyArray<string> | undefined,
+  remove: ReadonlyArray<string> | undefined,
+): string[] {
+  let result = replace !== undefined ? [...replace] : [...current];
+  if (remove !== undefined && remove.length > 0) {
+    const removeSet = new Set(remove);
+    result = result.filter((item) => !removeSet.has(item));
+  }
+  if (add !== undefined && add.length > 0) {
+    const existingSet = new Set(result);
+    for (const item of add) {
+      if (!existingSet.has(item)) {
+        result.push(item);
+        existingSet.add(item);
+      }
+    }
+  }
+  return result;
+}
+
+function toTaskRowRecord(task: Task): TaskRowRecord {
+  return {
+    id: task.id,
+    projectId: task.projectId,
+    columnId: task.columnId,
+    sortOrder: task.sortOrder,
+    title: task.title,
+    description: task.description,
+    acceptanceCriteria: task.acceptanceCriteria,
+    priority: task.priority,
+    tags: task.tags,
+    linkedFiles: task.linkedFiles,
+    assignee: task.assignee,
+    dueDate: task.dueDate,
+    blocked: task.blocked,
+    blockerReason: task.blockerReason,
+    legacyColumnTitle: task.legacyColumnTitle,
+    legacyColumnRole: task.legacyColumnRole,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+    archivedAt: task.archivedAt,
+  };
+}
+
+export class TaskService {
+  private readonly txManager: SqliteTransactionManager;
+  private readonly timelineService: TimelineService;
+  private readonly projectRepo: ProjectRepository;
+  private readonly workflowRepo: WorkflowRepository;
+  private readonly taskRepo: TaskRepository;
+  private readonly linkRepo: LinkRepository;
+
+  public constructor(
+    txManager: SqliteTransactionManager,
+    timelineService: TimelineService,
+    projectRepo: ProjectRepository = new ProjectRepository(),
+    workflowRepo: WorkflowRepository = new WorkflowRepository(),
+    taskRepo: TaskRepository = new TaskRepository(),
+    linkRepo: LinkRepository = new LinkRepository(),
+  ) {
+    this.txManager = txManager;
+    this.timelineService = timelineService;
+    this.projectRepo = projectRepo;
+    this.workflowRepo = workflowRepo;
+    this.taskRepo = taskRepo;
+    this.linkRepo = linkRepo;
+  }
+
+  /**
+   * Synchronous helper usable inside an existing BEGIN IMMEDIATE transaction (e.g. IdeaService.promoteIdea).
+   */
+  public createTaskInTx(
+    db: DatabaseSync,
+    projectId: string,
+    rawInput: CreateTaskInput,
+    options?: { readonly emitTimeline?: boolean },
+  ): Task {
+    const input = parseInput(
+      CreateTaskInputSchema,
+      rawInput,
+      "CreateTaskInput",
+    );
+    assertProjectWritable(db, this.projectRepo, projectId);
+
+    const targetColumn =
+      input.columnId !== undefined
+        ? this.workflowRepo.requireById(db, projectId, input.columnId)
+        : this.workflowRepo.findFirstByRole(db, projectId, "backlog");
+
+    if (targetColumn === null) {
+      throw new InvariantViolationError(
+        `Project "${projectId}" has no backlog workflow column.`,
+        { projectId },
+      );
+    }
+    if (targetColumn.role === "done") {
+      throw new InvariantViolationError(
+        `Tasks must be created in a non-terminal column (got done column "${targetColumn.id}").`,
+        { projectId, columnId: targetColumn.id },
+      );
+    }
+
+    const taskId = this.projectRepo.allocateTaskId(db, projectId);
+    const sortOrder = this.taskRepo.getNextSortOrder(
+      db,
+      projectId,
+      targetColumn.id,
+    );
+    const now = new Date().toISOString();
+
+    const rowRecord: TaskRowRecord = {
+      id: taskId,
+      projectId,
+      columnId: targetColumn.id,
+      sortOrder,
+      title: input.title,
+      description: input.description,
+      acceptanceCriteria: input.acceptanceCriteria,
+      priority: input.priority,
+      tags: [...new Set(input.tags)],
+      linkedFiles: [...new Set(input.linkedFiles)],
+      assignee: input.assignee,
+      dueDate: input.dueDate,
+      blocked: false,
+      blockerReason: null,
+      legacyColumnTitle: null,
+      legacyColumnRole: null,
+      createdAt: now,
+      updatedAt: now,
+      archivedAt: null,
+    };
+
+    this.taskRepo.insert(db, rowRecord);
+
+    const checklist: TaskChecklistItem[] = [];
+    for (let index = 0; index < input.checklist.length; index += 1) {
+      const draft = input.checklist[index];
+      if (!draft) {
+        continue;
+      }
+      const item: TaskChecklistItem = {
+        id: `chk_${randomUUID()}`,
+        projectId,
+        taskId,
+        text: draft.text,
+        done: draft.done,
+        sortOrder: index,
+      };
+      this.taskRepo.insertChecklistItem(db, item);
+      checklist.push(item);
+    }
+
+    if (options?.emitTimeline !== false) {
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "task",
+        eventType: "TaskCreated",
+        significance: "normal",
+        actorType: input.actorType,
+        actorId: input.actorId,
+        summary: `Task ${taskId} "${rowRecord.title}" created in "${targetColumn.title}".`,
+        entityType: "task",
+        entityId: taskId,
+        payload: {
+          columnId: targetColumn.id,
+          stageRole: targetColumn.role,
+          priority: rowRecord.priority,
+        },
+      });
+    }
+
+    return {
+      ...rowRecord,
+      tags: [...rowRecord.tags],
+      linkedFiles: [...rowRecord.linkedFiles],
+      stageRole: targetColumn.role,
+      checklist,
+    };
+  }
+
+  public async createTask(
+    projectId: string,
+    rawInput: CreateTaskInput,
+  ): Promise<Task> {
+    return this.txManager.runInTransaction((db) =>
+      this.createTaskInTx(db, projectId, rawInput),
+    );
+  }
+
+  public getTask(projectId: string, taskId: string): Task {
+    return this.txManager.runReadOnly((db) =>
+      this.taskRepo.requireById(db, projectId, taskId),
+    );
+  }
+
+  public listTasks(
+    projectId: string,
+    options?: {
+      readonly includeArchived?: boolean;
+      readonly columnId?: string;
+    },
+  ): ReadonlyArray<Task> {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      return this.taskRepo.listByProject(db, projectId, options);
+    });
+  }
+
+  public async updateTask(
+    projectId: string,
+    taskId: string,
+    rawInput: UpdateTaskInput,
+  ): Promise<Task> {
+    const input = parseInput(
+      UpdateTaskInputSchema,
+      rawInput,
+      "UpdateTaskInput",
+    );
+
+    return this.txManager.runInTransaction((db) => {
+      assertProjectWritable(db, this.projectRepo, projectId);
+      const existing = this.taskRepo.requireById(db, projectId, taskId);
+      if (existing.archivedAt !== null) {
+        throw new InvariantViolationError(
+          `Archived task "${taskId}" is read-only. Restore it first.`,
+          { projectId, taskId },
+        );
+      }
+      const now = new Date().toISOString();
+
+      const updatedRow: TaskRowRecord = {
+        ...toTaskRowRecord(existing),
+        title: input.title ?? existing.title,
+        description: input.description ?? existing.description,
+        acceptanceCriteria:
+          input.acceptanceCriteria ?? existing.acceptanceCriteria,
+        priority: input.priority ?? existing.priority,
+        tags: mergeStringArray(
+          existing.tags,
+          input.tags,
+          input.addTags,
+          input.removeTags,
+        ),
+        linkedFiles: mergeStringArray(
+          existing.linkedFiles,
+          input.linkedFiles,
+          input.addLinkedFiles,
+          input.removeLinkedFiles,
+        ),
+        assignee:
+          input.assignee !== undefined ? input.assignee : existing.assignee,
+        dueDate: input.dueDate !== undefined ? input.dueDate : existing.dueDate,
+        updatedAt: now,
+      };
+
+      this.taskRepo.update(db, updatedRow);
+
+      if (input.checklistOps !== undefined && input.checklistOps.length > 0) {
+        this.applyChecklistOps(db, projectId, taskId, input.checklistOps);
+      }
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "task",
+        eventType: "TaskUpdated",
+        significance: "normal",
+        actorType: input.actorType,
+        actorId: input.actorId,
+        summary: `Task ${taskId} updated.`,
+        entityType: "task",
+        entityId: taskId,
+        payload: {
+          checklistOpCount: input.checklistOps?.length ?? 0,
+          tagCount: updatedRow.tags.length,
+        },
+      });
+
+      return this.taskRepo.requireById(db, projectId, taskId);
+    });
+  }
+
+  private applyChecklistOps(
+    db: DatabaseSync,
+    projectId: string,
+    taskId: string,
+    ops: ReadonlyArray<ChecklistOperation>,
+  ): void {
+    for (const op of ops) {
+      const current = this.taskRepo.listChecklist(db, projectId, taskId);
+
+      if (op.op === "add") {
+        const nextOrder =
+          op.sortOrder ??
+          current.reduce((max, item) => Math.max(max, item.sortOrder + 1), 0);
+        this.taskRepo.insertChecklistItem(db, {
+          id: op.id ?? `chk_${randomUUID()}`,
+          projectId,
+          taskId,
+          text: op.text,
+          done: op.done ?? false,
+          sortOrder: nextOrder,
+        });
+      } else if (op.op === "toggle") {
+        const target = current.find((item) => item.id === op.itemId);
+        if (!target) {
+          throw new NotFoundError(
+            `Checklist item "${op.itemId}" not found on task "${taskId}".`,
+            { projectId, taskId, itemId: op.itemId },
+          );
+        }
+        this.taskRepo.updateChecklistItem(db, {
+          ...target,
+          done: op.done !== undefined ? op.done : !target.done,
+        });
+      } else if (op.op === "updateText") {
+        const target = current.find((item) => item.id === op.itemId);
+        if (!target) {
+          throw new NotFoundError(
+            `Checklist item "${op.itemId}" not found on task "${taskId}".`,
+            { projectId, taskId, itemId: op.itemId },
+          );
+        }
+        this.taskRepo.updateChecklistItem(db, {
+          ...target,
+          text: op.text,
+        });
+      } else if (op.op === "remove") {
+        this.taskRepo.deleteChecklistItem(db, projectId, taskId, op.itemId);
+      } else if (op.op === "reorder") {
+        const byId = new Map(current.map((item) => [item.id, item]));
+        if (op.orderedItemIds.length !== current.length) {
+          throw new ValidationError(
+            "Checklist reorder must include every existing checklist item ID exactly once.",
+            {
+              expectedCount: current.length,
+              providedCount: op.orderedItemIds.length,
+            },
+          );
+        }
+        const seen = new Set<string>();
+        for (let idx = 0; idx < op.orderedItemIds.length; idx += 1) {
+          const itemId = op.orderedItemIds[idx];
+          if (!itemId || seen.has(itemId)) {
+            throw new ValidationError(
+              "Duplicate or missing itemId in checklist reorder.",
+            );
+          }
+          const existing = byId.get(itemId);
+          if (!existing) {
+            throw new NotFoundError(
+              `Checklist item "${itemId}" not found on task "${taskId}".`,
+              { projectId, taskId, itemId },
+            );
+          }
+          seen.add(itemId);
+          this.taskRepo.updateChecklistItem(db, {
+            ...existing,
+            sortOrder: idx,
+          });
+        }
+      }
+    }
+  }
+
+  public async moveTask(
+    projectId: string,
+    taskId: string,
+    rawInput: MoveTaskInput,
+  ): Promise<MoveTaskResult> {
+    const input = parseInput(MoveTaskInputSchema, rawInput, "MoveTaskInput");
+
+    return this.txManager.runInTransaction((db) => {
+      assertProjectWritable(db, this.projectRepo, projectId);
+      const existing = this.taskRepo.requireById(db, projectId, taskId);
+      if (existing.archivedAt !== null) {
+        throw new InvariantViolationError(
+          `Archived task "${taskId}" cannot be moved across columns. Restore it first.`,
+          { projectId, taskId },
+        );
+      }
+
+      const targetColumn = this.workflowRepo.requireById(
+        db,
+        projectId,
+        input.targetColumnId,
+      );
+
+      // Done Gate (non-negotiable): entering a terminal "done" column requires explicit human action AND confirmation.
+      if (
+        targetColumn.role === "done" &&
+        (input.actorType !== "human" || !input.confirmDoneMove)
+      ) {
+        throw new DoneGateViolationError(taskId, targetColumn.id);
+      }
+
+      const nextSortOrder =
+        input.sortOrder !== undefined
+          ? this.taskRepo.resequenceColumnForMove(
+              db,
+              projectId,
+              targetColumn.id,
+              taskId,
+              input.sortOrder,
+            )
+          : targetColumn.id === existing.columnId
+            ? existing.sortOrder
+            : this.taskRepo.getNextSortOrder(db, projectId, targetColumn.id);
+
+      const now = new Date().toISOString();
+      this.taskRepo.update(db, {
+        ...toTaskRowRecord(existing),
+        columnId: targetColumn.id,
+        sortOrder: nextSortOrder,
+        updatedAt: now,
+      });
+
+      const activeInTarget = this.workflowRepo.countActiveTasks(
+        db,
+        projectId,
+        targetColumn.id,
+      );
+      const wipWarning: WipWarning | null =
+        targetColumn.wipLimit !== null && activeInTarget > targetColumn.wipLimit
+          ? {
+              columnId: targetColumn.id,
+              columnTitle: targetColumn.title,
+              currentCount: activeInTarget,
+              wipLimit: targetColumn.wipLimit,
+            }
+          : null;
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "task",
+        eventType: "TaskMoved",
+        significance: targetColumn.role === "done" ? "milestone" : "normal",
+        actorType: input.actorType,
+        actorId: input.actorId,
+        summary: `Task ${taskId} moved to "${targetColumn.title}" (${targetColumn.role}).`,
+        entityType: "task",
+        entityId: taskId,
+        payload: {
+          fromColumnId: existing.columnId,
+          toColumnId: targetColumn.id,
+          fromRole: existing.stageRole,
+          toRole: targetColumn.role,
+          wipWarning: wipWarning !== null,
+        },
+      });
+
+      const updated = this.taskRepo.requireById(db, projectId, taskId);
+      return { task: updated, wipWarning };
+    });
+  }
+
+  public async setBlocked(
+    projectId: string,
+    taskId: string,
+    blocked: boolean,
+    blockerReason: string | null,
+    actor?: {
+      readonly actorType?: "human" | "agent" | "system";
+      readonly actorId?: string;
+    },
+  ): Promise<Task> {
+    if (
+      blocked &&
+      (blockerReason === null || blockerReason.trim().length === 0)
+    ) {
+      throw new ValidationError(
+        "A non-empty blockerReason is required when blocking a task.",
+      );
+    }
+
+    return this.txManager.runInTransaction((db) => {
+      assertProjectWritable(db, this.projectRepo, projectId);
+      const existing = this.taskRepo.requireById(db, projectId, taskId);
+      if (existing.archivedAt !== null) {
+        throw new InvariantViolationError(
+          `Archived task "${taskId}" is read-only. Restore it first.`,
+          { projectId, taskId },
+        );
+      }
+      const now = new Date().toISOString();
+      const normalizedReason = blocked ? (blockerReason?.trim() ?? null) : null;
+
+      this.taskRepo.update(db, {
+        ...toTaskRowRecord(existing),
+        blocked,
+        blockerReason: normalizedReason,
+        updatedAt: now,
+      });
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "task",
+        eventType: blocked ? "TaskBlocked" : "TaskUnblocked",
+        significance: "normal",
+        actorType: actor?.actorType ?? "human",
+        actorId: actor?.actorId ?? "human",
+        summary: truncateSummary(
+          blocked
+            ? `Task ${taskId} blocked: ${normalizedReason ?? ""}`
+            : `Task ${taskId} unblocked.`,
+        ),
+        entityType: "task",
+        entityId: taskId,
+        payload: { blocked, blockerReason: normalizedReason },
+      });
+
+      return this.taskRepo.requireById(db, projectId, taskId);
+    });
+  }
+
+  public async setArchived(
+    projectId: string,
+    taskId: string,
+    archived: boolean,
+    actor?: {
+      readonly actorType?: "human" | "agent" | "system";
+      readonly actorId?: string;
+    },
+  ): Promise<Task> {
+    return this.txManager.runInTransaction((db) => {
+      assertProjectWritable(db, this.projectRepo, projectId);
+      const existing = this.taskRepo.requireById(db, projectId, taskId);
+      const now = new Date().toISOString();
+
+      this.taskRepo.update(db, {
+        ...toTaskRowRecord(existing),
+        archivedAt: archived ? now : null,
+        updatedAt: now,
+      });
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "task",
+        eventType: archived ? "TaskArchived" : "TaskRestored",
+        significance: "normal",
+        actorType: actor?.actorType ?? "human",
+        actorId: actor?.actorId ?? "human",
+        summary: archived
+          ? `Task ${taskId} archived.`
+          : `Task ${taskId} restored.`,
+        entityType: "task",
+        entityId: taskId,
+        payload: { archived },
+      });
+
+      return this.taskRepo.requireById(db, projectId, taskId);
+    });
+  }
+
+  public async deleteTask(
+    projectId: string,
+    taskId: string,
+    actor?: {
+      readonly actorType?: "human" | "agent" | "system";
+      readonly actorId?: string;
+    },
+  ): Promise<{
+    readonly deletedTaskId: string;
+    readonly removedLinkIds: ReadonlyArray<string>;
+  }> {
+    return this.txManager.runInTransaction((db) => {
+      assertProjectWritable(db, this.projectRepo, projectId);
+      const existing = this.taskRepo.requireById(db, projectId, taskId);
+
+      // Explicit link deletion + audit logging in same transaction (backed by AFTER DELETE trigger).
+      const removedLinks = this.linkRepo.deleteByEntity(
+        db,
+        projectId,
+        "task",
+        taskId,
+      );
+      const removedLinkIds = removedLinks.map((link) => link.id);
+
+      this.taskRepo.delete(db, projectId, taskId);
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "task",
+        eventType: "TaskDeleted",
+        significance: "audit",
+        actorType: actor?.actorType ?? "human",
+        actorId: actor?.actorId ?? "human",
+        summary: `Task ${taskId} ("${existing.title}") permanently deleted (${removedLinkIds.length} link(s) removed).`,
+        entityType: "task",
+        entityId: taskId,
+        payload: {
+          title: existing.title,
+          removedLinkIds,
+        },
+      });
+
+      return { deletedTaskId: taskId, removedLinkIds };
+    });
+  }
+}
