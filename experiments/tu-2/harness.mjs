@@ -2203,6 +2203,12 @@ async function main() {
 
   const { busyTimeoutMs, repetitions } = validateParentArgs(args);
   const experimentId = randomUUID();
+  const revisionResult = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: scriptDir,
+    encoding: "utf8",
+  });
+  const sourceRevision =
+    revisionResult.status === 0 ? revisionResult.stdout.trim() : null;
   const startedAt = new Date().toISOString();
   const startedPerf = now();
   const rawRoot = await mkdtemp(join(tmpdir(), "kg-tu2-"));
@@ -2273,12 +2279,6 @@ async function main() {
     phaseC?.results?.[0]?.pragmasBefore?.sqliteVersion ??
     null;
 
-  const revisionResult = spawnSync("git", ["rev-parse", "HEAD"], {
-    cwd: scriptDir,
-    encoding: "utf8",
-  });
-  const sourceRevision =
-    revisionResult.status === 0 ? revisionResult.stdout.trim() : null;
   const archivedReport = {
     schemaVersion: "tu2-bc-report-v1",
     experimentId,
