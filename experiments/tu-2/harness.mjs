@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { arch, platform, release, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { fork } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -1039,6 +1039,8 @@ function verifyDatabaseIntegrityAndRelations(
         : expectedOperationIds.length === observedOperationIds.length &&
           new Set(expectedOperationIds).size === expectedOperationIds.length &&
           expectedOperationIds.every((id) => observedOperationIds.includes(id));
+    const hashIds = (ids) =>
+      createHash("sha256").update([...ids].sort().join("\\n")).digest("hex");
 
     return {
       integrityPassed: baseIntegrityOk && countsMatchExpected && exactAcknowledgedIdsMatch !== false,
@@ -1057,7 +1059,9 @@ function verifyDatabaseIntegrityAndRelations(
       workerMismatch,
       exactAcknowledgedIdsMatch,
       acknowledgedOperationIdCount: expectedOperationIds?.length ?? null,
-      observedOperationIds,
+      acknowledgedOperationIdsSha256:
+        expectedOperationIds === null ? null : hashIds(expectedOperationIds),
+      observedOperationIdsSha256: hashIds(observedOperationIds),
       observedPerWorker: Object.fromEntries(observedMap),
     };
   } finally {
@@ -1382,7 +1386,7 @@ async function runPhaseB(harnessRoot, busyTimeoutMs, repetitions) {
         const report = {
           runId,
           dbRef: sanitizeDbRef(safePath, harnessRoot),
-          acknowledgedOperationIds,
+          acknowledgedOperationIdCount: acknowledgedOperationIds.length,
           exactAcknowledgedIdsMatch: dbCheck?.exactAcknowledgedIdsMatch ?? null,
           workload: workload.id,
           policy: policy.name,
