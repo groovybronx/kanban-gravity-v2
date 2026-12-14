@@ -645,6 +645,12 @@ async function workerMain() {
           }
           if (!classified.retryable) {
             nonBusyErrors++;
+            if (classified.kind === "SQLITE_LOCKED") {
+              // Preserve this distinct non-retryable class in the worker result.
+              rolledBack++;
+              retryExhausted++;
+              break;
+            }
             throw new Error(
               `Non-retryable SQLite error (${classified.kind}, errcode=${classified.errcode}): ${err.message}`,
             );
@@ -1953,6 +1959,8 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
     walShmAfterRecovery,
     accounting,
     recoveryCheck,
+    recoveryVerifierPid: recoveryResult.verifierPid,
+    coordinatorPid: process.pid,
     details: scenarioDetails,
     passed,
   };
@@ -2150,7 +2158,7 @@ async function verifyLedgerMain() {
       db.close();
     }
   }
-  const message = { type: "verifier-result", dbCheck, exactOperation };
+  const message = { type: "verifier-result", verifierPid: process.pid, dbCheck, exactOperation };
   if (typeof process.send === "function") {
     process.send(message, () => {
       if (process.connected) process.disconnect();
@@ -2182,6 +2190,9 @@ async function verifyInFreshProcess(dbPath, rootDir, busyTimeoutMs, expectedCoun
   activeWorkers.delete(child);
   if (exit.code !== 0 || !result) {
     throw new Error(`Fresh-process recovery verifier failed (code=${exit.code}, signal=${exit.signal}): ${stderr}`);
+  }
+  if (result.verifierPid === process.pid) {
+    throw new Error("Recovery verifier did not run in a separate process");
   }
   return result;
 }
