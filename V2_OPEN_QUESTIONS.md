@@ -21,8 +21,8 @@
 - **Context:** V1 required human approval for _all_ `Decision`s (`proposed -> approved`) and _none_ for `Note`s. In V2, agents actively enrich and correct structured memory.
 - **Options:**
   - **Option A (Recommended):** Theme-based approval policy:
-    - _Governed themes_ (`architecture`, `domain_rule`, `convention`, `constraint`, `requirement`): creation, correction, and deprecation enter `proposed` / `pending_review` and require human approval before becoming authoritative.
-    - _Operational themes_ (`reference`, `troubleshooting`) and _non-contradictory enrichments_ (e.g., adding `evidencePaths` or examples): auto-active with `reviewStatus: unverified` badge, surfaced in a digest for optional human confirmation.
+    - _Governed themes_ (`architecture`, `domain_rule`, `convention`, `constraint`, `requirement`): creation, correction, and deprecation enter `status: proposed` (`reliability: observed`) and require human approval (`status: active`, `reliability: approved`) before becoming authoritative.
+    - _Operational themes_ (`reference`, `troubleshooting`) and _non-contradictory enrichments_ (e.g., adding `evidencePaths` or examples): auto-active (`status: active`, `reliability: observed` or `verified` when backed by concrete evidence), surfaced in a digest for optional human confirmation.
   - **Option B:** Strict HITL on _every_ memory write (all creates/enrichments/corrections stay `proposed` until human approval). Risk: creates review fatigue and slows down autonomous sessions.
 - **Decision Needed:** Approve the tiered theme-based governance policy or mandate strict approval across all themes.
 
@@ -69,8 +69,13 @@
   4. **Transaction safety:** Verify `BEGIN IMMEDIATE` atomicity and rollback integrity across concurrent writers.
   5. **Process-aware session lease & heartbeat recovery:** Verify lease tracking (`bootId`, OS PID, `lastActivityAt`, `RUN_LEASE_MS`).
   6. **Crash & restart behavior:** Verify `SIGKILL` / host crash recovery (`PRAGMA quick_check`, WAL replay, zero lost committed writes).
-  7. **Live-sibling protection:** Guarantee that one active process never falsely interrupts a still-live execution owned by another running process (`bootId !== self && heartbeatAge > RUN_LEASE_MS`).
-- **Proposed Experiment (Spec Only — Not Executed):** Spawn two independent Node `DatabaseSync` (`>= 22.13.0`) child processes against a shared temp `kanban_v2.db` in `WAL` mode executing parallel `BEGIN IMMEDIATE` transactions, terminate Process A mid-run with `SIGKILL` while Process B maintains active heartbeats, and assert `PRAGMA quick_check`, recovery of only Process A's dead run, and zero false interruption of Process B's live run — alongside inspecting Antigravity's plugin process tree across two open IDE windows.
+  7. **Live-sibling protection:** Guarantee that one active process never falsely interrupts a still-live execution owned by another running process (dead-owner recovery requires both lease expiry and mandatory independent process liveness verification).
+- **Empirical Execution Status (Verified for M1 Scope on `81b2499`, `2026-12-14`):**
+  - Protocol & harnesses: [TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md), [experiments/tu-2/README.md](./experiments/tu-2/README.md).
+  - **Phase A (IDE R1–R3):** Confirmed separate MCP child processes per IDE window, absence of `roots` (`-31001`) / `_meta` / `windowId` / `conversationId`, and absence of immediate `stdin` EOF / `SIGTERM` on window close ([PHASE_A_RUNTIME_REPORT.md](./experiments/tu-2/PHASE_A_RUNTIME_REPORT.md)). Inter-window routing (`R1`) and brutal host crash (`R4`) remain unverified limits.
+  - **Phases B (`B1`–`B4`), B5 & C (`C1`–`C4`):** Full `PASS` on `81b2499` (`24` runs / `60,000` ops, `SQLITE_BUSY` overflow + bounded retry verified, `C1`–`C4` `SIGKILL` recovery verified on local APFS — [tu2-bc-report-2026-12-14T20-05-11-618Z-e8175f67.json](./experiments/tu-2/reports/tu2-bc-report-2026-12-14T20-05-11-618Z-e8175f67.json)).
+  - **Phase D Real (`D1`–`D4`, `D6`–`D8B` + IPC `T1`–`T7`):** `7/7` IPC tests `PASS` and `16/16` executed scenarios `PASS` with verdict `PARTIAL_UNTESTED_D5` ([PHASE_D_REAL_REPORT.md](./experiments/tu-2/PHASE_D_REAL_REPORT.md), [phase-d-real-report-6657d9a5-bac0-4fb0-9546-d28a7c420da4.json](./experiments/tu-2/reports/phase-d-real-report-6657d9a5-bac0-4fb0-9546-d28a7c420da4.json)).
+  - **Explicit Scope Limit (`D5`):** Real OS PID reuse with differing OS process-start identity (`D5`) remains **explicitly `NOT_TESTED` (not validated)** and was deferred to **Milestone 3** by Product Owner decision on `2026-12-14`.
 
 ### TU-3: Cross-Platform Workspace Picker
 

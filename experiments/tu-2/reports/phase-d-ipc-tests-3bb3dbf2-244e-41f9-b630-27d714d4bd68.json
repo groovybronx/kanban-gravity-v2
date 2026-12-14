@@ -1,0 +1,1361 @@
+{
+  "timestamp": "2026-12-14T20:01:55.991Z",
+  "runId": "3bb3dbf2-244e-41f9-b630-27d714d4bd68",
+  "nodeVersion": "v26.14.0",
+  "platform": "darwin 27.2.0",
+  "tests": {
+    "T1_WORKER_READY": {
+      "status": "PASS",
+      "description": "Start a worker and receive READY handshake",
+      "startedAt": "2026-12-14T20:01:55.992Z",
+      "durationMs": 69,
+      "details": {
+        "pid": 24572,
+        "readyAt": "2026-12-14T20:01:56.055Z",
+        "exitCode": 0,
+        "timelineEvents": [
+          "created",
+          "spawn",
+          "ipc_open",
+          "ready",
+          "request_sent",
+          "request_response",
+          "ipc_disconnected",
+          "exit",
+          "close"
+        ]
+      }
+    },
+    "T2_IDENTITY_ROUNDTRIP": {
+      "status": "PASS",
+      "description": "Round-trip IDENTITY request/response",
+      "startedAt": "2026-12-14T20:01:56.061Z",
+      "durationMs": 63,
+      "details": {
+        "identity": {
+          "label": "T2",
+          "serverInstanceId": "T2-b062d0db",
+          "pid": 24573,
+          "syntheticProcessStartIdentity": "24573-1797278516120-dc9393"
+        },
+        "ping": {
+          "alive": true,
+          "pid": 24573
+        },
+        "requestCount": 3
+      }
+    },
+    "T3_CONCURRENT_TWO_WORKERS": {
+      "status": "PASS",
+      "description": "Simultaneous IPC exchanges across two workers",
+      "startedAt": "2026-12-14T20:01:56.124Z",
+      "durationMs": 67,
+      "details": {
+        "pidA": 24574,
+        "pidB": 24575,
+        "requestsA": 4,
+        "requestsB": 4
+      }
+    },
+    "T4_NORMAL_EXIT_WITH_PENDING_REQUEST": {
+      "status": "PASS",
+      "description": "Normal worker exit deterministically rejects pending request with exit metadata",
+      "startedAt": "2026-12-14T20:01:56.191Z",
+      "durationMs": 65,
+      "details": {
+        "rejectedMessage": "Worker T4 terminated before replying to WAIT (#1, exit(code=0,signal=null)) | pid=24576 | exitCode=0 | signal=null | lastStage=ready",
+        "exitCode": 0,
+        "signal": null
+      }
+    },
+    "T5_SIGKILL_WITH_PENDING_REQUEST": {
+      "status": "PASS",
+      "description": "Abrupt SIGKILL deterministically rejects pending request with signal=SIGKILL",
+      "startedAt": "2026-12-14T20:01:56.256Z",
+      "durationMs": 67,
+      "details": {
+        "rejectedMessage": "Worker T5 terminated before replying to WAIT (#1, exit(code=null,signal=SIGKILL)) | pid=24577 | exitCode=null | signal=SIGKILL | lastStage=ready",
+        "exitCode": null,
+        "signal": "SIGKILL"
+      }
+    },
+    "T6_INTENTIONAL_STARTUP_FAILURE": {
+      "status": "PASS",
+      "description": "Startup failure captures exitCode, stderr, and uncaught error without bare disconnect masking",
+      "startedAt": "2026-12-14T20:01:56.323Z",
+      "durationMs": 65,
+      "details": {
+        "rejectedMessage": "Worker T6-BadDb failed before READY (exit(code=1,signal=null)) | pid=24578 | exitCode=1 | signal=null | lastStage=worker_boot | workerError=uncaughtException:ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-iIYpoz/does-not-exist.sqlite' | stderr=[worker 24578] uncaughtException at stage=worker_boot: Error: ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-iIYpoz/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:634:21)\n    at runWorker (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:746:22)\n    at file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experimen...",
+        "exitCode": 1,
+        "lastStage": "worker_boot",
+        "uncaughtErrorCount": 1,
+        "stderrLength": 1061
+      }
+    },
+    "T7_NO_COORDINATOR_HANG_AFTER_EXIT": {
+      "status": "PASS",
+      "description": "Coordinator never blocks on calls or event waiters after a worker exits",
+      "startedAt": "2026-12-14T20:01:56.388Z",
+      "durationMs": 67,
+      "details": {
+        "settleElapsedMs": 1,
+        "postExitElapsedMs": 0,
+        "eventRejection": "Worker T7 terminated while waiting for event never-emitted-event (exit(code=null,signal=SIGKILL)) | pid=24579 | exitCode=null | signal=SIGKILL | lastStage=ready",
+        "callRejection": "Worker T7 terminated before replying to WAIT (#1, exit(code=null,signal=SIGKILL)) | pid=24579 | exitCode=null | signal=SIGKILL | lastStage=ready",
+        "postExitRejection": "Cannot send PING to Worker T7: IPC channel is closed | pid=24579 | exitCode=null | signal=SIGKILL | lastStage=ready"
+      }
+    }
+  },
+  "verdict": "PASS",
+  "ipcDiagnostics": {
+    "totalSpawned": 8,
+    "readyCount": 7,
+    "activeCount": 0,
+    "allWorkersReachedReady": false,
+    "workers": [
+      {
+        "workerId": "T1-1",
+        "label": "T1",
+        "pid": 24572,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T1"
+        ],
+        "createdAt": "2026-12-14T20:01:55.992Z",
+        "spawnedAt": "2026-12-14T20:01:55.993Z",
+        "ipcOpenAt": "2026-12-14T20:01:55.993Z",
+        "readyAt": "2026-12-14T20:01:56.055Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.058Z",
+        "disconnectedAt": "2026-12-14T20:01:56.058Z",
+        "exitedAt": "2026-12-14T20:01:56.061Z",
+        "closedAt": "2026-12-14T20:01:56.061Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T20:01:56.056Z",
+            "completedAt": "2026-12-14T20:01:56.057Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:55.992Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T1",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T1"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:55.993Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 24572
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:55.993Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 24572
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.055Z",
+            "elapsedMs": 63,
+            "type": "ready",
+            "pid": 24572,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.056Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.057Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.058Z",
+            "elapsedMs": 66,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.061Z",
+            "elapsedMs": 69,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.061Z",
+            "elapsedMs": 69,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "T2-2",
+        "label": "T2",
+        "pid": 24573,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T2"
+        ],
+        "createdAt": "2026-12-14T20:01:56.061Z",
+        "spawnedAt": "2026-12-14T20:01:56.061Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.061Z",
+        "readyAt": "2026-12-14T20:01:56.122Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.124Z",
+        "disconnectedAt": "2026-12-14T20:01:56.124Z",
+        "exitedAt": "2026-12-14T20:01:56.124Z",
+        "closedAt": "2026-12-14T20:01:56.124Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T20:01:56.122Z",
+            "completedAt": "2026-12-14T20:01:56.122Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "PING",
+            "sentAt": "2026-12-14T20:01:56.122Z",
+            "completedAt": "2026-12-14T20:01:56.122Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T20:01:56.122Z",
+            "completedAt": "2026-12-14T20:01:56.123Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.061Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T2",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T2"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.061Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 24573
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.061Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 24573
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.122Z",
+            "elapsedMs": 61,
+            "type": "ready",
+            "pid": 24573,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.122Z",
+            "elapsedMs": 61,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.122Z",
+            "elapsedMs": 61,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.122Z",
+            "elapsedMs": 61,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "PING"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.122Z",
+            "elapsedMs": 61,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "PING"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.122Z",
+            "elapsedMs": 61,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T20:01:56.123Z",
+            "elapsedMs": 62,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T20:01:56.124Z",
+            "elapsedMs": 63,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T20:01:56.124Z",
+            "elapsedMs": 63,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T20:01:56.124Z",
+            "elapsedMs": 63,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "T3-A-3",
+        "label": "T3-A",
+        "pid": 24574,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T3-A"
+        ],
+        "createdAt": "2026-12-14T20:01:56.124Z",
+        "spawnedAt": "2026-12-14T20:01:56.125Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.125Z",
+        "readyAt": "2026-12-14T20:01:56.188Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.190Z",
+        "disconnectedAt": "2026-12-14T20:01:56.190Z",
+        "exitedAt": "2026-12-14T20:01:56.190Z",
+        "closedAt": "2026-12-14T20:01:56.190Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T20:01:56.188Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "PING",
+            "sentAt": "2026-12-14T20:01:56.188Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "PING",
+            "sentAt": "2026-12-14T20:01:56.188Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T20:01:56.189Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.124Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T3-A",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T3-A"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.125Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 24574
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.125Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 24574
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 64,
+            "type": "ready",
+            "pid": 24574,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "PING"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "PING"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "PING"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "PING"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 65,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T20:01:56.190Z",
+            "elapsedMs": 66,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T20:01:56.190Z",
+            "elapsedMs": 66,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T20:01:56.190Z",
+            "elapsedMs": 66,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "T3-B-4",
+        "label": "T3-B",
+        "pid": 24575,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T3-B"
+        ],
+        "createdAt": "2026-12-14T20:01:56.125Z",
+        "spawnedAt": "2026-12-14T20:01:56.125Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.125Z",
+        "readyAt": "2026-12-14T20:01:56.188Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.191Z",
+        "disconnectedAt": "2026-12-14T20:01:56.191Z",
+        "exitedAt": "2026-12-14T20:01:56.191Z",
+        "closedAt": "2026-12-14T20:01:56.191Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "IDENTITY",
+            "sentAt": "2026-12-14T20:01:56.188Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 2,
+            "cmd": "PING",
+            "sentAt": "2026-12-14T20:01:56.188Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 3,
+            "cmd": "PING",
+            "sentAt": "2026-12-14T20:01:56.188Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          },
+          {
+            "id": 4,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T20:01:56.189Z",
+            "completedAt": "2026-12-14T20:01:56.189Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.125Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T3-B",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T3-B"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.125Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 24575
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.125Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 24575
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 63,
+            "type": "ready",
+            "pid": 24575,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 63,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 63,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "PING"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.188Z",
+            "elapsedMs": 63,
+            "type": "request_sent",
+            "id": 3,
+            "cmd": "PING"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 1,
+            "cmd": "IDENTITY"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "PING"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 3,
+            "cmd": "PING"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 64,
+            "type": "request_sent",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T20:01:56.189Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 4,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 13,
+            "at": "2026-12-14T20:01:56.191Z",
+            "elapsedMs": 66,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 14,
+            "at": "2026-12-14T20:01:56.191Z",
+            "elapsedMs": 66,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 15,
+            "at": "2026-12-14T20:01:56.191Z",
+            "elapsedMs": 66,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "T4-5",
+        "label": "T4",
+        "pid": 24576,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T4"
+        ],
+        "createdAt": "2026-12-14T20:01:56.191Z",
+        "spawnedAt": "2026-12-14T20:01:56.191Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.191Z",
+        "readyAt": "2026-12-14T20:01:56.253Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.256Z",
+        "disconnectedAt": "2026-12-14T20:01:56.256Z",
+        "exitedAt": "2026-12-14T20:01:56.256Z",
+        "closedAt": "2026-12-14T20:01:56.256Z",
+        "exitCode": 0,
+        "signal": null,
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "WAIT",
+            "sentAt": "2026-12-14T20:01:56.253Z",
+            "completedAt": "2026-12-14T20:01:56.256Z",
+            "status": "rejected_on_termination",
+            "error": "Worker T4 terminated before replying to WAIT (#1, exit(code=0,signal=null)) | pid=24576 | exitCode=0 | signal=null | lastStage=ready"
+          },
+          {
+            "id": 2,
+            "cmd": "EXIT",
+            "sentAt": "2026-12-14T20:01:56.254Z",
+            "completedAt": "2026-12-14T20:01:56.255Z",
+            "status": "ok",
+            "error": null
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.191Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T4",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T4"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.191Z",
+            "elapsedMs": 0,
+            "type": "spawn",
+            "pid": 24576
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.191Z",
+            "elapsedMs": 0,
+            "type": "ipc_open",
+            "pid": 24576
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.253Z",
+            "elapsedMs": 62,
+            "type": "ready",
+            "pid": 24576,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.253Z",
+            "elapsedMs": 62,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "WAIT"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.254Z",
+            "elapsedMs": 63,
+            "type": "event_received",
+            "event": "wait-started"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.254Z",
+            "elapsedMs": 63,
+            "type": "request_sent",
+            "id": 2,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.255Z",
+            "elapsedMs": 64,
+            "type": "request_response",
+            "id": 2,
+            "cmd": "EXIT"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.256Z",
+            "elapsedMs": 65,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T20:01:56.256Z",
+            "elapsedMs": 65,
+            "type": "exit",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T20:01:56.256Z",
+            "elapsedMs": 65,
+            "type": "close",
+            "code": 0,
+            "signal": null
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T20:01:56.256Z",
+            "elapsedMs": 65,
+            "type": "request_rejected",
+            "id": 1,
+            "cmd": "WAIT",
+            "reason": "exit(code=0,signal=null)",
+            "exitCode": 0,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "T5-6",
+        "label": "T5",
+        "pid": 24577,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T5"
+        ],
+        "createdAt": "2026-12-14T20:01:56.256Z",
+        "spawnedAt": "2026-12-14T20:01:56.257Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.257Z",
+        "readyAt": "2026-12-14T20:01:56.321Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.323Z",
+        "disconnectedAt": "2026-12-14T20:01:56.323Z",
+        "exitedAt": "2026-12-14T20:01:56.323Z",
+        "closedAt": "2026-12-14T20:01:56.323Z",
+        "exitCode": null,
+        "signal": "SIGKILL",
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "WAIT",
+            "sentAt": "2026-12-14T20:01:56.321Z",
+            "completedAt": "2026-12-14T20:01:56.323Z",
+            "status": "rejected_on_termination",
+            "error": "Worker T5 terminated before replying to WAIT (#1, exit(code=null,signal=SIGKILL)) | pid=24577 | exitCode=null | signal=SIGKILL | lastStage=ready"
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.256Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T5",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T5"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.257Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 24577
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.257Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 24577
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.321Z",
+            "elapsedMs": 65,
+            "type": "ready",
+            "pid": 24577,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.321Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "WAIT"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.321Z",
+            "elapsedMs": 65,
+            "type": "event_received",
+            "event": "wait-started"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.323Z",
+            "elapsedMs": 67,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.323Z",
+            "elapsedMs": 67,
+            "type": "exit",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.323Z",
+            "elapsedMs": 67,
+            "type": "close",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T20:01:56.323Z",
+            "elapsedMs": 67,
+            "type": "request_rejected",
+            "id": 1,
+            "cmd": "WAIT",
+            "reason": "exit(code=null,signal=SIGKILL)",
+            "exitCode": null,
+            "signal": "SIGKILL"
+          }
+        ]
+      },
+      {
+        "workerId": "T6-BadDb-7",
+        "label": "T6-BadDb",
+        "pid": 24578,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/does-not-exist.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T6-BadDb"
+        ],
+        "createdAt": "2026-12-14T20:01:56.323Z",
+        "spawnedAt": "2026-12-14T20:01:56.324Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.324Z",
+        "readyAt": null,
+        "ipcClosedAt": "2026-12-14T20:01:56.388Z",
+        "disconnectedAt": "2026-12-14T20:01:56.388Z",
+        "exitedAt": "2026-12-14T20:01:56.388Z",
+        "closedAt": "2026-12-14T20:01:56.388Z",
+        "exitCode": 1,
+        "signal": null,
+        "lastStage": "worker_boot",
+        "ready": false,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "[worker 24578] uncaughtException at stage=worker_boot: Error: ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-iIYpoz/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:634:21)\n    at runWorker (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:746:22)\n    at file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:2678:5\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)\n    at node:internal/modules/esm/loader:383:11\n    at TracingChannel.traceSync (node:diagnostics_channel:557:14)\n    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)\n",
+        "uncaughtErrors": [
+          {
+            "at": "2026-12-14T20:01:56.386Z",
+            "kind": "uncaughtException",
+            "stage": "worker_boot",
+            "message": "ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-iIYpoz/does-not-exist.sqlite'",
+            "stack": "Error: ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-iIYpoz/does-not-exist.sqlite'\n    at Object.lstatSync (node:fs:2156:25)\n    at validateWorkerDatabasePath (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:634:21)\n    at runWorker (file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:746:22)\n    at file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs:2678:5\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.runSync (node:internal/modules/esm/module_job:717:43)\n    at node:internal/modules/esm/loader:383:11\n    at TracingChannel.traceSync (node:diagnostics_channel:557:14)\n    at ModuleLoader.importForEntryPoint (node:internal/modules/esm/loader:372:21)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:184:34)"
+          }
+        ],
+        "sendErrors": [],
+        "requests": [],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.323Z",
+            "elapsedMs": 0,
+            "type": "created",
+            "label": "T6-BadDb",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/does-not-exist.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T6-BadDb"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.324Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 24578
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.324Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 24578
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.386Z",
+            "elapsedMs": 63,
+            "type": "stderr",
+            "bytes": 1061
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.387Z",
+            "elapsedMs": 64,
+            "type": "worker_error",
+            "kind": "uncaughtException",
+            "stage": "worker_boot",
+            "message": "ENOENT: no such file or directory, lstat '/private/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/kg-tu2-ipc-test-iIYpoz/does-not-exist.sqlite'"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.388Z",
+            "elapsedMs": 65,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.388Z",
+            "elapsedMs": 65,
+            "type": "exit",
+            "code": 1,
+            "signal": null
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.388Z",
+            "elapsedMs": 65,
+            "type": "close",
+            "code": 1,
+            "signal": null
+          }
+        ]
+      },
+      {
+        "workerId": "T7-8",
+        "label": "T7",
+        "pid": 24579,
+        "spawnArgs": [
+          "--worker",
+          "--db",
+          "private-temp-root/phase-d.sqlite",
+          "--root",
+          "private-temp-root",
+          "--label",
+          "T7"
+        ],
+        "createdAt": "2026-12-14T20:01:56.388Z",
+        "spawnedAt": "2026-12-14T20:01:56.389Z",
+        "ipcOpenAt": "2026-12-14T20:01:56.389Z",
+        "readyAt": "2026-12-14T20:01:56.453Z",
+        "ipcClosedAt": "2026-12-14T20:01:56.455Z",
+        "disconnectedAt": "2026-12-14T20:01:56.455Z",
+        "exitedAt": "2026-12-14T20:01:56.455Z",
+        "closedAt": "2026-12-14T20:01:56.455Z",
+        "exitCode": null,
+        "signal": "SIGKILL",
+        "lastStage": "ready",
+        "ready": true,
+        "disconnected": true,
+        "exited": true,
+        "stdout": "",
+        "stderr": "",
+        "uncaughtErrors": [],
+        "sendErrors": [
+          {
+            "at": "2026-12-14T20:01:56.455Z",
+            "cmd": "PING",
+            "error": "Cannot send PING to Worker T7: IPC channel is closed | pid=24579 | exitCode=null | signal=SIGKILL | lastStage=ready"
+          }
+        ],
+        "requests": [
+          {
+            "id": 1,
+            "cmd": "WAIT",
+            "sentAt": "2026-12-14T20:01:56.453Z",
+            "completedAt": "2026-12-14T20:01:56.455Z",
+            "status": "rejected_on_termination",
+            "error": "Worker T7 terminated before replying to WAIT (#1, exit(code=null,signal=SIGKILL)) | pid=24579 | exitCode=null | signal=SIGKILL | lastStage=ready"
+          }
+        ],
+        "timeline": [
+          {
+            "seq": 1,
+            "at": "2026-12-14T20:01:56.389Z",
+            "elapsedMs": 1,
+            "type": "created",
+            "label": "T7",
+            "spawnArgs": [
+              "--worker",
+              "--db",
+              "private-temp-root/phase-d.sqlite",
+              "--root",
+              "private-temp-root",
+              "--label",
+              "T7"
+            ]
+          },
+          {
+            "seq": 2,
+            "at": "2026-12-14T20:01:56.389Z",
+            "elapsedMs": 1,
+            "type": "spawn",
+            "pid": 24579
+          },
+          {
+            "seq": 3,
+            "at": "2026-12-14T20:01:56.389Z",
+            "elapsedMs": 1,
+            "type": "ipc_open",
+            "pid": 24579
+          },
+          {
+            "seq": 4,
+            "at": "2026-12-14T20:01:56.453Z",
+            "elapsedMs": 65,
+            "type": "ready",
+            "pid": 24579,
+            "stage": "ready"
+          },
+          {
+            "seq": 5,
+            "at": "2026-12-14T20:01:56.453Z",
+            "elapsedMs": 65,
+            "type": "request_sent",
+            "id": 1,
+            "cmd": "WAIT"
+          },
+          {
+            "seq": 6,
+            "at": "2026-12-14T20:01:56.454Z",
+            "elapsedMs": 66,
+            "type": "event_received",
+            "event": "wait-started"
+          },
+          {
+            "seq": 7,
+            "at": "2026-12-14T20:01:56.455Z",
+            "elapsedMs": 67,
+            "type": "ipc_disconnected",
+            "exited": false,
+            "exitCode": null,
+            "signal": null
+          },
+          {
+            "seq": 8,
+            "at": "2026-12-14T20:01:56.455Z",
+            "elapsedMs": 67,
+            "type": "exit",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 9,
+            "at": "2026-12-14T20:01:56.455Z",
+            "elapsedMs": 67,
+            "type": "close",
+            "code": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 10,
+            "at": "2026-12-14T20:01:56.455Z",
+            "elapsedMs": 67,
+            "type": "request_rejected",
+            "id": 1,
+            "cmd": "WAIT",
+            "reason": "exit(code=null,signal=SIGKILL)",
+            "exitCode": null,
+            "signal": "SIGKILL"
+          },
+          {
+            "seq": 11,
+            "at": "2026-12-14T20:01:56.455Z",
+            "elapsedMs": 67,
+            "type": "event_wait_rejected",
+            "eventName": "never-emitted-event",
+            "reason": "exit(code=null,signal=SIGKILL)"
+          },
+          {
+            "seq": 12,
+            "at": "2026-12-14T20:01:56.455Z",
+            "elapsedMs": 67,
+            "type": "send_after_disconnect",
+            "cmd": "PING",
+            "error": "Cannot send PING to Worker T7: IPC channel is closed | pid=24579 | exitCode=null | signal=SIGKILL | lastStage=ready"
+          }
+        ]
+      }
+    ]
+  }
+}

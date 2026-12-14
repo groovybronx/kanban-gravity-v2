@@ -2,10 +2,10 @@
 
 ## Statut de preuve
 
-**Exécuté sur le harness IPC corrigé — verdict `PARTIAL_UNTESTED_D5` (run `22cf9090-25b0-4353-8adb-0180d5e17d63`, 2026-12-14).**
+**Exécuté et revérifié sur `HEAD` (`81b2499`, 2026-12-14) — verdict `PARTIAL_UNTESTED_D5` (run `6657d9a5-bac0-4fb0-9546-d28a7c420da4`).**
 
-- **IPC validation suite (T1–T7)**: `PASS` (`reports/phase-d-ipc-tests-67f626d3-b3ca-4bc5-b21b-2af5b3a99b33.json`), 7/7 tests passing, 0 active workers remaining.
-- **Phase D run (completed)**: `PARTIAL_UNTESTED_D5` (`reports/phase-d-real-report-22cf9090-25b0-4353-8adb-0180d5e17d63.json`), 34/34 workers reached `READY`, 16/16 executed scenarios `PASS` (`D1`, `D2`, `D3`, `D4`, `D6`, `D7`, `D8A`, `D8B` + 8 supplemental scenarios), `D5` explicitly `NOT_TESTED`, `quick_check: ok`, `foreign_key_check: ok`, `55` lease events, `4` protected writes (full `persistedWrites` ledger archived), `0` active workers remaining.
+- **IPC validation suite (T1–T7)**: `PASS` (`reports/phase-d-ipc-tests-3bb3dbf2-244e-41f9-b630-27d714d4bd68.json`, rerun post-Qodo sur `81b2499`; run précédent `67f626d3` également `PASS`), 7/7 tests passing, 0 active workers remaining.
+- **Phase D run (completed on `81b2499`)**: `PARTIAL_UNTESTED_D5` (`reports/phase-d-real-report-6657d9a5-bac0-4fb0-9546-d28a7c420da4.json`, rerun post-Qodo sur `81b2499`; run précédent `22cf9090` également `PARTIAL_UNTESTED_D5`), 16/16 executed scenarios `PASS` (`D1`, `D2`, `D3`, `D4`, `D6`, `D7`, `D8A`, `D8B` + 8 supplemental scenarios), **`D5` explicitement `NOT_TESTED` (non validé ; reporté à M3 par décision PO du `2026-12-14`)**, `quick_check: ok`, `foreign_key_check: ok`, `0` active workers remaining.
 - **Observed D8-A same-millisecond flake (preserved evidence)**: `reports/phase-d-real-failure-ea451e64-8684-4924-a3cb-c6601eafb964.json` captured a genuine non-IPC timing race in `D8_A_HEARTBEAT_FIRST` where `ACQUIRE` and `HEARTBEAT` executed within the same millisecond (`1797268437830`), leaving `heartbeat_at` unchanged so `staleObservation` matched `current.heartbeat_at` and triggered `OWNER_ALIVE` instead of `LIVENESS_OBSERVATION_STALE_OR_UNKNOWN`. Business logic and scenarios were intentionally left unmodified during this IPC remediation.
 - **Historical archives preserved**: `phase-d-real-report.json` (pre-remediation) and `phase-d-real-failure-d09aceb3...json` / `phase-d-real-failure-aa383815...json` (pre-IPC-fix macOS path-check failures).
 
@@ -33,17 +33,17 @@ Le code actuel ajoute une observation indépendante de vivacité côté coordina
 
 ## 2. Couverture attendue
 
-| Test | Ce qu'il démontre                                                                                                      | Statut                                                                                   |
-| ---- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| D1   | Un heartbeat frais d'un propriétaire vivant ne peut pas être récupéré                                                  | **PASS** (`659e12b5`)                                                                    |
-| D2   | Un heartbeat retardé dans la période de grâce ne permet pas d'évincer un processus vivant                              | **PASS** (`659e12b5`)                                                                    |
-| D3   | Un propriétaire confirmé mort et dont le lease est expiré peut être récupéré                                           | **PASS** (`659e12b5`)                                                                    |
-| D4   | Un processus de remplacement reçoit une nouvelle instance et ne reprend pas implicitement l'identité de l'ancien       | **PASS** (`659e12b5`)                                                                    |
-| D5   | Réutilisation réelle d'un PID OS avec identité de démarrage différente                                                 | **NOT TESTED** — aucune identité de démarrage OS portable n'est collectée par ce harness |
-| D6   | Deux processus vivants sur le même hôte ne s'évincèrent pas parce que leurs instance IDs diffèrent                     | **PASS** (`659e12b5`)                                                                    |
-| D7   | Une contention SQLite retarde le heartbeat sans autoriser une récupération prématurée                                  | **PASS** (`659e12b5`)                                                                    |
-| D8-A | Le heartbeat est validé avant une récupération qui utilise un snapshot obsolète : le CAS doit refuser                  | **PASS** (`659e12b5`; 1ms clock-tick race observed in `ea451e64`)                        |
-| D8-B | La vérification de récupération précède le heartbeat : un propriétaire vivant est conservé, puis son heartbeat réussit | **PASS** (`659e12b5`)                                                                    |
+| Test | Ce qu'il démontre                                                                                                      | Statut                                                                    |
+| ---- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| D1   | Un heartbeat frais d'un propriétaire vivant ne peut pas être récupéré                                                  | **PASS** (`6657d9a5`)                                                     |
+| D2   | Un heartbeat retardé dans la période de grâce ne permet pas d'évincer un processus vivant                              | **PASS** (`6657d9a5`)                                                     |
+| D3   | Un propriétaire confirmé mort et dont le lease est expiré peut être récupéré                                           | **PASS** (`6657d9a5`)                                                     |
+| D4   | Un processus de remplacement reçoit une nouvelle instance et ne reprend pas implicitement l'identité de l'ancien       | **PASS** (`6657d9a5`)                                                     |
+| D5   | Réutilisation réelle d'un PID OS avec identité de démarrage différente                                                 | **NOT TESTED** — non validé ; reporté à M3 par décision PO (`2026-12-14`) |
+| D6   | Deux processus vivants sur le même hôte ne s'évincèrent pas parce que leurs instance IDs diffèrent                     | **PASS** (`6657d9a5`)                                                     |
+| D7   | Une contention SQLite retarde le heartbeat sans autoriser une récupération prématurée                                  | **PASS** (`6657d9a5`)                                                     |
+| D8-A | Le heartbeat est validé avant une récupération qui utilise un snapshot obsolète : le CAS doit refuser                  | **PASS** (`6657d9a5`; 1ms clock-tick race observed in `ea451e64`)         |
+| D8-B | La vérification de récupération précède le heartbeat : un propriétaire vivant est conservé, puis son heartbeat réussit | **PASS** (`6657d9a5`)                                                     |
 
 Les cas d'acquisition initiale concurrente, de stale-write fencing et d'ordre write/takeover sont des tests complémentaires distincts; ils ne sont pas comptés comme couverture D1–D8.
 
