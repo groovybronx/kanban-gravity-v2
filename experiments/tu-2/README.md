@@ -103,4 +103,4 @@ The earlier archived Phase D PASS predates these corrections and is historical o
 
 - A failure is useful evidence; preserve the output and private temporary directory without silently tuning parameters until it passes.
 - B/B5/C results remain limited to the exact workloads and runtime reported. Their harness findings are still being remediated; do not treat the previous aggregate PASS as a final TU-2 acceptance result.
-- TU-2 remains **open** until the corrected B/C and real Phase D harnesses have been executed and reviewed against the protocol. Phase A R1–R3 observations are limited to the documented IDE runtime run; they do not prove all Antigravity lifecycle or crash behaviors.
+- TU-2 remains **open** until the corrected B/C and real Phase D harnesses have been executed and reviewed against the protocol, and the D5 OS PID-reuse requirement is either validated or explicitly deferred by the Product Owner. Phase A R1–R3 observations are limited to the documented IDE runtime run; they do not prove all Antigravity lifecycle or crash behaviors.
