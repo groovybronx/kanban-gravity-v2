@@ -20,19 +20,16 @@ skill does not restate that material.
 
 ## Quick Start
 
-In **Step 0**, query `GetAllPlugins` (using the Unix `bash`/`curl`/`jq` helper
-`/tmp/lsrpc.sh`, the Windows PowerShell snippet, or direct disk inspection if a
-strict terminal sandbox blocks localhost) and key every `customization://<dir>`
-link on `<dir>` (the install directory name, never `plugin.json`'s `name`):
+In **Step 0**, query `GetAllPlugins` (using an inline Unix `bash`/`curl`/`jq` function in the same shell command, the Windows PowerShell snippet, or direct disk inspection if a strict terminal sandbox blocks localhost) and key every `customization://<dir>` link on `<dir>` (the install directory name, never `plugin.json`'s `name`):
 
 <!-- mdformat off -->
 | Operation | Command / Action | Key Guardrail |
 | :--- | :--- | :--- |
-| **Inventory installed plugins** (Step 0) | **Unix (unsandboxed):** `source /tmp/lsrpc.sh && lsrpc GetAllPlugins '{"workspaceUris":["file:///path/to/workspace"]}' \| jq '[.plugins[]? \| {name, dir: (.path \| split("/") \| last), disabled: (.disabled // false), isBuiltin: (.isBuiltin // false), isGlobal, skills: [.skills[]?.name], agents: [.agents[]?.agent.name], rules: [.rules[]?.absolutePath], hooks: ((.hooksJson // "") \| length > 0), mcp: [.mcpServers[]?.serverName]}]'` (see Step 0 for Windows PowerShell and sandboxed fallbacks) | Never read `GetAllPlugins` unfiltered (inlines full `SKILL.md` text); always project fields (e.g., via `jq` or PowerShell) and use `dir` for links (`'{}'` if no workspace is active). |
-| **Enable / Disable plugin** (Step 2A) | Give the user `[<name>](customization://<dir>)` so they can toggle it on its plugin page (**Customizations** / **Plugins**) | Toggling an already-listed plugin takes effect live (no restart). Never call `JetboxWriteState` (restricted in `run_command`) or hand-edit `~/.gemini/config/config.json`. |
-| **Uninstall user plugin** (Step 2A) | Give the user `[<name>](customization://<dir>)` so they can uninstall it on its plugin page (**Customizations** / **Plugins**) | If `isBuiltin` is `true` (or `.path` contains `/builtin/plugins/`), explain that built-in plugins cannot be uninstalled and can only be disabled on that page. Never call `DeletePlugin` (restricted in `run_command`). |
+| **Inventory installed plugins** (Step 0) | **Unix (unsandboxed):** `lsrpc GetAllPlugins '{"workspaceUris":["file:///path/to/workspace"]}' \| jq '[.plugins[]? \| {name, dir: (.path \| split("/") \| last), disabled: (.disabled // false), isBuiltin: (.isBuiltin // false), isGlobal, skills: [.skills[]?.name], agents: [.agents[]?.agent.name], rules: [.rules[]?.absolutePath], hooks: ((.hooksJson // "") \| length > 0), mcp: [.mcpServers[]?.serverName]}]'` (see Step 0 for Windows PowerShell and sandboxed fallbacks) | Never read `GetAllPlugins` unfiltered (inlines full `SKILL.md` text); always project fields (e.g., via `jq` or PowerShell) and use `dir` for links (`'{}'` if no workspace is active). |
+| **Enable / Disable plugin** (Step 2A) | Give the user `[escaped-name](customization://<dir>)` so they can toggle it on its plugin page (**Customizations** / **Plugins**) | Toggling an already-listed plugin takes effect live (no restart). Never call `JetboxWriteState` (restricted in `run_command`) or hand-edit `~/.gemini/config/config.json`. |
+| **Uninstall user plugin** (Step 2A) | Give the user `[escaped-name](customization://<dir>)` so they can uninstall it on its plugin page (**Customizations** / **Plugins**) | If `isBuiltin` is `true` (or `.path` contains `/builtin/plugins/`), explain that built-in plugins cannot be uninstalled and can only be disabled on that page. Never call `DeletePlugin` (restricted in `run_command`). |
 | **Install Marketplace plugin** (Step 2A) | Call `search_marketplace` (if the ID is unknown) and emit `<plugin-card catalog-id="<marketplace-id>"></plugin-card>` on its own line | Never call `InstallCustomization` (restricted in `run_command`) or guess `<marketplace-id>` from `name`. Tell the user they can install it from the card. |
-| **Author / consolidate plugin** (Steps 2B–4) | Create `~/.gemini/config/plugins/<name>/plugin.json` (`%USERPROFILE%\.gemini\config\plugins\<name>\plugin.json` on Windows, or in source repo if published) + used subdirectories (`skills/`, `agents/`, `rules/AGENTS.md`, `mcp_config.json`, `hooks.json`, `assets/logo.svg`) | Check Step 0 inventory for `name` collisions first; re-run Step 0 inventory and link as `[<name>](customization://<dir>)` (never `plugin://`). Note that plugins needing setup/enablement start disabled and, if the desktop UI hasn't cached the new directory yet, may require an app restart (or UI refresh where available). |
+| **Author / consolidate plugin** (Steps 2B–4) | Create `~/.gemini/config/plugins/<name>/plugin.json` (`%USERPROFILE%\.gemini\config\plugins\<name>\plugin.json` on Windows, or in source repo if published) + used subdirectories (`skills/`, `agents/`, `rules/AGENTS.md`, `mcp_config.json`, `hooks.json`, `assets/logo.svg`) | Check Step 0 inventory for `name` collisions first; re-run Step 0 inventory and link as `[escaped-name](customization://<dir>)` (never `plugin://`). Note that plugins needing setup/enablement start disabled and, if the desktop UI hasn't cached the new directory yet, may require an app restart (or UI refresh where available). |
 <!-- mdformat on -->
 
 ## Step 0: Preflight and inventory
@@ -43,7 +40,7 @@ endpoint. The address and CSRF token are normally already in your shell
 environment (`ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`); you do not
 need to hunt for a port file.
 
-> **Platform & sandbox note:** The `/tmp/lsrpc.sh` helper below uses Unix `bash`,
+> **Platform & sandbox note:** The inline `lsrpc` helper below uses Unix `bash`,
 > `curl`, and `jq` against localhost and will fail on Windows PowerShell or
 > under a strict terminal sandbox that blocks loopback HTTP or omits
 > `ANTIGRAVITY_LS_ADDRESS` / `ANTIGRAVITY_CSRF_TOKEN`. Use the matching section
@@ -56,12 +53,9 @@ need to hunt for a port file.
 curl -sS "http://${ANTIGRAVITY_LS_ADDRESS}/healthz"
 ```
 
-Write the helper to a file once, then source it in every call below. Each
-command you run is a fresh shell, so a function defined in one call is gone by
-the next; sourcing a file is what makes it reusable.
+Define and invoke the helper in the same shell command. Do not write executable helper code to a predictable shared temporary path such as `/tmp/lsrpc.sh`: another process could replace it before it is sourced.
 
 ```bash
-cat > /tmp/lsrpc.sh <<'EOF'
 : "${ANTIGRAVITY_LS_ADDRESS:=localhost:5387}"
 lsrpc() {  # usage: lsrpc <MethodName> <json-body>
   curl -sS -X POST \
@@ -70,13 +64,11 @@ lsrpc() {  # usage: lsrpc <MethodName> <json-body>
     -H "x-codeium-csrf-token: ${ANTIGRAVITY_CSRF_TOKEN}" \
     -d "$2"
 }
-EOF
 ```
 
 Now list the installed plugins, passing active workspace URIs in
 `workspaceUris` so workspace-scoped plugins are discovered (or `'{}'` when no
-workspace is active). Prefix every `lsrpc` snippet in this skill with
-`source /tmp/lsrpc.sh &&`:
+workspace is active). Place the function definition and the `lsrpc` invocation in the same shell command; do not source a shared temporary script.
 
 ```bash
 source /tmp/lsrpc.sh && lsrpc GetAllPlugins '{"workspaceUris":["file:///path/to/workspace"]}' | jq '[.plugins[]? | {
@@ -132,7 +124,7 @@ ConvertTo-Json -InputObject $items -Depth 4
 If the terminal sandbox blocks localhost HTTP (connection refused, HTTP 403 /
 `"Port ... not allowed for HTTP"`, or missing `ANTIGRAVITY_LS_ADDRESS` /
 `ANTIGRAVITY_CSRF_TOKEN`), or if `curl`/`jq` are unavailable, do not keep
-retrying `/tmp/lsrpc.sh`. Instead:
+retrying the inline RPC helper. Instead:
 
 -   Inspect the user's plugin directory directly with file-reading/listing tools
     at `~/.gemini/config/plugins/` (`%USERPROFILE%\.gemini\config\plugins\` on
