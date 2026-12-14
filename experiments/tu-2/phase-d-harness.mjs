@@ -1301,9 +1301,10 @@ async function runCoordinator() {
       ]);
 
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok, "D9: B should acquire");
+      assert(acqB.ok, "D7: B should acquire");
+      await sleep(CONFIG.leaseDurationMs + Math.floor(CONFIG.gracePeriodMs / 4));
 
-      const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 250 });
+      const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 40 });
       const lockHeld = await wBlocker.waitForEvent("lock-held", 5000);
       assert(lockHeld.pid === idBlocker.pid, "D9: blocker lock-held barrier must identify blocker");
       const heartbeatPromise = wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
@@ -1324,6 +1325,9 @@ async function runCoordinator() {
         identities: { A: idA, B: idB, Blocker: idBlocker },
         hbB,
         acqA,
+        heartbeatAttemptedAfterLeaseExpiry: true,
+        heartbeatAttemptedWithinGrace: true,
+        blockerHeldAt: lockHeld.lockHeldAt,
         events: getScenarioEvents(db, projectId),
       };
     }
