@@ -612,7 +612,7 @@ async function runCoordinator() {
       exited: false,
       events: new Map(),
       call(cmd, payload = {}) {
-        if (cmd === "ACQUIRE") {
+        if (cmd === "ACQUIRE" && !payload.livenessObservation) {
           const current = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(payload.projectId);
           if (current) {
             const owner = knownWorkers.get(current.owner_instance_id);
@@ -1041,7 +1041,65 @@ async function runCoordinator() {
       };
     }
 
-    // D8-A — Écriture B avant reprise A
+    // D8-A — Heartbeat committed before a recovery using a stale snapshot
+    {
+      const projectId = "proj-d8-heartbeat-first";
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([wA.call("IDENTITY"), wB.call("IDENTITY")]);
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok, "D8-A: B acquires initial lease");
+      const before = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(projectId);
+      const staleObservation = {
+        state: "alive",
+        ownerInstanceId: before.owner_instance_id,
+        fencingToken: before.fencing_token,
+        heartbeatAt: before.heartbeat_at,
+      };
+      const heartbeat = await wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
+      assert(heartbeat.ok, "D8-A: B heartbeat commits before recovery");
+      const recovery = await wA.call("ACQUIRE", { projectId, livenessObservation: staleObservation });
+      assert(
+        !recovery.ok && recovery.reason === "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN",
+        "D8-A: stale heartbeat snapshot must never authorize takeover",
+      );
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.D8_A_HEARTBEAT_FIRST = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        heartbeat,
+        recovery,
+        observedHeartbeatBefore: before.heartbeat_at,
+        observedHeartbeatAfter: db.prepare("SELECT heartbeat_at FROM project_leases WHERE project_id = ?").get(projectId).heartbeat_at,
+        events: getScenarioEvents(db, projectId),
+      };
+    }
+
+    // D8-B — Recovery check runs before the live owner's heartbeat
+    {
+      const projectId = "proj-d8-recovery-first";
+      const wA = spawnWorker("A");
+      const wB = spawnWorker("B");
+      const [idA, idB] = await Promise.all([wA.call("IDENTITY"), wB.call("IDENTITY")]);
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok, "D8-B: B acquires initial lease");
+      const recovery = await wA.call("ACQUIRE", { projectId });
+      assert(!recovery.ok && recovery.reason === "OWNER_ALIVE", "D8-B: live owner must be retained");
+      const heartbeat = await wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
+      assert(heartbeat.ok, "D8-B: heartbeat succeeds after recovery is denied");
+      await terminateWorker(wA);
+      await terminateWorker(wB);
+      report.scenarios.D8_B_RECOVERY_FIRST = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        recovery,
+        heartbeat,
+        events: getScenarioEvents(db, projectId),
+      };
+    }
+
+    // D11-A — Supplemental write-ordering case (not the protocol heartbeat race)
     {
       const projectId = "proj-d8-a";
       const wA = spawnWorker("A");
@@ -1102,7 +1160,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios["D8-A"] = {
+      report.scenarios.D11_A_WRITE_ORDER = {
         status: "PASS",
         identities: { A: idA, B: idB },
         commitB,
@@ -1113,7 +1171,7 @@ async function runCoordinator() {
       };
     }
 
-    // D8-B — Reprise A avant écriture B
+    // D11-B — Supplemental stale-write fencing after owner exit
     {
       const projectId = "proj-d8-b";
       const wA = spawnWorker("A");
@@ -1157,7 +1215,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios["D8-B"] = {
+      report.scenarios.D11_B_STALE_WRITE = {
         status: "PASS",
         identities: { A: idA, B: idB },
         deniedWhileAlive,
