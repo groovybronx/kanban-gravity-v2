@@ -1,62 +1,57 @@
-# TU-2 — Phase D réelle : Multi-process Lease & Fencing
+# TU-2 — Phase D réelle : multi-process lease, liveness et fencing
 
-## 1. Environnement
+## Statut de preuve
 
-- **Branche** : `experiment/tu-2-protocol`
-- **Runtime** : Node.js `v26.14.0` (`node:sqlite` natif, `DatabaseSync`)
-- **Plateforme** : macOS (`darwin`)
-- **Base de données** : SQLite temporaire jetable en mode `WAL` (`PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON`), supprimée en fin d'exécution.
-- **Rapport JSON archivé** : `experiments/tu-2/reports/phase-d-real-report.json`
+**En attente de réexécution sur le harness corrigé.** Le rapport JSON précédent décrit une exécution antérieure dont les conclusions de récupération étaient trop larges. Il est conservé comme archive historique, mais son verdict PASS ne valide pas la version corrigée du protocole.
 
-## 2. Architecture du harness
+Le code actuel ajoute une observation indépendante de vivacité côté coordinateur (état de sortie des processus enfants observé par le parent), puis compare atomiquement cette observation à l'identité du propriétaire, au fencing token et au heartbeat lus dans la transaction SQLite. Un propriétaire confirmé vivant n'est jamais évincé sur la seule base de l'expiration du TTL. Si l'observation est absente, inconnue ou obsolète, la récupération échoue de manière conservatrice.
 
-Le harness [phase-d-harness.mjs](file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs) orchestre plusieurs processus Node.js indépendants via `child_process.fork` et des barrières IPC :
+## 1. Périmètre du harness
 
-- **Coordinateur** : initialise le schéma SQLite temporaire (`project_leases`, `protected_writes`, `lease_events`), lance les workers, synchronise les scénarios (D1 à D9 + simulation de réutilisation de PID) et exécute les assertions finales (`PRAGMA quick_check`, `PRAGMA foreign_key_check`, réconciliation des écritures et événements).
-- **Workers (`--worker`)** : chaque worker ouvre sa propre connexion `DatabaseSync` indépendante vers la base SQLite temporaire. Son identité comprend `serverInstanceId` et le PID observé ; `syntheticProcessStartIdentity` est un marqueur généré par le harness (pas l'heure de démarrage OS du processus) et `hostName` est le nom de machine (pas un identifiant de démarrage OS).
-- **Protocoles atomiques** : toutes les opérations d'acquisition, de renouvellement (`heartbeat`) et d'écriture protégée (`protectedWrite`) s'exécutent dans des transactions `BEGIN IMMEDIATE` avec vérification conditionnelle de `owner_instance_id`, `fencing_token` et de la validité temporelle.
+- **Harness** : [phase-d-harness.mjs](./phase-d-harness.mjs)
+- **Base** : fichier SQLite créé exclusivement dans un répertoire temporaire privé (mkdtemp, permissions restrictives, création exclusive), jamais une base V1/V2.
+- **Processus** : workers Node indépendants, chacun avec sa propre connexion DatabaseSync.
+- **Oracle de vivacité** : état du processus enfant observé par le coordinateur (événement exit / exitCode), distinct du heartbeat SQLite. Ce test n'établit pas encore une mesure portable du process-start OS identity ni un OS boot ID.
+- **Décision de récupération** : BEGIN IMMEDIATE, lecture de la ligne lease, comparaison avec l'observation préalablement collectée (owner, token, heartbeat), puis CAS sur ces mêmes champs. Un snapshot obsolète ou une vivacité inconnue est refusé.
+- **Écriture protégée** : vérification owner/token/expiry et insertion dans la même transaction.
+- **Évidence** : rapports uniques créés sans écrasement; répertoire temporaire conservé en cas d'échec et supprimé uniquement après archivage réussi.
 
-## 3. Paramètres expérimentaux
+## 2. Couverture attendue
 
-| Paramètre             | Valeur                              |
-| --------------------- | ----------------------------------- |
-| `leaseDurationMs`     | `600 ms`                            |
-| `heartbeatIntervalMs` | `150 ms`                            |
-| `gracePeriodMs`       | `150 ms`                            |
-| `busyTimeoutMs`       | `2000 ms`                           |
-| `retryPolicy`         | `maxRetries: 5`, `backoffMs: 25 ms` |
+| Test | Ce qu'il démontre | Statut |
+|---|---|---|
+| D1 | Un heartbeat frais d'un propriétaire vivant ne peut pas être récupéré | À réexécuter |
+| D2 | Un heartbeat retardé dans la période de grâce ne permet pas d'évincer un processus vivant | À réexécuter |
+| D3 | Un propriétaire confirmé mort et dont le lease est expiré peut être récupéré | À réexécuter |
+| D4 | Un processus de remplacement reçoit une nouvelle instance et ne reprend pas implicitement l'identité de l'ancien | À réexécuter |
+| D5 | Les métadonnées PID/start synthétiques ne constituent pas une preuve OS de PID reuse | Limitation explicitement documentée |
+| D6 | Deux processus vivants sur le même hôte ne s'évincèrent pas parce que leurs instance IDs diffèrent | À réexécuter |
+| D7 | Une contention SQLite retarde le heartbeat sans autoriser une récupération prématurée | À réexécuter |
+| D8-A | Le heartbeat est validé avant une récupération qui utilise un snapshot obsolète : le CAS doit refuser | À réexécuter |
+| D8-B | La vérification de récupération précède le heartbeat : un propriétaire vivant est conservé, puis son heartbeat réussit | À réexécuter |
 
-## 4. Résultats des scénarios (D1 à D9 + PID Reuse)
+Les cas d'acquisition initiale concurrente, de stale-write fencing et d'ordre write/takeover sont des tests complémentaires distincts; ils ne sont pas comptés comme couverture D1–D8.
 
-| Scénario      | Description                                             | Statut   | Faits observés                                                                                                                                                                        |
-| ------------- | ------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **D1**        | Acquisition concurrente initiale (A vs B)               | **PASS** | Un seul gagnant obtient `fencing_token = 1`, l'autre est refusé (`LEASE_ACTIVE`).                                                                                                     |
-| **D2**        | Propriétaire actif (B actif, A tente d'acquérir)        | **PASS** | B renouvelle son heartbeat ; A est refusé (`LEASE_ACTIVE`).                                                                                                                           |
-| **D3**        | Ancien serveur vivant après expiration                  | **PASS** | Après expiration + grâce, A acquiert `fencing_token = 2`. B reste vivant (`PING` OK) mais ses écritures et heartbeats sont rejetés (`STALE_OWNER`), tandis que A écrit normalement.   |
-| **D4**        | Écriture tardive de l'ancien propriétaire               | **PASS** | 3 tentatives d'écriture tardives de B avec `token = 1` sont toutes rejetées (`STALE_OWNER`) ; `0` ligne dans `protected_writes`.                                                      |
-| **D5**        | Heartbeat tardif de l'ancien propriétaire               | **PASS** | Le heartbeat tardif de B est rejeté (`STALE_OWNER`) ; le lease de A reste inchangé.                                                                                                   |
-| **D6**        | Mort réelle du propriétaire (`SIGKILL`)                 | **PASS** | B est tué par `SIGKILL`. Après expiration + grâce, A acquiert `fencing_token = 2` et écrit avec succès.                                                                               |
-| **D7**        | Deux récupérations concurrentes (A vs C)                | **PASS** | Après `SIGKILL` de B et expiration, A et C tentent simultanément ; un seul gagne (`fencing_token = 2`).                                                                               |
-| **D8**        | Course entre écriture (B) et reprise (A) (5 itérations) | **PASS** | Sur 5 exécutions concurrentes, chaque écriture de B acceptée a été commitée avant la reprise de A, et toute écriture après reprise a été rejetée (`STALE_OWNER` / `LEASE_EXPIRED`).   |
-| **D9**        | Heartbeat retardé par contention SQLite                 | **PASS** | Un verrou `BEGIN IMMEDIATE` de `250 ms` retarde le heartbeat de B ; grâce à `busy_timeout = 2000 ms`, le heartbeat réussit et A ne prend pas le lease prématurément (`LEASE_ACTIVE`). |
-| **PID_REUSE** | Simulation de réutilisation de PID                      | **PASS** | B et A partagent le même PID simulé (`99999`) avec des `syntheticProcessStartIdentity` et `serverInstanceId` distincts ; l'écriture de B avec l'ancien token est rejetée (`STALE_OWNER`).      |
+## 3. Tests complémentaires
 
-## 5. Intégrité et assertions finales
+- Acquisition initiale concurrente.
+- Refus de takeover d'un propriétaire vivant après expiration du TTL.
+- Rejet d'une écriture/heartbeat avec un ancien fencing token après changement de propriétaire (appel DB simulant une opération retardée; ce n'est pas un processus mort qui reprend réellement l'exécution).
+- Ordonnancement écriture/commit/recovery.
+- Métadonnées PID synthétiques dupliquées avec des instance IDs différents. Ce cas ne valide pas l'inspection de PID reuse OS ni la comparaison d'une vraie heure de démarrage.
 
-- `PRAGMA quick_check` : `ok`
-- `PRAGMA foreign_key_check` : `ok` (0 violation)
-- Monotonie du `fencing_token` : vérifiée sur tous les scénarios.
-- Aucune écriture obsolète acceptée dans `protected_writes`.
-- Preuves JSON : chaque scénario dans `phase-d-real-report.json` inclut désormais les identités complètes des workers (`serverInstanceId`, PID, `syntheticProcessStartIdentity`, `hostName`) et la totalité des événements `lease_events` du scénario.
-- Nettoyage sur échec contrôlé (`--simulate-failure`) : vérifié ; le bloc `finally` termine les workers actifs (`EXIT` puis `SIGKILL` borné) avant de fermer `db` et de supprimer les fichiers SQLite/WAL/SHM.
+## 4. Paramètres
 
-## 6. Verdict
+Les valeurs courtes de lease/grace sont des paramètres de test uniquement; elles ne sont pas des valeurs de production. Le harness utilise le busy_timeout SQLite configuré. Aucune politique de retry applicative n'est annoncée si elle n'est pas effectivement exécutée.
 
-**PASS** — L'ensemble des scénarios D1 à D9 et la simulation de réutilisation de PID valident le protocole atomique de lease et de fencing multi-processus sous `node:sqlite`.
+## 5. Verdict
 
-## 7. Limites
+Aucun verdict PASS n'est revendiqué pour la version corrigée avant sa réexécution. Après exécution, le rapport devra inclure la matrice de couverture, les événements observés, les assertions exactes, l'intégrité SQLite et la provenance du run.
 
-- Les durées (`600 ms` de lease, `150 ms` de grâce) sont volontairement courtes pour le déterminisme expérimental et ne doivent pas être utilisées telles quelles en production.
-- `syntheticProcessStartIdentity` est un marqueur de test, pas une mesure de l'heure de démarrage du processus ; `hostName` est un hostname, pas un OS boot ID. Le scénario `PID_REUSE` valide la distinction via des identifiants synthétiques, pas la collecte d'identifiants OS réels.
-- Les horodatages des opérations de lease, heartbeat et écriture protégée sont lus après l'acquisition du verrou `BEGIN IMMEDIATE`, afin qu'une attente de verrou ne rende pas l'heure de décision obsolète.
-- Le schéma SQLite utilisé est strictement expérimental et ne constitue pas une proposition de schéma V2 définitif.
+## 6. Limites
+
+- Résultats limités à l'environnement réellement testé (Node.js, SQLite et OS indiqués dans le rapport).
+- L'oracle de vivacité du harness est l'observation parentale des processus enfants; l'implémentation portable de production doit encore choisir et valider sa propre stratégie d'identité/liveness.
+- syntheticProcessStartIdentity n'est pas une identité de démarrage OS; aucun hostname n'est utilisé comme boot ID.
+- Les tests ne couvrent pas une perte d'alimentation, un crash noyau, ni le crash brutal complet de l'hôte Antigravity.
+- Les anciens résultats D1–D9/PID_REUSE sont historiques et ne doivent pas être utilisés comme preuve des exigences D1–D8 ci-dessus.
