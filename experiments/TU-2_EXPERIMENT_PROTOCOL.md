@@ -85,7 +85,7 @@ Harness requirements:
 - Use a deterministic schema with an operation ledger and rows written by each worker. Every logical operation has a globally unique operation ID.
 - Each transaction uses `BEGIN IMMEDIATE`, performs a small multi-row mutation, validates its own invariant, and commits.
 - Inject a configurable delay while holding the write transaction to create contention.
-- Test both no-retry baseline and a bounded retry policy. A retry must be limited to recognized `SQLITE_BUSY` / `SQLITE_LOCKED` conditions, use capped exponential backoff with jitter, have a finite total deadline/attempt budget, and report every retry. Never retry arbitrary SQL or constraint errors.
+- Test both no-retry baseline and a bounded retry policy. Only `SQLITE_BUSY` is eligible for bounded retry with capped exponential backoff, jitter, and a finite total deadline/attempt budget. `SQLITE_LOCKED` is a distinct non-retryable class and must be counted separately. Never retry arbitrary SQL or constraint errors.
 - A transaction must be retried as a whole after rollback; never retry only the last statement of a failed transaction.
 - The parent must distinguish attempted, committed-and-acknowledged, rolled-back, retry-exhausted, and outcome-unknown operations.
 
