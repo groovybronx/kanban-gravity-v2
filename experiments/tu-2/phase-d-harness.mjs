@@ -778,7 +778,7 @@ async function runCoordinator() {
       );
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.D1 = {
+      report.scenarios.SUPPLEMENTAL_INITIAL_ACQUIRE_RACE = {
         status: "PASS",
         identities: { A: idA, B: idB },
         resA,
@@ -814,7 +814,7 @@ async function runCoordinator() {
       await wB.call("STOP_HEARTBEAT");
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.D2 = {
+      report.scenarios.D1_LIVE_FRESH_HEARTBEAT = {
         status: "PASS",
         identities: { A: idA, B: idB },
         acqB,
@@ -823,7 +823,62 @@ async function runCoordinator() {
       };
     }
 
-    // D3 — Ancien serveur vivant après expiration
+    // D3 — Dead-owner recovery after independently observed process exit
+    {
+      const projectId = "proj-d3";
+      const wB = spawnWorker("B");
+      const idB = await wB.call("IDENTITY");
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok && acqB.fencingToken === 1, "D3: B should acquire");
+      wB.child.kill("SIGKILL");
+      await waitForWorkerExit(wB);
+      await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
+      const wA = spawnWorker("A");
+      const idA = await wA.call("IDENTITY");
+      const acqA = await wA.call("ACQUIRE", { projectId });
+      assert(acqA.ok && acqA.fencingToken === 2, "D3: dead B lease should be recoverable");
+      const writeA = await wA.call("WRITE", { projectId, token: acqA.fencingToken, payload: "dead-owner-recovered" });
+      assert(writeA.ok, "D3: replacement write should succeed");
+      await terminateWorker(wA);
+      report.scenarios.D3_DEAD_OWNER_RECOVERY = {
+        status: "PASS",
+        identities: { A: idA, B: idB },
+        acqB,
+        acqA,
+        writeA,
+        ownerExitObserved: wB.exited,
+        events: getScenarioEvents(db, projectId),
+      };
+    }
+
+    // D4 — Replacement process starts only after the previous owner exits
+    {
+      const projectId = "proj-d4";
+      const wB = spawnWorker("B");
+      const idB = await wB.call("IDENTITY");
+      const acqB = await wB.call("ACQUIRE", { projectId });
+      assert(acqB.ok, "D4: B should acquire");
+      wB.child.kill("SIGKILL");
+      await waitForWorkerExit(wB);
+      await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
+      const wReplacement = spawnWorker("Replacement");
+      const idReplacement = await wReplacement.call("IDENTITY");
+      assert(idReplacement.serverInstanceId !== idB.serverInstanceId, "D4: replacement instance ID must be new");
+      const replacementAcquire = await wReplacement.call("ACQUIRE", { projectId });
+      assert(replacementAcquire.ok && replacementAcquire.fencingToken === 2, "D4: replacement should acquire token 2");
+      await terminateWorker(wReplacement);
+      report.scenarios.D4_REPLACEMENT_AFTER_EXIT = {
+        status: "PASS",
+        previousOwner: idB,
+        replacement: idReplacement,
+        previousOwnerExitObserved: wB.exited,
+        previousAcquire: acqB,
+        replacementAcquire,
+        events: getScenarioEvents(db, projectId),
+      };
+    }
+
+    // D6 — Live sibling retained after TTL expiry
     {
       const projectId = "proj-d3";
       const wA = spawnWorker("A");
@@ -866,7 +921,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.D3 = {
+      report.scenarios.D6_LIVE_SIBLING_AFTER_TTL = {
         status: "PASS",
         identities: { A: idA, B: idB },
         acqB,
@@ -917,7 +972,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.D4 = {
+      report.scenarios.SUPPLEMENTAL_STALE_WRITE_FENCING = {
         status: "PASS",
         identities: { A: idA, B: idB },
         lateWrites,
@@ -963,7 +1018,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.D5 = {
+      report.scenarios.SUPPLEMENTAL_STALE_HEARTBEAT_FENCING = {
         status: "PASS",
         identities: { A: idA, B: idB },
         lateHb,
@@ -1000,7 +1055,7 @@ async function runCoordinator() {
       assert(writeA.ok, "D6: A write should succeed");
 
       await terminateWorker(wA);
-      report.scenarios.D6 = {
+      report.scenarios.D3_DEAD_OWNER_RECOVERY_LEGACY = {
         status: "PASS",
         identities: { A: idA, B: idB },
         acqB,
@@ -1039,7 +1094,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wC);
-      report.scenarios.D7 = {
+      report.scenarios.SUPPLEMENTAL_CONCURRENT_RECOVERY = {
         status: "PASS",
         identities: { A: idA, B: idB, C: idC },
         resA,
@@ -1264,7 +1319,7 @@ async function runCoordinator() {
       await terminateWorker(wA);
       await terminateWorker(wB);
       await terminateWorker(wBlocker);
-      report.scenarios.D9 = {
+      report.scenarios.D7_HEARTBEAT_CONTENTION = {
         status: "PASS",
         identities: { A: idA, B: idB, Blocker: idBlocker },
         hbB,
@@ -1314,7 +1369,7 @@ async function runCoordinator() {
 
       await terminateWorker(wA);
       await terminateWorker(wB);
-      report.scenarios.D10_DUPLICATE_PID_METADATA = {
+      report.scenarios.SUPPLEMENTAL_DUPLICATE_PID_METADATA = {
         status: "PASS",
         scope: "duplicate synthetic PID metadata with distinct instance IDs; not an OS PID-reuse identity test",
         identities: { A: idA, B: idB },
@@ -1323,6 +1378,18 @@ async function runCoordinator() {
         events: getScenarioEvents(db, projectId),
       };
     }
+
+    report.protocolCoverage = {
+      D1: report.scenarios.D1_LIVE_FRESH_HEARTBEAT?.status ?? "NOT_RUN",
+      D2: report.scenarios.D2_LIVE_OWNER_WITHIN_GRACE?.status ?? "NOT_RUN",
+      D3: report.scenarios.D3_DEAD_OWNER_RECOVERY?.status ?? "NOT_RUN",
+      D4: report.scenarios.D4_REPLACEMENT_AFTER_EXIT?.status ?? "NOT_RUN",
+      D5: "NOT_TESTED: no OS PID-reuse/process-start identity oracle in this harness",
+      D6: report.scenarios.D6_LIVE_SIBLING_AFTER_TTL?.status ?? "NOT_RUN",
+      D7: report.scenarios.D7_HEARTBEAT_CONTENTION?.status ?? "NOT_RUN",
+      D8A: report.scenarios.D8_A_HEARTBEAT_FIRST?.status ?? "NOT_RUN",
+      D8B: report.scenarios.D8_B_RECOVERY_FIRST?.status ?? "NOT_RUN",
+    };
 
     verifyDbIntegrity(db);
     report.integrity = { quickCheck: "ok", foreignKeyCheck: "ok" };
