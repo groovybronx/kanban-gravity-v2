@@ -81,9 +81,9 @@ Runs four disposable scenarios, each on a **fresh database seeded with 2 prior c
 1. `C1-crash-before-commit`: `SIGKILL` after `BEGIN IMMEDIATE` and inserts before `COMMIT` — prior seeded commits must survive; uncommitted operation and its 3 child rows must be absent.
 2. `C2-crash-after-commit`: `SIGKILL` after `COMMIT` and parent acknowledgement — prior seeded commits and the acknowledged commit must survive.
 3. `C3-uncertain-ack`: `COMMIT` followed immediately by self-`SIGKILL` before sending IPC acknowledgement — parent tracks it as `outcomeUnknownBeforeRecovery` and reconciles it against the ledger after recovery.
-4. `C4-kill-holder-with-waiter`: deterministic IPC synchronization — holder acquires `BEGIN IMMEDIATE` and signals `lock-held`; waiter probes `BEGIN IMMEDIATE` with `PRAGMA busy_timeout=0`, confirms `SQLITE_BUSY`, restores `PRAGMA busy_timeout=5000`, sends `busy-observed` to the parent, and blocks on `BEGIN IMMEDIATE`; parent then sends `SIGKILL` to holder, verifies monotonic event ordering (`holderLockedAtMs <= busyObservedAtMs <= holderKilledAtMs <= waiterCommittedAtMs`), and verifies holder rollback + waiter atomic commit + seeded commits intact.
+4. `C4-kill-holder-with-waiter`: holder acquires `BEGIN IMMEDIATE` and signals `lock-held`; waiter probes `BEGIN IMMEDIATE` with `PRAGMA busy_timeout=0`, confirms `SQLITE_BUSY`, restores the configured timeout, and sends `busy-observed`; parent kills the holder immediately after that confirmed probe. The harness verifies probe → kill → retry commit ordering and ledger integrity. It does **not** claim to observe the waiter already blocked inside SQLite's busy handler when the kill occurs.
 
-Each scenario records PRAGMAs before and after recovery, `-wal`/`-shm` presence and byte sizes before and after recovery, `PRAGMA quick_check`, `PRAGMA foreign_key_check`, and full relational ledger reconciliation. This tests process termination at selected transaction boundaries; it is **not** a power-loss, kernel-crash, filesystem-failure, or full Antigravity-host crash test.
+Each scenario records PRAGMAs before and after recovery, `-wal`/`-shm` presence and byte sizes before and after recovery, `PRAGMA quick_check`, `PRAGMA foreign_key_check`, and relational ledger reconciliation. Recovery checks run in a separate verifier process. C3's uncertain commit is counted as reconciled only after the exact operation ID and all three expected child payloads are observed. This tests process termination at selected transaction boundaries; it is **not** a power-loss, kernel-crash, filesystem-failure, or full Antigravity-host crash test.
 
 ### Phase D — real multi-process lease/fencing harness
 
@@ -93,7 +93,7 @@ Run the separate real-process harness with:
 node experiments/tu-2/phase-d-harness.mjs
 ```
 
-The harness uses independent Node child processes and SQLite connections. The coordinator observes child-process exit independently from the SQLite heartbeat, captures a lease snapshot, and passes that evidence to the worker. The worker validates the exact owner/token/heartbeat snapshot inside `BEGIN IMMEDIATE`; stale or unknown observations fail closed, and a confirmed live owner cannot be evicted solely because its TTL expired.
+The harness uses independent Node child processes and SQLite connections. Its acceptance matrix explicitly maps protocol D1–D8; D5 OS PID-reuse identity remains untested and is not reported as PASS. The coordinator observes child-process exit independently from the SQLite heartbeat, captures a lease snapshot, and passes that evidence to the worker. The worker validates the exact owner/token/heartbeat snapshot inside `BEGIN IMMEDIATE`; stale or unknown observations fail closed, and a confirmed live owner cannot be evicted solely because its TTL expired.
 
 The protocol's D1–D8 coverage is listed in [PHASE_D_REAL_REPORT.md](./PHASE_D_REAL_REPORT.md). Initial-acquisition, stale-write and write-ordering tests are supplemental cases, not substitutes for the protocol scenarios. Synthetic PID metadata is not evidence of OS PID-reuse detection or real process-start identity.
 
