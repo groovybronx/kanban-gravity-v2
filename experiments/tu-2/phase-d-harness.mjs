@@ -754,7 +754,7 @@ async function runCoordinator() {
   };
 
   try {
-    // D1 — Acquisition concurrente initiale
+    // Supplemental — Concurrent initial acquisition
     {
       const projectId = "proj-d1";
       const wA = spawnWorker("A");
@@ -793,7 +793,7 @@ async function runCoordinator() {
       throw new Error("SIMULATED_FAILURE_FOR_CLEANUP_TEST");
     }
 
-    // D2 — Propriétaire actif
+    // D1 — Fresh heartbeat from a live owner
     {
       const projectId = "proj-d2";
       const wA = spawnWorker("A");
@@ -935,7 +935,7 @@ async function runCoordinator() {
       };
     }
 
-    // D4 — Écriture tardive de l'ancien propriétaire
+    // Supplemental — Stale write fencing after owner exit
     {
       const projectId = "proj-d4";
       const wA = spawnWorker("A");
@@ -981,7 +981,7 @@ async function runCoordinator() {
       };
     }
 
-    // D5 — Heartbeat tardif de l'ancien propriétaire
+    // Supplemental — Stale heartbeat fencing after owner exit
     {
       const projectId = "proj-d5";
       const wA = spawnWorker("A");
@@ -1026,7 +1026,7 @@ async function runCoordinator() {
       };
     }
 
-    // D6 — Mort réelle du propriétaire
+    // Supplemental — Dead-owner recovery with an already-running coordinator
     {
       const projectId = "proj-d6";
       const wA = spawnWorker("A");
@@ -1055,7 +1055,7 @@ async function runCoordinator() {
       assert(writeA.ok, "D6: A write should succeed");
 
       await terminateWorker(wA);
-      report.scenarios.D3_DEAD_OWNER_RECOVERY_LEGACY = {
+      report.scenarios.SUPPLEMENTAL_DEAD_OWNER_RECOVERY_EXISTING_COORDINATOR = {
         status: "PASS",
         identities: { A: idA, B: idB },
         acqB,
@@ -1065,7 +1065,7 @@ async function runCoordinator() {
       };
     }
 
-    // D7 — Deux récupérations concurrentes
+    // Supplemental — Concurrent recoveries
     {
       const projectId = "proj-d7";
       const wA = spawnWorker("A");
@@ -1171,7 +1171,7 @@ async function runCoordinator() {
         wB.call("IDENTITY"),
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok && acqB.fencingToken === 1, "D8-A: B should acquire");
+      assert(acqB.ok && acqB.fencingToken === 1, "D11-A: B should acquire");
 
       // B stages write inside BEGIN IMMEDIATE while lease is still valid
       const staged = await wB.call("STAGE_WRITE", {
@@ -1179,7 +1179,7 @@ async function runCoordinator() {
         token: acqB.fencingToken,
         payload: "d8a-before-takeover",
       });
-      assert(staged.ok && staged.staged, "D8-A: B write must be staged");
+      assert(staged.ok && staged.staged, "D11-A: B write must be staged");
 
       // Wait for lease expiry while B holds the SQLite write lock
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 50);
@@ -1190,16 +1190,16 @@ async function runCoordinator() {
       const commitB = await wB.call("COMMIT_STAGED");
       const deniedWhileAlive = await acqAPromise;
 
-      assert(commitB.ok, "D8-A: B commit must succeed");
+      assert(commitB.ok, "D11-A: B commit must succeed");
       assert(
         !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
-        "D8-A: a staged write must not permit takeover from a confirmed live B",
+        "D11-A: a staged write must not permit takeover from a confirmed live B",
       );
       await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         acqA.ok && acqA.fencingToken === 2,
-        "D8-A: A takeover must succeed with token 2 only after B exits",
+        "D11-A: A takeover must succeed with token 2 only after B exits",
       );
 
       const writes = db
@@ -1207,7 +1207,7 @@ async function runCoordinator() {
         .all(projectId);
       assert(
         writes.length === 1 && writes[0].write_id === commitB.writeId,
-        "D8-A: B write must be persisted once",
+        "D11-A: B write must be persisted once",
       );
 
       const events = getScenarioEvents(db, projectId);
@@ -1217,7 +1217,7 @@ async function runCoordinator() {
       );
       assert(
         writeOkEv && acq2Ev && writeOkEv.event_id < acq2Ev.event_id,
-        "D8-A: WRITE_OK event_id must precede ACQUIRE_SUCCESS(2)",
+        "D11-A: WRITE_OK event_id must precede ACQUIRE_SUCCESS(2)",
       );
 
       await terminateWorker(wA);
@@ -1243,27 +1243,27 @@ async function runCoordinator() {
         wB.call("IDENTITY"),
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
-      assert(acqB.ok && acqB.fencingToken === 1, "D8-B: B should acquire");
+      assert(acqB.ok && acqB.fencingToken === 1, "D11-B: B should acquire");
 
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
       const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
-      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D8-B: live B must be retained");
+      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D11-B: live B must be retained");
       await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "D8-B: A recovers after B exits");
+      assert(acqA.ok && acqA.fencingToken === 2, "D11-B: A recovers after B exits");
 
       // Simulate a delayed stale operation reaching the DB guard after owner exit.
       const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "d8b-after-takeover");
       assert(
         !writeB.ok && writeB.reason === "STALE_OWNER",
-        "D8-B: B write must be rejected with STALE_OWNER",
+        "D11-B: B write must be rejected with STALE_OWNER",
       );
 
       const writes = db
         .prepare("SELECT * FROM protected_writes WHERE project_id = ?")
         .all(projectId);
-      assert(writes.length === 0, "D8-B: 0 writes must be persisted");
+      assert(writes.length === 0, "D11-B: 0 writes must be persisted");
 
       const events = getScenarioEvents(db, projectId);
       const acq2Ev = events.find(
@@ -1272,7 +1272,7 @@ async function runCoordinator() {
       const writeDeniedEv = events.find((e) => e.outcome === "WRITE_DENIED");
       assert(
         acq2Ev && writeDeniedEv && acq2Ev.event_id < writeDeniedEv.event_id,
-        "D8-B: ACQUIRE_SUCCESS(2) must precede WRITE_DENIED",
+        "D11-B: ACQUIRE_SUCCESS(2) must precede WRITE_DENIED",
       );
 
       await terminateWorker(wA);
@@ -1288,7 +1288,7 @@ async function runCoordinator() {
       };
     }
 
-    // D9 — Heartbeat retardé par contention SQLite
+    // D7 — Heartbeat delayed by SQLite contention
     {
       const projectId = "proj-d9";
       const wA = spawnWorker("A");
@@ -1328,7 +1328,7 @@ async function runCoordinator() {
       };
     }
 
-    // PID reuse simulation
+    // Supplemental — duplicate synthetic PID metadata (not OS PID reuse)
     {
       const projectId = "proj-pid-reuse";
       const wB = spawnWorker("B", [
