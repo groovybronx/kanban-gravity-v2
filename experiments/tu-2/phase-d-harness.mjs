@@ -15,10 +15,6 @@ const CONFIG = {
   heartbeatIntervalMs: 150,
   gracePeriodMs: 150,
   busyTimeoutMs: 2000,
-  retryPolicy: {
-    maxRetries: 5,
-    backoffMs: 25,
-  },
 };
 
 function sleep(ms) {
@@ -34,8 +30,6 @@ function getProcessIdentity(label, overridePid = null, overrideSyntheticStartId 
     syntheticProcessStartIdentity:
       overrideSyntheticStartId ??
       `${process.pid}-${Date.now()}-${randomUUID().slice(0, 6)}`,
-    // Hostname only; this is not an OS boot ID.
-    hostName: os.hostname(),
   };
 }
 
@@ -54,7 +48,6 @@ function initSchema(db) {
       owner_instance_id TEXT NOT NULL,
       owner_pid INTEGER NOT NULL,
       owner_synthetic_process_start_identity TEXT NOT NULL,
-      owner_os_boot_id TEXT NOT NULL,
       fencing_token INTEGER NOT NULL,
       heartbeat_at INTEGER NOT NULL,
       lease_expires_at INTEGER NOT NULL,
@@ -114,7 +107,7 @@ function logEvent(
   );
 }
 
-function acquireLease(db, projectId, actor) {
+function acquireLease(db, projectId, actor, livenessObservation = null) {
   db.exec("BEGIN IMMEDIATE;");
   try {
     // Read the clock only after SQLite grants the write lock.
@@ -130,15 +123,14 @@ function acquireLease(db, projectId, actor) {
         `
         INSERT INTO project_leases (
           project_id, owner_instance_id, owner_pid, owner_synthetic_process_start_identity,
-          owner_os_boot_id, fencing_token, heartbeat_at, lease_expires_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          fencing_token, heartbeat_at, lease_expires_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `,
       ).run(
         projectId,
         actor.serverInstanceId,
         actor.pid,
         actor.syntheticProcessStartIdentity,
-        actor.hostName,
         token,
         now,
         expiresAt,
@@ -151,11 +143,44 @@ function acquireLease(db, projectId, actor) {
       return { ok: true, fencingToken: token, acquiredAt: now, expiresAt };
     }
 
+    const isSameOwner = current.owner_instance_id === actor.serverInstanceId;
+    if (isSameOwner) {
+      db.exec("COMMIT;");
+      return { ok: true, fencingToken: current.fencing_token, reused: true };
+    }
+
+    const observationMatches =
+      livenessObservation &&
+      livenessObservation.ownerInstanceId === current.owner_instance_id &&
+      livenessObservation.fencingToken === current.fencing_token &&
+      livenessObservation.heartbeatAt === current.heartbeat_at;
+    if (!observationMatches) {
+      logEvent(db, projectId, "ACQUIRE", actor, current.fencing_token, "ACQUIRE_DENIED", {
+        reason: "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN",
+        observedOwner: livenessObservation?.ownerInstanceId ?? null,
+        currentOwner: current.owner_instance_id,
+      });
+      db.exec("COMMIT;");
+      return { ok: false, reason: "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN" };
+    }
+    if (livenessObservation.state === "alive") {
+      logEvent(db, projectId, "ACQUIRE", actor, current.fencing_token, "ACQUIRE_DENIED", {
+        reason: "OWNER_ALIVE",
+        currentOwner: current.owner_instance_id,
+        heartbeatAt: current.heartbeat_at,
+      });
+      db.exec("COMMIT;");
+      return { ok: false, reason: "OWNER_ALIVE", currentToken: current.fencing_token };
+    }
+    if (livenessObservation.state !== "dead") {
+      db.exec("COMMIT;");
+      return { ok: false, reason: "OWNER_LIVENESS_UNKNOWN" };
+    }
+
     const effectiveExpiry = current.lease_expires_at + CONFIG.gracePeriodMs;
     const isExpired = now > effectiveExpiry;
-    const isSameOwner = current.owner_instance_id === actor.serverInstanceId;
 
-    if (!isExpired && !isSameOwner) {
+    if (!isExpired) {
       logEvent(
         db,
         projectId,
@@ -186,7 +211,6 @@ function acquireLease(db, projectId, actor) {
       SET owner_instance_id = ?,
           owner_pid = ?,
           owner_synthetic_process_start_identity = ?,
-          owner_os_boot_id = ?,
           fencing_token = ?,
           heartbeat_at = ?,
           lease_expires_at = ?,
@@ -195,13 +219,13 @@ function acquireLease(db, projectId, actor) {
         AND owner_instance_id = ?
         AND fencing_token = ?
         AND lease_expires_at = ?
+        AND heartbeat_at = ?
     `,
       )
       .run(
         actor.serverInstanceId,
         actor.pid,
         actor.syntheticProcessStartIdentity,
-        actor.hostName,
         nextToken,
         now,
         expiresAt,
@@ -210,6 +234,7 @@ function acquireLease(db, projectId, actor) {
         current.owner_instance_id,
         current.fencing_token,
         current.lease_expires_at,
+        current.heartbeat_at,
       );
 
     if (res.changes !== 1) {
@@ -378,6 +403,16 @@ function holdLock(db, durationMs) {
 // ============================================================================
 if (process.argv.includes("--worker")) {
   const dbPath = process.argv[process.argv.indexOf("--db") + 1];
+  const rootPath = process.argv[process.argv.indexOf("--root") + 1];
+  const realRoot = fs.realpathSync(rootPath);
+  const statRoot = fs.lstatSync(rootPath);
+  const statDb = fs.lstatSync(dbPath);
+  if (!statRoot.isDirectory() || statRoot.isSymbolicLink() ||
+      !statDb.isFile() || statDb.isSymbolicLink() ||
+      path.dirname(fs.realpathSync(dbPath)) !== realRoot ||
+      path.resolve(dbPath) !== path.join(realRoot, "phase-d.sqlite")) {
+    throw new Error("Refusing database path outside the private experiment root");
+  }
   const label = process.argv[process.argv.indexOf("--label") + 1];
   const overridePidIdx = process.argv.indexOf("--override-pid");
   const overridePid =
@@ -396,7 +431,7 @@ if (process.argv.includes("--worker")) {
       if (msg.cmd === "IDENTITY") {
         process.send({ id: msg.id, result: actor });
       } else if (msg.cmd === "ACQUIRE") {
-        const result = acquireLease(db, msg.projectId, actor);
+        const result = acquireLease(db, msg.projectId, actor, msg.livenessObservation ?? null);
         process.send({ id: msg.id, result });
       } else if (msg.cmd === "HEARTBEAT") {
         const result = renewHeartbeat(db, msg.projectId, actor, msg.token);
@@ -479,8 +514,12 @@ if (process.argv.includes("--worker")) {
         stagedTx = null;
         process.send({ id: msg.id, result: res });
       } else if (msg.cmd === "HOLD_LOCK") {
-        const result = holdLock(db, msg.durationMs);
-        process.send({ id: msg.id, result });
+        db.exec("BEGIN IMMEDIATE;");
+        const lockHeldAt = Date.now();
+        process.send({ event: "lock-held", pid: process.pid, lockHeldAt });
+        await new Promise((resolve) => setTimeout(resolve, msg.durationMs));
+        db.exec("COMMIT;");
+        process.send({ id: msg.id, result: { ok: true, heldMs: Date.now() - lockHeldAt } });
       } else if (msg.cmd === "PING") {
         process.send({ id: msg.id, result: { alive: true, pid: process.pid } });
       } else if (msg.cmd === "EXIT") {
@@ -543,16 +582,22 @@ function getScenarioEvents(db, projectId) {
 
 async function runCoordinator() {
   const simulateFailure = process.argv.includes("--simulate-failure");
-  const dbPath = path.join(os.tmpdir(), `tu2-phase-d-${Date.now()}.sqlite`);
+  const runId = randomUUID();
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "kg-tu2-phase-d-"));
+  fs.chmodSync(tempRoot, 0o700);
+  const dbPath = path.join(tempRoot, "phase-d.sqlite");
+  const dbFd = fs.openSync(dbPath, "wx", 0o600);
+  fs.closeSync(dbFd);
   const db = openDb(dbPath);
   initSchema(db);
 
   const activeWorkers = new Set();
+  const knownWorkers = new Map();
 
   function spawnWorker(label, extraArgs = []) {
     const child = fork(
       __filename,
-      ["--worker", "--db", dbPath, "--label", label, ...extraArgs],
+      ["--worker", "--db", dbPath, "--root", tempRoot, "--label", label, ...extraArgs],
       {
         stdio: ["ignore", "pipe", "pipe", "ipc"],
       },
@@ -563,48 +608,139 @@ async function runCoordinator() {
     const worker = {
       label,
       child,
+      identity: null,
+      exited: false,
+      events: new Map(),
       call(cmd, payload = {}) {
+        if (cmd === "ACQUIRE") {
+          const current = db.prepare("SELECT * FROM project_leases WHERE project_id = ?").get(payload.projectId);
+          if (current) {
+            const owner = knownWorkers.get(current.owner_instance_id);
+            const state = !owner ? "unknown" : owner.exited ? "dead" : "alive";
+            payload = {
+              ...payload,
+              livenessObservation: {
+                state,
+                ownerInstanceId: current.owner_instance_id,
+                fencingToken: current.fencing_token,
+                heartbeatAt: current.heartbeat_at,
+              },
+            };
+          }
+        }
         return new Promise((resolve, reject) => {
           const id = ++msgCounter;
-          pending.set(id, { resolve, reject });
-          child.send({ id, cmd, ...payload });
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            reject(new Error(`Worker ${label} request ${cmd} timed out after 15000ms`));
+          }, 15000);
+          pending.set(id, { resolve, reject, timer, cmd });
+          try {
+            child.send({ id, cmd, ...payload }, (err) => {
+              if (err) {
+                clearTimeout(timer);
+                pending.delete(id);
+                reject(err);
+              }
+            });
+          } catch (err) {
+            clearTimeout(timer);
+            pending.delete(id);
+            reject(err);
+          }
+        });
+      },
+      waitForEvent(eventName, timeoutMs = 10000) {
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            this.events.delete(eventName);
+            reject(new Error(`Worker ${label} event ${eventName} timed out`));
+          }, timeoutMs);
+          this.events.set(eventName, (value) => {
+            clearTimeout(timer);
+            resolve(value);
+          });
         });
       },
     };
 
     activeWorkers.add(worker);
-    child.on("exit", () => {
+    child.on("exit", (code, signal) => {
+      worker.exited = true;
       activeWorkers.delete(worker);
+      for (const [id, request] of pending) {
+        clearTimeout(request.timer);
+        request.reject(new Error(`Worker ${label} exited before replying (code=${code}, signal=${signal})`));
+        pending.delete(id);
+      }
+    });
+
+    child.on("disconnect", () => {
+      for (const [id, request] of pending) {
+        clearTimeout(request.timer);
+        request.reject(new Error(`Worker ${label} IPC disconnected`));
+        pending.delete(id);
+      }
     });
 
     child.on("message", (msg) => {
-      const resolver = pending.get(msg.id);
-      if (resolver) {
+      if (msg.event) {
+        const resolver = worker.events.get(msg.event);
+        if (resolver) {
+          worker.events.delete(msg.event);
+          resolver(msg);
+        }
+        return;
+      }
+      const request = pending.get(msg.id);
+      if (request) {
         pending.delete(msg.id);
-        if (msg.error) resolver.reject(new Error(msg.error));
-        else resolver.resolve(msg.result);
+        clearTimeout(request.timer);
+        if (msg.error) request.reject(new Error(msg.error));
+        else {
+          if (request.cmd === "IDENTITY") {
+            worker.identity = msg.result;
+            knownWorkers.set(msg.result.serverInstanceId, worker);
+          }
+          request.resolve(msg.result);
+        }
       }
     });
 
     return worker;
   }
 
-  async function terminateWorker(worker) {
-    if (!activeWorkers.has(worker)) return;
-    await Promise.race([worker.call("EXIT").catch(() => {}), sleep(300)]);
-    if (activeWorkers.has(worker)) {
-      await new Promise((resolve) => {
-        worker.child.once("exit", resolve);
-        worker.child.kill("SIGKILL");
+  async function waitForWorkerExit(worker, timeoutMs = 2000) {
+    if (worker.exited || worker.child.exitCode !== null) return;
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs);
+      worker.child.once("exit", () => {
+        clearTimeout(timer);
+        resolve();
       });
+    });
+  }
+
+  async function terminateWorker(worker) {
+    if (worker.exited || worker.child.exitCode !== null) return;
+    try {
+      worker.child.send({ id: ++msgCounter, cmd: "EXIT" });
+    } catch {}
+    await waitForWorkerExit(worker, 500);
+    if (!worker.exited && worker.child.exitCode === null) {
+      worker.child.kill("SIGKILL");
+      await waitForWorkerExit(worker, 2000);
     }
+    assert(worker.exited || worker.child.exitCode !== null, `Worker ${worker.label} did not exit`);
   }
 
   const report = {
     timestamp: new Date().toISOString(),
     nodeVersion: process.version,
     platform: `${os.platform()} ${os.release()}`,
-    dbPath,
+    dbRef: "private-temp-root/phase-d.sqlite",
+    runId,
+    invocation: "node experiments/tu-2/phase-d-harness.mjs",
     config: CONFIG,
     scenarios: {},
     verdict: "PASS",
@@ -665,8 +801,8 @@ async function runCoordinator() {
       await sleep(200);
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
-        !acqA.ok && acqA.reason === "LEASE_ACTIVE",
-        `D2: A should be denied, got ${JSON.stringify(acqA)}`,
+        !acqA.ok && acqA.reason === "OWNER_ALIVE",
+        `D2: A must not recover a confirmed live owner, got ${JSON.stringify(acqA)}`,
       );
       await wB.call("STOP_HEARTBEAT");
       await terminateWorker(wA);
@@ -694,33 +830,25 @@ async function runCoordinator() {
 
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
+      const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
+      assert(
+        !deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE",
+        `D3: expired lease must not evict live B, got ${JSON.stringify(deniedWhileAlive)}`,
+      );
+      const pingB = await wB.call("PING");
+      assert(pingB.alive, "D3: B must still be alive");
+      await terminateWorker(wB);
+      await waitForWorkerExit(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
       assert(
         acqA.ok && acqA.fencingToken === 2,
-        `D3: A should acquire token 2, got ${JSON.stringify(acqA)}`,
+        `D3: A should acquire token 2 only after B exits, got ${JSON.stringify(acqA)}`,
       );
 
-      const pingB = await wB.call("PING");
-      assert(pingB.alive, "D3: B must still be alive");
-
-      const writeB = await wB.call("WRITE", {
-        projectId,
-        token: acqB.fencingToken,
-        payload: "stale-d3",
-      });
-      assert(
-        !writeB.ok && writeB.reason === "STALE_OWNER",
-        `D3: B write must fail with STALE_OWNER`,
-      );
-
-      const hbB = await wB.call("HEARTBEAT", {
-        projectId,
-        token: acqB.fencingToken,
-      });
-      assert(
-        !hbB.ok && hbB.reason === "STALE_OWNER",
-        `D3: B heartbeat must fail with STALE_OWNER`,
-      );
+      const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "stale-d3");
+      assert(!writeB.ok && writeB.reason === "STALE_OWNER", "D3: stale B write must be fenced");
+      const hbB = renewHeartbeat(db, projectId, idB, acqB.fencingToken);
+      assert(!hbB.ok && hbB.reason === "STALE_OWNER", "D3: stale B heartbeat must be fenced");
 
       const writeA = await wA.call("WRITE", {
         projectId,
@@ -735,6 +863,7 @@ async function runCoordinator() {
         status: "PASS",
         identities: { A: idA, B: idB },
         acqB,
+        deniedWhileAlive,
         acqA,
         pingB,
         writeB,
@@ -755,16 +884,15 @@ async function runCoordinator() {
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
+      const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
+      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D4: live B must be retained");
+      await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(acqA.ok && acqA.fencingToken === 2, "D4: A should acquire");
+      assert(acqA.ok && acqA.fencingToken === 2, "D4: A recovers only after B exits");
 
       const lateWrites = [];
       for (let i = 0; i < 3; i++) {
-        const res = await wB.call("WRITE", {
-          projectId,
-          token: acqB.fencingToken,
-          payload: `late-${i}`,
-        });
+        const res = protectedWrite(db, projectId, idB, acqB.fencingToken, `late-${i}`);
         assert(
           !res.ok && res.reason === "STALE_OWNER",
           `D4: late write ${i} must be rejected`,
@@ -802,15 +930,16 @@ async function runCoordinator() {
       ]);
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
-      await wA.call("ACQUIRE", { projectId });
+      const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
+      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "D5: live B must not be evicted");
+      await terminateWorker(wB);
+      const takeover = await wA.call("ACQUIRE", { projectId });
+      assert(takeover.ok && takeover.fencingToken === 2, "D5: A recovers after B exits");
       const leaseBefore = db
         .prepare("SELECT * FROM project_leases WHERE project_id = ?")
         .get(projectId);
 
-      const lateHb = await wB.call("HEARTBEAT", {
-        projectId,
-        token: acqB.fencingToken,
-      });
+      const lateHb = renewHeartbeat(db, projectId, idB, acqB.fencingToken);
       assert(
         !lateHb.ok && lateHb.reason === "STALE_OWNER",
         "D5: late heartbeat must be rejected",
@@ -848,6 +977,7 @@ async function runCoordinator() {
       assert(acqB.ok, "D6: B should acquire");
 
       wB.child.kill("SIGKILL");
+      await waitForWorkerExit(wB);
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
       const acqA = await wA.call("ACQUIRE", { projectId });
@@ -886,6 +1016,7 @@ async function runCoordinator() {
       ]);
       await wB.call("ACQUIRE", { projectId });
       wB.child.kill("SIGKILL");
+      await waitForWorkerExit(wB);
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
 
       const [resA, resC] = await Promise.all([
@@ -1049,18 +1180,16 @@ async function runCoordinator() {
       assert(acqB.ok, "D9: B should acquire");
 
       const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 250 });
-      await sleep(30);
-      const hbB = await wB.call("HEARTBEAT", {
-        projectId,
-        token: acqB.fencingToken,
-      });
+      const lockHeld = await wBlocker.waitForEvent("lock-held", 5000);
+      assert(lockHeld.pid === idBlocker.pid, "D9: blocker lock-held barrier must identify blocker");
+      const heartbeatPromise = wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
+      const acquirePromise = wA.call("ACQUIRE", { projectId });
+      const [hbB, acqA] = await Promise.all([heartbeatPromise, acquirePromise]);
       await lockPromise;
-
-      assert(hbB.ok, `D9: B heartbeat should succeed after contention`);
-      const acqA = await wA.call("ACQUIRE", { projectId });
+      assert(hbB.ok, "D9: B heartbeat should succeed after observed lock contention");
       assert(
-        !acqA.ok && acqA.reason === "LEASE_ACTIVE",
-        "D9: A must not prematurely take over",
+        !acqA.ok && ["OWNER_ALIVE", "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"].includes(acqA.reason),
+        `D9: A must not recover while B is live and heartbeat is delayed, got ${JSON.stringify(acqA)}`,
       );
 
       await terminateWorker(wA);
@@ -1102,17 +1231,13 @@ async function runCoordinator() {
 
       const acqB = await wB.call("ACQUIRE", { projectId });
       await sleep(CONFIG.leaseDurationMs + CONFIG.gracePeriodMs + 100);
+      const deniedWhileAlive = await wA.call("ACQUIRE", { projectId });
+      assert(!deniedWhileAlive.ok && deniedWhileAlive.reason === "OWNER_ALIVE", "PID metadata: live owner retained");
+      await terminateWorker(wB);
       const acqA = await wA.call("ACQUIRE", { projectId });
-      assert(
-        acqA.ok && acqA.fencingToken === 2,
-        "PID reuse: A must acquire token 2",
-      );
+      assert(acqA.ok && acqA.fencingToken === 2, "PID metadata: replacement acquires after original exits");
 
-      const writeB = await wB.call("WRITE", {
-        projectId,
-        token: acqB.fencingToken,
-        payload: "pid-reuse-stale",
-      });
+      const writeB = protectedWrite(db, projectId, idB, acqB.fencingToken, "pid-reuse-stale");
       assert(
         !writeB.ok && writeB.reason === "STALE_OWNER",
         "PID reuse: B must be rejected despite same PID",
@@ -1123,6 +1248,7 @@ async function runCoordinator() {
       report.scenarios.PID_REUSE = {
         status: "PASS",
         identities: { A: idA, B: idB },
+        deniedWhileAlive,
         writeB,
         events: getScenarioEvents(db, projectId),
       };
@@ -1138,9 +1264,16 @@ async function runCoordinator() {
       .get().c;
 
     const reportsDir = path.join(__dirname, "reports");
-    fs.mkdirSync(reportsDir, { recursive: true });
-    const reportJsonPath = path.join(reportsDir, "phase-d-real-report.json");
-    fs.writeFileSync(reportJsonPath, JSON.stringify(report, null, 2));
+    if (!fs.existsSync(reportsDir)) fs.mkdirSync(reportsDir, { mode: 0o700 });
+    const reportsStat = fs.lstatSync(reportsDir);
+    if (!reportsStat.isDirectory() || reportsStat.isSymbolicLink() ||
+        fs.realpathSync(reportsDir) !== reportsDir) {
+      throw new Error("Refusing unsafe reports directory");
+    }
+    const reportJsonPath = path.join(reportsDir, `phase-d-real-report-${runId}.json`);
+    const reportFd = fs.openSync(reportJsonPath, "wx", 0o600);
+    try { fs.writeFileSync(reportFd, JSON.stringify(report, null, 2)); }
+    finally { fs.closeSync(reportFd); }
     console.log(
       JSON.stringify(
         {
@@ -1157,10 +1290,10 @@ async function runCoordinator() {
       await terminateWorker(worker);
     }
     db.close();
-    for (const ext of ["", "-wal", "-shm"]) {
-      try {
-        fs.unlinkSync(dbPath + ext);
-      } catch {}
+    if (report.verdict === "PASS") {
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    } else {
+      console.error(`Phase D evidence retained at private temporary directory: ${tempRoot}`);
     }
   }
 }
