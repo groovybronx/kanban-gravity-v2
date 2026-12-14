@@ -812,7 +812,7 @@ async function workerMain() {
     insertOperationWithParts(
       insertOp,
       insertPart,
-      workerId,
+      `${workerId}:0`,
       workerId,
       0,
       "committed-before-sigkill",
