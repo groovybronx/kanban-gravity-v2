@@ -1290,7 +1290,7 @@ async function runCoordinator() {
 
     // D7 — Heartbeat delayed by SQLite contention
     {
-      const projectId = "proj-d9";
+      const projectId = "proj-d7";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const wBlocker = spawnWorker("Blocker");
@@ -1306,15 +1306,15 @@ async function runCoordinator() {
 
       const lockPromise = wBlocker.call("HOLD_LOCK", { durationMs: 40 });
       const lockHeld = await wBlocker.waitForEvent("lock-held", 5000);
-      assert(lockHeld.pid === idBlocker.pid, "D9: blocker lock-held barrier must identify blocker");
+      assert(lockHeld.pid === idBlocker.pid, "D7: blocker lock-held barrier must identify blocker");
       const heartbeatPromise = wB.call("HEARTBEAT", { projectId, token: acqB.fencingToken });
       const acquirePromise = wA.call("ACQUIRE", { projectId });
       const [hbB, acqA] = await Promise.all([heartbeatPromise, acquirePromise]);
       await lockPromise;
-      assert(hbB.ok, "D9: B heartbeat should succeed after observed lock contention");
+      assert(hbB.ok, "D7: B heartbeat should succeed after observed lock contention");
       assert(
         !acqA.ok && ["OWNER_ALIVE", "LIVENESS_OBSERVATION_STALE_OR_UNKNOWN"].includes(acqA.reason),
-        `D9: A must not recover while B is live and heartbeat is delayed, got ${JSON.stringify(acqA)}`,
+        `D7: A must not recover while B is live and heartbeat is delayed, got ${JSON.stringify(acqA)}`,
       );
 
       await terminateWorker(wA);
