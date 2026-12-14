@@ -1028,7 +1028,7 @@ async function runCoordinator() {
 
     // Supplemental — Stale heartbeat fencing after owner exit
     {
-      const projectId = "proj-d5";
+      const projectId = "proj-supplemental-stale-heartbeat";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -1208,7 +1208,7 @@ async function runCoordinator() {
 
     // D11-A — Supplemental write-ordering case (not the protocol heartbeat race)
     {
-      const projectId = "proj-d8-a";
+      const projectId = "proj-supplemental-write-order-a";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -1280,7 +1280,7 @@ async function runCoordinator() {
 
     // D11-B — Supplemental stale-write fencing after owner exit
     {
-      const projectId = "proj-d8-b";
+      const projectId = "proj-supplemental-write-order-b";
       const wA = spawnWorker("A");
       const wB = spawnWorker("B");
       const [idA, idB] = await Promise.all([
@@ -1392,7 +1392,7 @@ async function runCoordinator() {
 
     // Supplemental — duplicate synthetic PID metadata (not OS PID reuse)
     {
-      const projectId = "proj-pid-reuse";
+      const projectId = "proj-supplemental-duplicate-pid";
       const wB = spawnWorker("B", [
         "--override-pid",
         "99999",
