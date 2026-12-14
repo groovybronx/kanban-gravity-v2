@@ -109,19 +109,42 @@ export class MemoryRetrievalService {
           },
           latestProvenance: latestRev?.provenance ?? null,
         };
-        const estimatedTokens = estimateTokens({
-          fullItem,
-          revisions,
-          conflicts,
-        });
+        // Pack under the shared token budget: the item first, then conflicts,
+        // then revisions newest-first. Omitted sections set truncated.
+        const itemTokens = estimateTokens(fullItem);
+        const itemFits = itemTokens <= input.tokenBudget;
+        let estimatedTokens = itemFits ? itemTokens : 0;
+        let truncated = !itemFits;
+        const keptConflicts: MemoryConflict[] = [];
+        const keptRevisions: MemoryRevision[] = [];
+        if (itemFits) {
+          for (const conflict of conflicts) {
+            const tokens = estimateTokens(conflict);
+            if (estimatedTokens + tokens > input.tokenBudget) {
+              truncated = true;
+              continue;
+            }
+            keptConflicts.push(conflict);
+            estimatedTokens += tokens;
+          }
+          for (const rev of [...revisions].reverse()) {
+            const tokens = estimateTokens(rev);
+            if (estimatedTokens + tokens > input.tokenBudget) {
+              truncated = true;
+              continue;
+            }
+            keptRevisions.unshift(rev);
+            estimatedTokens += tokens;
+          }
+        }
         return {
           detail: "entry",
-          items: [fullItem],
-          revisions,
-          openConflicts: conflicts,
+          items: itemFits ? [fullItem] : [],
+          revisions: keptRevisions,
+          openConflicts: keptConflicts,
           totalMatched: 1,
           estimatedTokens,
-          truncated: false,
+          truncated,
         };
       }
 
@@ -268,7 +291,7 @@ export class MemoryRetrievalService {
       );
 
       const items: Array<MemoryIndexItem | MemoryFullItem> = [];
-      let estimatedTokens = estimateTokens(relevantConflicts);
+      let estimatedTokens = 0;
       let truncated = false;
 
       for (const { entry, score } of sliced) {
@@ -324,6 +347,40 @@ export class MemoryRetrievalService {
         detail: input.detail,
         items,
         openConflicts: relevantConflicts,
+        totalMatched,
+        estimatedTokens,
+        truncated,
+      };
+    });
+  }
+}
+,
+        estimatedTokens,
+        truncated,
+      };
+    });
+  }
+}
+st conflict of relevantConflicts) {
+        if (
+          !emittedIds.has(conflict.entryAId) &&
+          !emittedIds.has(conflict.entryBId)
+        ) {
+          continue;
+        }
+        const conflictTokens = estimateTokens(conflict);
+        if (estimatedTokens + conflictTokens > input.tokenBudget) {
+          truncated = true;
+          continue;
+        }
+        emittedConflicts.push(conflict);
+        estimatedTokens += conflictTokens;
+      }
+
+      return {
+        detail: input.detail,
+        items,
+        openConflicts: emittedConflicts,
         totalMatched,
         estimatedTokens,
         truncated,
