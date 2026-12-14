@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { afterEach, describe, expect, it } from "vitest";
+import { DuplicateOrConflictError } from "../../src/shared/errors.js";
 import type {
   JsonValue,
   MemoryThemeName,
@@ -416,7 +417,12 @@ describe("ADR-05 Benchmark: 7-Theme FTS5 Retrieval & 4-Layer Dedup (210-entry co
             runId: `dup-${i}`,
           },
         });
-      } catch {
+      } catch (err: unknown) {
+        // Only the typed duplicate rejection counts as detection; unrelated
+        // failures must surface rather than inflate the metric.
+        if (!(err instanceof DuplicateOrConflictError)) {
+          throw err;
+        }
         dupDetected += 1;
       }
     }
@@ -583,6 +589,11 @@ describe("ADR-05 Benchmark: 7-Theme FTS5 Retrieval & 4-Layer Dedup (210-entry co
     expect(duplicateDetectionRate).toBeGreaterThanOrEqual(0.9);
     expect(contradictionRate).toBeGreaterThanOrEqual(0.8);
     expect(falsePositiveRate).toBeLessThanOrEqual(0.15);
+    expect(p50).toBeLessThanOrEqual(15);
+    expect(p95).toBeLessThanOrEqual(50);
+  });
+});
+(falsePositiveRate).toBeLessThanOrEqual(0.15);
     expect(p50).toBeLessThanOrEqual(15);
     expect(p95).toBeLessThanOrEqual(50);
   });
