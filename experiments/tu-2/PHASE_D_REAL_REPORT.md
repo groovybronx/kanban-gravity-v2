@@ -13,7 +13,7 @@
 Le harness [phase-d-harness.mjs](file:///Users/davidmichels/antigravity/PLUGINS/Kaban_gravity_v2/experiments/tu-2/phase-d-harness.mjs) orchestre plusieurs processus Node.js indépendants via `child_process.fork` et des barrières IPC :
 
 - **Coordinateur** : initialise le schéma SQLite temporaire (`project_leases`, `protected_writes`, `lease_events`), lance les workers, synchronise les scénarios (D1 à D9 + simulation de réutilisation de PID) et exécute les assertions finales (`PRAGMA quick_check`, `PRAGMA foreign_key_check`, réconciliation des écritures et événements).
-- **Workers (`--worker`)** : chaque worker ouvre sa propre connexion `DatabaseSync` indépendante vers la base SQLite temporaire et possède une identité distincte (`serverInstanceId`, `pid`, `processStartIdentity`, `osBootId`).
+- **Workers (`--worker`)** : chaque worker ouvre sa propre connexion `DatabaseSync` indépendante vers la base SQLite temporaire. Son identité comprend `serverInstanceId` et le PID observé ; `syntheticProcessStartIdentity` est un marqueur généré par le harness (pas l'heure de démarrage OS du processus) et `hostName` est le nom de machine (pas un identifiant de démarrage OS).
 - **Protocoles atomiques** : toutes les opérations d'acquisition, de renouvellement (`heartbeat`) et d'écriture protégée (`protectedWrite`) s'exécutent dans des transactions `BEGIN IMMEDIATE` avec vérification conditionnelle de `owner_instance_id`, `fencing_token` et de la validité temporelle.
 
 ## 3. Paramètres expérimentaux
@@ -39,7 +39,7 @@ Le harness [phase-d-harness.mjs](file:///Users/davidmichels/antigravity/PLUGINS/
 | **D7**        | Deux récupérations concurrentes (A vs C)                | **PASS** | Après `SIGKILL` de B et expiration, A et C tentent simultanément ; un seul gagne (`fencing_token = 2`).                                                                               |
 | **D8**        | Course entre écriture (B) et reprise (A) (5 itérations) | **PASS** | Sur 5 exécutions concurrentes, chaque écriture de B acceptée a été commitée avant la reprise de A, et toute écriture après reprise a été rejetée (`STALE_OWNER` / `LEASE_EXPIRED`).   |
 | **D9**        | Heartbeat retardé par contention SQLite                 | **PASS** | Un verrou `BEGIN IMMEDIATE` de `250 ms` retarde le heartbeat de B ; grâce à `busy_timeout = 2000 ms`, le heartbeat réussit et A ne prend pas le lease prématurément (`LEASE_ACTIVE`). |
-| **PID_REUSE** | Simulation de réutilisation de PID                      | **PASS** | B et A partagent le même PID simulé (`99999`) avec des `processStartIdentity` et `serverInstanceId` distincts ; l'écriture de B avec l'ancien token est rejetée (`STALE_OWNER`).      |
+| **PID_REUSE** | Simulation de réutilisation de PID                      | **PASS** | B et A partagent le même PID simulé (`99999`) avec des `syntheticProcessStartIdentity` et `serverInstanceId` distincts ; l'écriture de B avec l'ancien token est rejetée (`STALE_OWNER`).      |
 
 ## 5. Intégrité et assertions finales
 
@@ -47,7 +47,7 @@ Le harness [phase-d-harness.mjs](file:///Users/davidmichels/antigravity/PLUGINS/
 - `PRAGMA foreign_key_check` : `ok` (0 violation)
 - Monotonie du `fencing_token` : vérifiée sur tous les scénarios.
 - Aucune écriture obsolète acceptée dans `protected_writes`.
-- Preuves JSON : chaque scénario dans `phase-d-real-report.json` inclut désormais les identités complètes des workers (`serverInstanceId`, `pid`, `processStartIdentity`, `osBootId`) et la totalité des événements `lease_events` du scénario.
+- Preuves JSON : chaque scénario dans `phase-d-real-report.json` inclut désormais les identités complètes des workers (`serverInstanceId`, PID, `syntheticProcessStartIdentity`, `hostName`) et la totalité des événements `lease_events` du scénario.
 - Nettoyage sur échec contrôlé (`--simulate-failure`) : vérifié ; le bloc `finally` termine les workers actifs (`EXIT` puis `SIGKILL` borné) avant de fermer `db` et de supprimer les fichiers SQLite/WAL/SHM.
 
 ## 6. Verdict
@@ -57,4 +57,6 @@ Le harness [phase-d-harness.mjs](file:///Users/davidmichels/antigravity/PLUGINS/
 ## 7. Limites
 
 - Les durées (`600 ms` de lease, `150 ms` de grâce) sont volontairement courtes pour le déterminisme expérimental et ne doivent pas être utilisées telles quelles en production.
+- `syntheticProcessStartIdentity` est un marqueur de test, pas une mesure de l'heure de démarrage du processus ; `hostName` est un hostname, pas un OS boot ID. Le scénario `PID_REUSE` valide la distinction via des identifiants synthétiques, pas la collecte d'identifiants OS réels.
+- Les horodatages des opérations de lease, heartbeat et écriture protégée sont lus après l'acquisition du verrou `BEGIN IMMEDIATE`, afin qu'une attente de verrou ne rende pas l'heure de décision obsolète.
 - Le schéma SQLite utilisé est strictement expérimental et ne constitue pas une proposition de schéma V2 définitif.

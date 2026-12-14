@@ -25,15 +25,17 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getProcessIdentity(label, overridePid = null, overrideStartId = null) {
+function getProcessIdentity(label, overridePid = null, overrideSyntheticStartId = null) {
   return {
     label,
     serverInstanceId: `${label}-${randomUUID().slice(0, 8)}`,
     pid: overridePid ?? process.pid,
-    processStartIdentity:
-      overrideStartId ??
+    // Deliberately synthetic: this harness does not query the OS process start time.
+    syntheticProcessStartIdentity:
+      overrideSyntheticStartId ??
       `${process.pid}-${Date.now()}-${randomUUID().slice(0, 6)}`,
-    osBootId: os.hostname(),
+    // Hostname only; this is not an OS boot ID.
+    hostName: os.hostname(),
   };
 }
 
@@ -51,7 +53,7 @@ function initSchema(db) {
       project_id TEXT PRIMARY KEY,
       owner_instance_id TEXT NOT NULL,
       owner_pid INTEGER NOT NULL,
-      owner_process_start_identity TEXT NOT NULL,
+      owner_synthetic_process_start_identity TEXT NOT NULL,
       owner_os_boot_id TEXT NOT NULL,
       fencing_token INTEGER NOT NULL,
       heartbeat_at INTEGER NOT NULL,
@@ -75,7 +77,7 @@ function initSchema(db) {
       event_type TEXT NOT NULL,
       actor_instance_id TEXT NOT NULL,
       actor_pid INTEGER NOT NULL,
-      actor_process_start_identity TEXT NOT NULL,
+      actor_synthetic_process_start_identity TEXT NOT NULL,
       fencing_token INTEGER,
       outcome TEXT NOT NULL,
       details TEXT,
@@ -96,7 +98,7 @@ function logEvent(
   const stmt = db.prepare(`
     INSERT INTO lease_events (
       project_id, event_type, actor_instance_id, actor_pid,
-      actor_process_start_identity, fencing_token, outcome, details, created_at
+      actor_synthetic_process_start_identity, fencing_token, outcome, details, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   stmt.run(
@@ -104,7 +106,7 @@ function logEvent(
     eventType,
     actor.serverInstanceId,
     actor.pid,
-    actor.processStartIdentity,
+    actor.syntheticProcessStartIdentity,
     fencingToken ?? null,
     outcome,
     details ? JSON.stringify(details) : null,
@@ -113,11 +115,11 @@ function logEvent(
 }
 
 function acquireLease(db, projectId, actor) {
-  const now = Date.now();
-  const expiresAt = now + CONFIG.leaseDurationMs;
-
   db.exec("BEGIN IMMEDIATE;");
   try {
+    // Read the clock only after SQLite grants the write lock.
+    const now = Date.now();
+    const expiresAt = now + CONFIG.leaseDurationMs;
     const current = db
       .prepare("SELECT * FROM project_leases WHERE project_id = ?")
       .get(projectId);
@@ -127,7 +129,7 @@ function acquireLease(db, projectId, actor) {
       db.prepare(
         `
         INSERT INTO project_leases (
-          project_id, owner_instance_id, owner_pid, owner_process_start_identity,
+          project_id, owner_instance_id, owner_pid, owner_synthetic_process_start_identity,
           owner_os_boot_id, fencing_token, heartbeat_at, lease_expires_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
@@ -135,8 +137,8 @@ function acquireLease(db, projectId, actor) {
         projectId,
         actor.serverInstanceId,
         actor.pid,
-        actor.processStartIdentity,
-        actor.osBootId,
+        actor.syntheticProcessStartIdentity,
+        actor.hostName,
         token,
         now,
         expiresAt,
@@ -183,7 +185,7 @@ function acquireLease(db, projectId, actor) {
       UPDATE project_leases
       SET owner_instance_id = ?,
           owner_pid = ?,
-          owner_process_start_identity = ?,
+          owner_synthetic_process_start_identity = ?,
           owner_os_boot_id = ?,
           fencing_token = ?,
           heartbeat_at = ?,
@@ -198,8 +200,8 @@ function acquireLease(db, projectId, actor) {
       .run(
         actor.serverInstanceId,
         actor.pid,
-        actor.processStartIdentity,
-        actor.osBootId,
+        actor.syntheticProcessStartIdentity,
+        actor.hostName,
         nextToken,
         now,
         expiresAt,
@@ -231,11 +233,11 @@ function acquireLease(db, projectId, actor) {
 }
 
 function renewHeartbeat(db, projectId, actor, expectedToken) {
-  const now = Date.now();
-  const expiresAt = now + CONFIG.leaseDurationMs;
-
   db.exec("BEGIN IMMEDIATE;");
   try {
+    // Read the clock only after SQLite grants the write lock.
+    const now = Date.now();
+    const expiresAt = now + CONFIG.leaseDurationMs;
     const current = db
       .prepare("SELECT * FROM project_leases WHERE project_id = ?")
       .get(projectId);
@@ -297,11 +299,12 @@ function renewHeartbeat(db, projectId, actor, expectedToken) {
 }
 
 function protectedWrite(db, projectId, actor, expectedToken, payload) {
-  const now = Date.now();
   const writeId = `w-${randomUUID().slice(0, 8)}`;
 
   db.exec("BEGIN IMMEDIATE;");
   try {
+    // Lease validity is evaluated against the time at which this transaction owns the lock.
+    const now = Date.now();
     const current = db
       .prepare("SELECT * FROM project_leases WHERE project_id = ?")
       .get(projectId);
@@ -379,9 +382,9 @@ if (process.argv.includes("--worker")) {
   const overridePidIdx = process.argv.indexOf("--override-pid");
   const overridePid =
     overridePidIdx !== -1 ? Number(process.argv[overridePidIdx + 1]) : null;
-  const overrideStartIdx = process.argv.indexOf("--override-start");
+  const overrideSyntheticStartIdx = process.argv.indexOf("--override-synthetic-start");
   const overrideStart =
-    overrideStartIdx !== -1 ? process.argv[overrideStartIdx + 1] : null;
+    overrideSyntheticStartIdx !== -1 ? process.argv[overrideSyntheticStartIdx + 1] : null;
 
   const actor = getProcessIdentity(label, overridePid, overrideStart);
   const db = openDb(dbPath);
@@ -420,9 +423,10 @@ if (process.argv.includes("--worker")) {
         );
         process.send({ id: msg.id, result });
       } else if (msg.cmd === "STAGE_WRITE") {
-        const now = Date.now();
         const writeId = `w-${randomUUID().slice(0, 8)}`;
         db.exec("BEGIN IMMEDIATE;");
+        // Evaluate lease validity only after the staged transaction owns the write lock.
+        const now = Date.now();
         const current = db
           .prepare("SELECT * FROM project_leases WHERE project_id = ?")
           .get(msg.projectId);
@@ -528,7 +532,7 @@ function getScenarioEvents(db, projectId) {
     .prepare(
       `
     SELECT event_id, project_id, event_type, actor_instance_id, actor_pid,
-           actor_process_start_identity, fencing_token, outcome, details, created_at
+           actor_synthetic_process_start_identity, fencing_token, outcome, details, created_at
     FROM lease_events
     WHERE project_id = ?
     ORDER BY event_id ASC
@@ -1077,13 +1081,13 @@ async function runCoordinator() {
       const wB = spawnWorker("B", [
         "--override-pid",
         "99999",
-        "--override-start",
+        "--override-synthetic-start",
         "start-gen-1",
       ]);
       const wA = spawnWorker("A", [
         "--override-pid",
         "99999",
-        "--override-start",
+        "--override-synthetic-start",
         "start-gen-2",
       ]);
       const [idB, idA] = await Promise.all([
@@ -1092,7 +1096,7 @@ async function runCoordinator() {
       ]);
       assert(
         idB.pid === idA.pid &&
-          idB.processStartIdentity !== idA.processStartIdentity,
+          idB.syntheticProcessStartIdentity !== idA.syntheticProcessStartIdentity,
         "PID reuse setup",
       );
 

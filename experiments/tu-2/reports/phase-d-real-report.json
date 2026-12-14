@@ -21,15 +21,15 @@
           "label": "A",
           "serverInstanceId": "A-e4de7f28",
           "pid": 19557,
-          "processStartIdentity": "19557-1797146534447-cb00ee",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19557-1797146534447-cb00ee",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-c4543037",
           "pid": 19558,
-          "processStartIdentity": "19558-1797146534448-4506fb",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19558-1797146534448-4506fb",
+          "hostName": "Home-Mini.local"
         }
       },
       "resA": {
@@ -50,7 +50,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-c4543037",
           "actor_pid": 19558,
-          "actor_process_start_identity": "19558-1797146534448-4506fb",
+          "actor_synthetic_process_start_identity": "19558-1797146534448-4506fb",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -62,7 +62,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-e4de7f28",
           "actor_pid": 19557,
-          "actor_process_start_identity": "19557-1797146534447-cb00ee",
+          "actor_synthetic_process_start_identity": "19557-1797146534447-cb00ee",
           "fencing_token": 1,
           "outcome": "ACQUIRE_DENIED",
           "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-c4543037\",\"now\":1797146534449,\"effectiveExpiry\":1797146535199}",
@@ -77,15 +77,15 @@
           "label": "A",
           "serverInstanceId": "A-79a198c1",
           "pid": 19559,
-          "processStartIdentity": "19559-1797146534517-a83a46",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19559-1797146534517-a83a46",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-5b07c268",
           "pid": 19560,
-          "processStartIdentity": "19560-1797146534517-0c4132",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19560-1797146534517-0c4132",
+          "hostName": "Home-Mini.local"
         }
       },
       "acqB": {
@@ -106,7 +106,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-5b07c268",
           "actor_pid": 19560,
-          "actor_process_start_identity": "19560-1797146534517-0c4132",
+          "actor_synthetic_process_start_identity": "19560-1797146534517-0c4132",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -118,7 +118,7 @@
           "event_type": "HEARTBEAT",
           "actor_instance_id": "B-5b07c268",
           "actor_pid": 19560,
-          "actor_process_start_identity": "19560-1797146534517-0c4132",
+          "actor_synthetic_process_start_identity": "19560-1797146534517-0c4132",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_OK",
           "details": "{\"expiresAt\":1797146535271}",
@@ -130,7 +130,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-79a198c1",
           "actor_pid": 19559,
-          "actor_process_start_identity": "19559-1797146534517-a83a46",
+          "actor_synthetic_process_start_identity": "19559-1797146534517-a83a46",
           "fencing_token": 1,
           "outcome": "ACQUIRE_DENIED",
           "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-5b07c268\",\"now\":1797146534721,\"effectiveExpiry\":1797146535421}",
@@ -145,15 +145,15 @@
           "label": "A",
           "serverInstanceId": "A-8694ee8a",
           "pid": 19566,
-          "processStartIdentity": "19566-1797146534788-54b3fa",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19566-1797146534788-54b3fa",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-c6cd7d33",
           "pid": 19567,
-          "processStartIdentity": "19567-1797146534788-7d6f42",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19567-1797146534788-7d6f42",
+          "hostName": "Home-Mini.local"
         }
       },
       "acqB": {
@@ -193,7 +193,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-c6cd7d33",
           "actor_pid": 19567,
-          "actor_process_start_identity": "19567-1797146534788-7d6f42",
+          "actor_synthetic_process_start_identity": "19567-1797146534788-7d6f42",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -205,7 +205,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-8694ee8a",
           "actor_pid": 19566,
-          "actor_process_start_identity": "19566-1797146534788-54b3fa",
+          "actor_synthetic_process_start_identity": "19566-1797146534788-54b3fa",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-c6cd7d33\",\"previousToken\":1,\"isExpired\":true}",
@@ -217,7 +217,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-c6cd7d33",
           "actor_pid": 19567,
-          "actor_process_start_identity": "19567-1797146534788-7d6f42",
+          "actor_synthetic_process_start_identity": "19567-1797146534788-7d6f42",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-8694ee8a\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
@@ -229,7 +229,7 @@
           "event_type": "HEARTBEAT",
           "actor_instance_id": "B-c6cd7d33",
           "actor_pid": 19567,
-          "actor_process_start_identity": "19567-1797146534788-7d6f42",
+          "actor_synthetic_process_start_identity": "19567-1797146534788-7d6f42",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-8694ee8a\",\"actualToken\":2}",
@@ -241,7 +241,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "A-8694ee8a",
           "actor_pid": 19566,
-          "actor_process_start_identity": "19566-1797146534788-54b3fa",
+          "actor_synthetic_process_start_identity": "19566-1797146534788-54b3fa",
           "fencing_token": 2,
           "outcome": "WRITE_OK",
           "details": "{\"writeId\":\"w-3a83b5d9\",\"payload\":\"valid-d3\"}",
@@ -256,15 +256,15 @@
           "label": "A",
           "serverInstanceId": "A-250d4cd3",
           "pid": 19568,
-          "processStartIdentity": "19568-1797146535740-ea86af",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19568-1797146535740-ea86af",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-ef8196d6",
           "pid": 19569,
-          "processStartIdentity": "19569-1797146535741-d1d671",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19569-1797146535741-d1d671",
+          "hostName": "Home-Mini.local"
         }
       },
       "lateWrites": [
@@ -289,7 +289,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-ef8196d6",
           "actor_pid": 19569,
-          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -301,7 +301,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-250d4cd3",
           "actor_pid": 19568,
-          "actor_process_start_identity": "19568-1797146535740-ea86af",
+          "actor_synthetic_process_start_identity": "19568-1797146535740-ea86af",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-ef8196d6\",\"previousToken\":1,\"isExpired\":true}",
@@ -313,7 +313,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-ef8196d6",
           "actor_pid": 19569,
-          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-0\"}",
@@ -325,7 +325,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-ef8196d6",
           "actor_pid": 19569,
-          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-1\"}",
@@ -337,7 +337,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-ef8196d6",
           "actor_pid": 19569,
-          "actor_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-2\"}",
@@ -352,15 +352,15 @@
           "label": "A",
           "serverInstanceId": "A-e2ba2438",
           "pid": 19570,
-          "processStartIdentity": "19570-1797146536692-40e111",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19570-1797146536692-40e111",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-508d6781",
           "pid": 19571,
-          "processStartIdentity": "19571-1797146536692-cd65bf",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19571-1797146536692-cd65bf",
+          "hostName": "Home-Mini.local"
         }
       },
       "lateHb": {
@@ -374,7 +374,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-508d6781",
           "actor_pid": 19571,
-          "actor_process_start_identity": "19571-1797146536692-cd65bf",
+          "actor_synthetic_process_start_identity": "19571-1797146536692-cd65bf",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -386,7 +386,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-e2ba2438",
           "actor_pid": 19570,
-          "actor_process_start_identity": "19570-1797146536692-40e111",
+          "actor_synthetic_process_start_identity": "19570-1797146536692-40e111",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-508d6781\",\"previousToken\":1,\"isExpired\":true}",
@@ -398,7 +398,7 @@
           "event_type": "HEARTBEAT",
           "actor_instance_id": "B-508d6781",
           "actor_pid": 19571,
-          "actor_process_start_identity": "19571-1797146536692-cd65bf",
+          "actor_synthetic_process_start_identity": "19571-1797146536692-cd65bf",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-e2ba2438\",\"actualToken\":2}",
@@ -413,15 +413,15 @@
           "label": "A",
           "serverInstanceId": "A-c14baaa4",
           "pid": 19573,
-          "processStartIdentity": "19573-1797146537644-d88b42",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19573-1797146537644-d88b42",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-827b1949",
           "pid": 19574,
-          "processStartIdentity": "19574-1797146537644-f4bd5c",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19574-1797146537644-f4bd5c",
+          "hostName": "Home-Mini.local"
         }
       },
       "acqB": {
@@ -449,7 +449,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-827b1949",
           "actor_pid": 19574,
-          "actor_process_start_identity": "19574-1797146537644-f4bd5c",
+          "actor_synthetic_process_start_identity": "19574-1797146537644-f4bd5c",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -461,7 +461,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-c14baaa4",
           "actor_pid": 19573,
-          "actor_process_start_identity": "19573-1797146537644-d88b42",
+          "actor_synthetic_process_start_identity": "19573-1797146537644-d88b42",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-827b1949\",\"previousToken\":1,\"isExpired\":true}",
@@ -473,7 +473,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "A-c14baaa4",
           "actor_pid": 19573,
-          "actor_process_start_identity": "19573-1797146537644-d88b42",
+          "actor_synthetic_process_start_identity": "19573-1797146537644-d88b42",
           "fencing_token": 2,
           "outcome": "WRITE_OK",
           "details": "{\"writeId\":\"w-4c608a4f\",\"payload\":\"after-kill\"}",
@@ -488,22 +488,22 @@
           "label": "A",
           "serverInstanceId": "A-4c0ae826",
           "pid": 19576,
-          "processStartIdentity": "19576-1797146538590-b99958",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19576-1797146538590-b99958",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-4c9f4d7e",
           "pid": 19577,
-          "processStartIdentity": "19577-1797146538589-3c23d8",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19577-1797146538589-3c23d8",
+          "hostName": "Home-Mini.local"
         },
         "C": {
           "label": "C",
           "serverInstanceId": "C-03cb214c",
           "pid": 19578,
-          "processStartIdentity": "19578-1797146538589-07694a",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19578-1797146538589-07694a",
+          "hostName": "Home-Mini.local"
         }
       },
       "resA": {
@@ -524,7 +524,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-4c9f4d7e",
           "actor_pid": 19577,
-          "actor_process_start_identity": "19577-1797146538589-3c23d8",
+          "actor_synthetic_process_start_identity": "19577-1797146538589-3c23d8",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -536,7 +536,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-4c0ae826",
           "actor_pid": 19576,
-          "actor_process_start_identity": "19576-1797146538590-b99958",
+          "actor_synthetic_process_start_identity": "19576-1797146538590-b99958",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-4c9f4d7e\",\"previousToken\":1,\"isExpired\":true}",
@@ -548,7 +548,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "C-03cb214c",
           "actor_pid": 19578,
-          "actor_process_start_identity": "19578-1797146538589-07694a",
+          "actor_synthetic_process_start_identity": "19578-1797146538589-07694a",
           "fencing_token": 2,
           "outcome": "ACQUIRE_DENIED",
           "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"A-4c0ae826\",\"now\":1797146539444,\"effectiveExpiry\":1797146540194}",
@@ -563,15 +563,15 @@
           "label": "A",
           "serverInstanceId": "A-159f29fc",
           "pid": 19579,
-          "processStartIdentity": "19579-1797146539543-75e648",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19579-1797146539543-75e648",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-e3da8cae",
           "pid": 19580,
-          "processStartIdentity": "19580-1797146539545-02ba31",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19580-1797146539545-02ba31",
+          "hostName": "Home-Mini.local"
         }
       },
       "commitB": {
@@ -603,7 +603,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-e3da8cae",
           "actor_pid": 19580,
-          "actor_process_start_identity": "19580-1797146539545-02ba31",
+          "actor_synthetic_process_start_identity": "19580-1797146539545-02ba31",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -615,7 +615,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-e3da8cae",
           "actor_pid": 19580,
-          "actor_process_start_identity": "19580-1797146539545-02ba31",
+          "actor_synthetic_process_start_identity": "19580-1797146539545-02ba31",
           "fencing_token": 1,
           "outcome": "WRITE_OK",
           "details": "{\"writeId\":\"w-cfe20331\",\"payload\":\"d8a-before-takeover\",\"staged\":true}",
@@ -627,7 +627,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-159f29fc",
           "actor_pid": 19579,
-          "actor_process_start_identity": "19579-1797146539543-75e648",
+          "actor_synthetic_process_start_identity": "19579-1797146539543-75e648",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-e3da8cae\",\"previousToken\":1,\"isExpired\":true}",
@@ -642,15 +642,15 @@
           "label": "A",
           "serverInstanceId": "A-e3ef7390",
           "pid": 19582,
-          "processStartIdentity": "19582-1797146540505-edc786",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19582-1797146540505-edc786",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-e5bdc74e",
           "pid": 19583,
-          "processStartIdentity": "19583-1797146540505-b6a347",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19583-1797146540505-b6a347",
+          "hostName": "Home-Mini.local"
         }
       },
       "acqA": {
@@ -671,7 +671,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-e5bdc74e",
           "actor_pid": 19583,
-          "actor_process_start_identity": "19583-1797146540505-b6a347",
+          "actor_synthetic_process_start_identity": "19583-1797146540505-b6a347",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -683,7 +683,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-e3ef7390",
           "actor_pid": 19582,
-          "actor_process_start_identity": "19582-1797146540505-edc786",
+          "actor_synthetic_process_start_identity": "19582-1797146540505-edc786",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-e5bdc74e\",\"previousToken\":1,\"isExpired\":true}",
@@ -695,7 +695,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-e5bdc74e",
           "actor_pid": 19583,
-          "actor_process_start_identity": "19583-1797146540505-b6a347",
+          "actor_synthetic_process_start_identity": "19583-1797146540505-b6a347",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-e3ef7390\",\"actualToken\":2,\"payload\":\"d8b-after-takeover\"}",
@@ -710,22 +710,22 @@
           "label": "A",
           "serverInstanceId": "A-0c3f94b4",
           "pid": 19584,
-          "processStartIdentity": "19584-1797146541459-3e251e",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19584-1797146541459-3e251e",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-eacf86f1",
           "pid": 19585,
-          "processStartIdentity": "19585-1797146541459-adeffc",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19585-1797146541459-adeffc",
+          "hostName": "Home-Mini.local"
         },
         "Blocker": {
           "label": "Blocker",
           "serverInstanceId": "Blocker-eef38f30",
           "pid": 19586,
-          "processStartIdentity": "19586-1797146541459-f37f49",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "19586-1797146541459-f37f49",
+          "hostName": "Home-Mini.local"
         }
       },
       "hbB": {
@@ -744,7 +744,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-eacf86f1",
           "actor_pid": 19585,
-          "actor_process_start_identity": "19585-1797146541459-adeffc",
+          "actor_synthetic_process_start_identity": "19585-1797146541459-adeffc",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -756,7 +756,7 @@
           "event_type": "HEARTBEAT",
           "actor_instance_id": "B-eacf86f1",
           "actor_pid": 19585,
-          "actor_process_start_identity": "19585-1797146541459-adeffc",
+          "actor_synthetic_process_start_identity": "19585-1797146541459-adeffc",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_OK",
           "details": "{\"expiresAt\":1797146542093}",
@@ -768,7 +768,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-0c3f94b4",
           "actor_pid": 19584,
-          "actor_process_start_identity": "19584-1797146541459-3e251e",
+          "actor_synthetic_process_start_identity": "19584-1797146541459-3e251e",
           "fencing_token": 1,
           "outcome": "ACQUIRE_DENIED",
           "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-eacf86f1\",\"now\":1797146541759,\"effectiveExpiry\":1797146542243}",
@@ -783,15 +783,15 @@
           "label": "A",
           "serverInstanceId": "A-a04bbbc5",
           "pid": 99999,
-          "processStartIdentity": "start-gen-2",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "start-gen-2",
+          "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
           "serverInstanceId": "B-baf49a2e",
           "pid": 99999,
-          "processStartIdentity": "start-gen-1",
-          "osBootId": "Home-Mini.local"
+          "syntheticProcessStartIdentity": "start-gen-1",
+          "hostName": "Home-Mini.local"
         }
       },
       "writeB": {
@@ -805,7 +805,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "B-baf49a2e",
           "actor_pid": 99999,
-          "actor_process_start_identity": "start-gen-1",
+          "actor_synthetic_process_start_identity": "start-gen-1",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
@@ -817,7 +817,7 @@
           "event_type": "ACQUIRE",
           "actor_instance_id": "A-a04bbbc5",
           "actor_pid": 99999,
-          "actor_process_start_identity": "start-gen-2",
+          "actor_synthetic_process_start_identity": "start-gen-2",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"previousOwner\":\"B-baf49a2e\",\"previousToken\":1,\"isExpired\":true}",
@@ -829,7 +829,7 @@
           "event_type": "WRITE",
           "actor_instance_id": "B-baf49a2e",
           "actor_pid": 99999,
-          "actor_process_start_identity": "start-gen-1",
+          "actor_synthetic_process_start_identity": "start-gen-1",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
           "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-a04bbbc5\",\"actualToken\":2,\"payload\":\"pid-reuse-stale\"}",
@@ -844,5 +844,12 @@
     "foreignKeyCheck": "ok"
   },
   "totalEvents": 36,
-  "totalWrites": 3
+  "totalWrites": 3,
+  "identitySemantics": {
+    "serverInstanceId": "Unique instance identifier generated by this harness.",
+    "pid": "Observed operating-system process ID, except where explicitly overridden by the PID_REUSE simulation.",
+    "syntheticProcessStartIdentity": "Synthetic test marker; not queried from the operating system.",
+    "hostName": "Value returned by os.hostname(); not an operating-system boot ID."
+  },
+  "temporalSemantics": "Lease acquisition, heartbeat renewal, protected writes, and staged writes read Date.now() only after BEGIN IMMEDIATE has acquired the SQLite write lock."
 }
