@@ -759,6 +759,7 @@ async function runCoordinator() {
     config: CONFIG,
     scenarios: {},
     verdict: "RUNNING",
+    executionStatus: "RUNNING",
   };
 
   try {
@@ -1411,7 +1412,10 @@ async function runCoordinator() {
     report.totalWrites = db
       .prepare("SELECT COUNT(*) as c FROM protected_writes")
       .get().c;
-    report.verdict = "PASS";
+    report.executionStatus = "COMPLETED";
+    report.verdict = report.protocolCoverage.D5.startsWith("NOT_TESTED")
+      ? "PARTIAL_UNTESTED_D5"
+      : "PASS";
 
     const reportsDir = path.join(__dirname, "reports");
     if (!fs.existsSync(reportsDir)) fs.mkdirSync(reportsDir, { mode: 0o700 });
@@ -1437,6 +1441,7 @@ async function runCoordinator() {
     );
   } catch (err) {
     report.verdict = "FAIL";
+    report.executionStatus = "FAILED";
     report.failure = { message: err?.message ?? String(err) };
     for (const worker of [...activeWorkers]) {
       await terminateWorker(worker);
@@ -1470,7 +1475,7 @@ async function runCoordinator() {
       await terminateWorker(worker);
     }
     db.close();
-    if (report.verdict === "PASS") {
+    if (report.executionStatus === "COMPLETED") {
       fs.rmSync(tempRoot, { recursive: true, force: true });
     } else {
       console.error(`Phase D evidence retained at private temporary directory: ${tempRoot}`);
