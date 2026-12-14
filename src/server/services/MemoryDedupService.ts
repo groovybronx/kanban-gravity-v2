@@ -278,10 +278,11 @@ export class MemoryDedupService {
     }
 
     // Layer 3: Theme-specific structural & semantic contradiction detection
+    // No row cap here: a truncated window can hide an older, structurally
+    // conflicting entry (e.g. same affected path) from the contradiction rules.
     const sameThemeActive = this.memoryRepo.listEntries(db, input.projectId, {
       themes: [input.themeId],
       statuses: ["active", "proposed"],
-      limit: 100,
     });
     for (const entry of sameThemeActive) {
       if (entry.id !== input.excludeEntryId) {
