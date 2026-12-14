@@ -633,13 +633,6 @@ async function workerMain() {
           }
 
           const classified = classifyContentionError(err);
-          if (!classified.retryable) {
-            nonBusyErrors++;
-            throw new Error(
-              `Non-retryable SQLite error (${classified.kind}, errcode=${classified.errcode}): ${err.message}`,
-            );
-          }
-
           if (classified.kind === "SQLITE_BUSY") busyErrors++;
           else if (classified.kind === "SQLITE_LOCKED") lockedErrors++;
           if (observedErrorCodes.length < 20) {
@@ -649,6 +642,12 @@ async function workerMain() {
               primaryCode: classified.primaryCode,
               code: classified.code,
             });
+          }
+          if (!classified.retryable) {
+            nonBusyErrors++;
+            throw new Error(
+              `Non-retryable SQLite error (${classified.kind}, errcode=${classified.errcode}): ${err.message}`,
+            );
           }
 
           const elapsedOpMs = now() - opStarted;
@@ -1856,8 +1855,7 @@ async function runPhaseCSingleScenario(harnessRoot, busyTimeoutMs, scenario) {
     const busyObs = await waitForMessage(waiter, "busy-observed", 15000);
     assert(
       busyObs.probeError?.retryable === true &&
-        (busyObs.probeError.primaryCode === 5 ||
-          busyObs.probeError.primaryCode === 6),
+        busyObs.probeError.primaryCode === 5,
       `C4 expected SQLITE_BUSY/LOCKED probe proof, got ${JSON.stringify(busyObs.probeError)}`,
     );
     assert(
