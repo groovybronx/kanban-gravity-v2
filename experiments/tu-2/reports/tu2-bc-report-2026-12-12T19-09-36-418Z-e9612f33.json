@@ -37,8 +37,9 @@
     "phaseB5BusyOverflow": true,
     "phaseC": true,
     "phaseDModelOnly": true,
-    "overallHarnessPassed": true,
-    "tu2OverallStatus": "OPEN_PENDING_PHASE_A_AND_REAL_PHASE_D"
+    "overallHarnessPassed": null,
+    "tu2OverallStatus": "OPEN_PENDING_CORRECTED_BC_RERUN_AND_PHASE_D_RERUN",
+    "historicalOverallHarnessPassed": true
   },
   "fatalError": null,
   "phaseB": {
@@ -3128,5 +3129,12 @@
         "passed": true
       }
     ]
-  }
+  },
+  "evidenceStatus": "HISTORICAL_SUPERSEDED",
+  "supersededReason": "This archive predates Qodo remediation: exact acknowledged operation-ID reconciliation, transaction-local payload checks, bounded per-attempt busy_timeout, deterministic jitter, SQLITE_LOCKED non-retryable classification, secure exclusive report creation, and fresh-process C1-C4 recovery verification. Its historical observations remain preserved, but its PASS is not acceptance evidence for the corrected harness.",
+  "missingProvenance": [
+    "exact invocation",
+    "source revision",
+    "retry jitter seed"
+  ]
 }
