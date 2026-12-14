@@ -76,12 +76,20 @@ export class MemoryThemeRepository {
     return [...byTheme.values()];
   }
 
+  /**
+   * Resolves a theme schema. By default only active rows are returned, which is
+   * correct for creating new entries. Operations on saved entries (and the
+   * read-back after an upsert) pass `includeInactive` so retired schema
+   * versions remain resolvable.
+   */
   public requireTheme(
     db: DatabaseSync,
     projectId: string,
     themeId: string,
     schemaVersion?: number,
+    options?: { readonly includeInactive?: boolean },
   ): MemoryThemeSchemaRecord {
+    const activeClause = options?.includeInactive ? "" : "AND is_active = 1";
     const row =
       schemaVersion !== undefined
         ? db
@@ -92,7 +100,7 @@ export class MemoryThemeRepository {
               WHERE project_id IN (?, '*')
                 AND theme_id = ?
                 AND schema_version = ?
-                AND is_active = 1
+                ${activeClause}
               ORDER BY CASE WHEN project_id = ? THEN 0 ELSE 1 END ASC
               LIMIT 1;
               `,
@@ -105,7 +113,7 @@ export class MemoryThemeRepository {
               FROM memory_theme_schemas
               WHERE project_id IN (?, '*')
                 AND theme_id = ?
-                AND is_active = 1
+                ${activeClause}
               ORDER BY CASE WHEN project_id = ? THEN 0 ELSE 1 END ASC, schema_version DESC
               LIMIT 1;
               `,
@@ -157,6 +165,26 @@ export class MemoryThemeRepository {
       );
     }
 
+    let parsedSchema: unknown;
+    try {
+      parsedSchema = JSON.parse(input.jsonSchema);
+    } catch {
+      throw new ValidationError(
+        `jsonSchema for theme "${input.themeId}" is not valid JSON.`,
+        { themeId: input.themeId },
+      );
+    }
+    if (
+      parsedSchema === null ||
+      typeof parsedSchema !== "object" ||
+      Array.isArray(parsedSchema)
+    ) {
+      throw new ValidationError(
+        `jsonSchema for theme "${input.themeId}" must be a JSON object.`,
+        { themeId: input.themeId },
+      );
+    }
+
     const createdAt = new Date().toISOString();
     const isActiveInt = input.isActive === false ? 0 : 1;
 
@@ -190,11 +218,14 @@ export class MemoryThemeRepository {
       createdAt,
     );
 
+    // Read back the exact row just written, including inactive ones, so a
+    // deactivation does not fail or fall back to the global seed row.
     return this.requireTheme(
       db,
       input.projectId,
       input.themeId,
       input.schemaVersion,
+      { includeInactive: true },
     );
   }
 }

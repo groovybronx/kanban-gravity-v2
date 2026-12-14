@@ -5,6 +5,7 @@ import {
   CycleDetectedError,
   DuplicateOrConflictError,
   ForbiddenApprovalError,
+  InvalidMemorySchemaError,
   InvalidMemoryStateError,
   ValidationError,
   VersionConflictError,
@@ -67,6 +68,44 @@ export interface ReviewMemoryResult {
   readonly conflict?: MemoryConflict;
 }
 
+/**
+ * Enforces the registered JSON schema's `required` fields for project-defined
+ * (non-built-in) themes. Built-in themes are validated by their Zod schemas.
+ */
+function assertCustomThemePayloadSchema(
+  theme: { readonly themeId: string; readonly jsonSchema: string },
+  payload: Record<string, JsonValue>,
+): void {
+  if (getBuiltInThemeDefinition(theme.themeId)) {
+    return;
+  }
+  let schema: unknown;
+  try {
+    schema = JSON.parse(theme.jsonSchema);
+  } catch {
+    throw new InvalidMemorySchemaError(
+      `Registered schema for custom theme "${theme.themeId}" is not valid JSON.`,
+      { themeId: theme.themeId },
+    );
+  }
+  const required =
+    schema !== null &&
+    typeof schema === "object" &&
+    Array.isArray((schema as { required?: unknown }).required)
+      ? ((schema as { required: unknown[] }).required as unknown[])
+      : [];
+  const missing = required.filter(
+    (key): key is string =>
+      typeof key === "string" && payload[key] === undefined,
+  );
+  if (missing.length > 0) {
+    throw new InvalidMemorySchemaError(
+      `Payload for theme "${theme.themeId}" is missing required fields: ${missing.join(", ")}.`,
+      { themeId: theme.themeId, missing },
+    );
+  }
+}
+
 function mergeStringArrays(
   existing: JsonValue | undefined,
   incoming: JsonValue | undefined,
@@ -97,6 +136,47 @@ export class MemoryService {
   ) {}
 
   /**
+   * Opens a semantic_contradiction conflict for each contradicting entry that
+   * does not already have an open conflict with `entryId`.
+   */
+  private insertContradictionConflicts(
+    db: DatabaseSync,
+    projectId: string,
+    entryId: string,
+    contradictions: ReadonlyArray<{
+      readonly entry: MemoryEntry;
+      readonly reason: string;
+    }>,
+    now: string,
+  ): void {
+    for (const contradiction of contradictions) {
+      if (
+        this.memoryRepo.findOpenConflictBetween(
+          db,
+          projectId,
+          entryId,
+          contradiction.entry.id,
+        )
+      ) {
+        continue;
+      }
+      this.memoryRepo.insertConflict(db, {
+        id: `mconf_${randomUUID()}`,
+        projectId,
+        entryAId: contradiction.entry.id,
+        entryBId: entryId,
+        conflictType: "semantic_contradiction",
+        reason: contradiction.reason,
+        status: "open",
+        resolutionNote: null,
+        resolvedBy: null,
+        createdAt: now,
+        resolvedAt: null,
+      });
+    }
+  }
+
+  /**
    * Operation 1: create (`memory_propose`)
    */
   public async propose(
@@ -123,6 +203,7 @@ export class MemoryService {
         theme.schemaVersion,
         input.payload,
       );
+      assertCustomThemePayloadSchema(theme, validatedPayload);
       const canonicalKey = computeCanonicalKey(
         theme.themeId,
         validatedPayload,
@@ -142,7 +223,6 @@ export class MemoryService {
 
       if (
         dedup.canonicalCollision !== null &&
-        !input.replacesEntryId &&
         !input.allowConflictCreation
       ) {
         throw new DuplicateOrConflictError(
@@ -157,7 +237,6 @@ export class MemoryService {
 
       if (
         dedup.duplicateCandidates.length > 0 &&
-        !input.replacesEntryId &&
         !input.allowConflictCreation
       ) {
         const top = dedup.duplicateCandidates[0]!;
@@ -176,7 +255,9 @@ export class MemoryService {
       const isGoverned = theme.approvalPolicy === "approval_required";
       const evidencePresent = hasConcreteEvidence(input.provenance);
 
-      const status: MemoryStatus = isGoverned ? "proposed" : "active";
+      // Replacement drafts stay out of default retrieval until reviewed.
+      const status: MemoryStatus =
+        isGoverned || input.replacesEntryId ? "proposed" : "active";
       const reliability: MemoryReliability = evidencePresent
         ? "verified"
         : "observed";
@@ -284,6 +365,41 @@ export class MemoryService {
         );
       }
 
+      // Lexical duplicates admitted under allowConflictCreation must be queued
+      // for human review, not silently stored.
+      if (input.allowConflictCreation) {
+        for (const candidate of dedup.duplicateCandidates) {
+          if (candidate.entry.id === dedup.canonicalCollision?.id) {
+            continue;
+          }
+          if (
+            this.memoryRepo.findOpenConflictBetween(
+              db,
+              projectId,
+              savedEntry.id,
+              candidate.entry.id,
+            )
+          ) {
+            continue;
+          }
+          conflictsCreated.push(
+            this.memoryRepo.insertConflict(db, {
+              id: `mconf_${randomUUID()}`,
+              projectId,
+              entryAId: candidate.entry.id,
+              entryBId: savedEntry.id,
+              conflictType: "duplicate_candidate",
+              reason: `Lexical overlap ${candidate.overlapRatio.toFixed(2)} with "${candidate.entry.title}".`,
+              status: "open",
+              resolutionNote: null,
+              resolvedBy: null,
+              createdAt: now,
+              resolvedAt: null,
+            }),
+          );
+        }
+      }
+
       if (input.replacesEntryId && this.linkRepo) {
         this.memoryRepo.requireById(db, projectId, input.replacesEntryId);
         this.linkRepo.insert(db, {
@@ -344,11 +460,14 @@ export class MemoryService {
     return this.txManager.runInTransaction((db) => {
       assertProjectWritable(db, this.projectRepo, projectId);
       const target = this.memoryRepo.requireById(db, projectId, input.entryId);
+      // Operations on saved entries must resolve the exact stored schema
+      // version even if it has since been retired.
       const theme = this.themeRepo.requireTheme(
         db,
         projectId,
         target.themeId,
         target.schemaVersion,
+        { includeInactive: true },
       );
 
       if (
@@ -409,6 +528,7 @@ export class MemoryService {
             theme.schemaVersion,
             nextPayload,
           );
+          assertCustomThemePayloadSchema(theme, validated);
           const facets = extractPayloadFacets(theme.themeId, validated);
           const nextTags = input.tags
             ? [...new Set([...target.tags, ...input.tags])]
@@ -503,6 +623,31 @@ export class MemoryService {
             theme.canonicalKeyFields,
           );
 
+          // Run the same duplicate/contradiction analysis as propose, excluding
+          // only the entry being corrected.
+          const correctionDedup = this.dedupService.analyze(db, {
+            projectId,
+            themeId: theme.themeId,
+            canonicalKey: nextCanonicalKey,
+            title: nextTitle,
+            payload: validated,
+            tags: nextTags,
+            excludeEntryId: target.id,
+          });
+          if (
+            correctionDedup.canonicalCollision !== null &&
+            nextCanonicalKey !== target.canonicalKey
+          ) {
+            throw new DuplicateOrConflictError(
+              `Correction would make canonicalKey "${nextCanonicalKey}" collide with existing entry "${correctionDedup.canonicalCollision.id}". Use enrich or supersede instead.`,
+              {
+                canonicalKey: nextCanonicalKey,
+                existingEntryId: correctionDedup.canonicalCollision.id,
+                existingTitle: correctionDedup.canonicalCollision.title,
+              },
+            );
+          }
+
           if ((isGoverned || isApproved) && !isHumanUi) {
             if (!input.stageProposalIfApprovalRequired) {
               throw new ApprovalRequiredError(
@@ -564,6 +709,14 @@ export class MemoryService {
               provenance: input.provenance,
               createdAt: now,
             });
+
+            this.insertContradictionConflicts(
+              db,
+              projectId,
+              proposalEntry.id,
+              correctionDedup.contradictions,
+              now,
+            );
 
             if (this.linkRepo) {
               this.linkRepo.insert(db, {
@@ -644,6 +797,14 @@ export class MemoryService {
             provenance: input.provenance,
             createdAt: now,
           });
+
+          this.insertContradictionConflicts(
+            db,
+            projectId,
+            updated.id,
+            correctionDedup.contradictions,
+            now,
+          );
 
           this.timelineService.recordInTx(db, {
             projectId,
@@ -758,6 +919,21 @@ export class MemoryService {
             input.supersededById,
           );
           if (
+            successor.status !== "active" ||
+            (successor.reliability !== "verified" &&
+              successor.reliability !== "approved")
+          ) {
+            throw new InvalidMemoryStateError(
+              `Successor "${successor.id}" must be active and verified or approved before it can replace "${target.id}" (current: ${successor.status}/${successor.reliability}).`,
+              {
+                entryId: target.id,
+                successorId: successor.id,
+                status: successor.status,
+                reliability: successor.reliability,
+              },
+            );
+          }
+          if (
             this.memoryRepo.isSupersededReachable(
               db,
               projectId,
@@ -853,12 +1029,36 @@ export class MemoryService {
             historicalRev.payload,
           );
           const facets = extractPayloadFacets(theme.themeId, validated);
+          const restoredCanonicalKey = computeCanonicalKey(
+            theme.themeId,
+            validated,
+            theme.canonicalKeyFields,
+          );
+          if (restoredCanonicalKey !== target.canonicalKey) {
+            const collision = this.memoryRepo.findActiveOrProposedByCanonicalKey(
+              db,
+              projectId,
+              theme.themeId,
+              restoredCanonicalKey,
+              target.id,
+            );
+            if (collision !== null) {
+              throw new DuplicateOrConflictError(
+                `Restored payload's canonicalKey "${restoredCanonicalKey}" collides with existing entry "${collision.id}".`,
+                {
+                  canonicalKey: restoredCanonicalKey,
+                  existingEntryId: collision.id,
+                },
+              );
+            }
+          }
           const nextRevNum = target.currentRevision + 1;
 
           const updated = this.memoryRepo.updateEntry(
             db,
             {
               ...target,
+              canonicalKey: restoredCanonicalKey,
               title: historicalRev.title,
               payload: validated,
               affectedPaths: [...facets.affectedPaths],
@@ -955,6 +1155,30 @@ export class MemoryService {
           );
         }
 
+        // The predecessor is bound when the proposal is staged (refines link).
+        // Resolve it from storage and reject a mismatched caller-supplied ID.
+        const storedPredecessorId =
+          this.linkRepo
+            ?.listForEntity(db, projectId, "memory", entry.id)
+            .find(
+              (link) =>
+                link.relation === "refines" &&
+                link.sourceType === "memory" &&
+                link.sourceId === entry.id &&
+                link.targetType === "memory",
+            )?.targetId ?? null;
+        if (
+          input.replacesEntryId &&
+          storedPredecessorId !== null &&
+          input.replacesEntryId !== storedPredecessorId
+        ) {
+          throw new ValidationError(
+            `replacesEntryId "${input.replacesEntryId}" does not match the predecessor "${storedPredecessorId}" bound to entry "${entry.id}".`,
+            { entryId: entry.id, replacesEntryId: input.replacesEntryId },
+          );
+        }
+        const predecessorId = storedPredecessorId ?? input.replacesEntryId ?? null;
+
         const nextRevNum = entry.currentRevision + 1;
         const facets = extractPayloadFacets(entry.themeId, entry.payload);
         const approved = this.memoryRepo.updateEntry(
@@ -992,11 +1216,11 @@ export class MemoryService {
         });
 
         let supersededEntry: MemoryEntry | undefined;
-        if (input.replacesEntryId) {
+        if (predecessorId !== null) {
           const prev = this.memoryRepo.requireById(
             db,
             projectId,
-            input.replacesEntryId,
+            predecessorId,
           );
           if (
             this.memoryRepo.isSupersededReachable(
@@ -1267,12 +1491,42 @@ export class MemoryService {
         );
         const facetsA = extractPayloadFacets(entryA.themeId, validated);
         const revA = entryA.currentRevision + 1;
+        const mergeTheme = this.themeRepo.requireTheme(
+          db,
+          projectId,
+          entryA.themeId,
+          entryA.schemaVersion,
+          { includeInactive: true },
+        );
+        const mergedCanonicalKey = computeCanonicalKey(
+          entryA.themeId,
+          validated,
+          mergeTheme.canonicalKeyFields,
+        );
+        if (mergedCanonicalKey !== entryA.canonicalKey) {
+          const collision =
+            this.memoryRepo.findActiveOrProposedByCanonicalKey(
+              db,
+              projectId,
+              entryA.themeId,
+              mergedCanonicalKey,
+              entryA.id,
+            );
+          if (collision !== null) {
+            throw new DuplicateOrConflictError(
+              `Merged payload's canonicalKey "${mergedCanonicalKey}" collides with existing entry "${collision.id}".`,
+              { canonicalKey: mergedCanonicalKey, existingEntryId: collision.id },
+            );
+          }
+        }
 
         resultingEntry = this.memoryRepo.updateEntry(
           db,
           {
             ...entryA,
             payload: validated,
+            canonicalKey: mergedCanonicalKey,
+            supersededById: null,
             affectedPaths: [...facetsA.affectedPaths],
             status: "active",
             reliability: "approved",
@@ -1371,6 +1625,13 @@ export class MemoryService {
 
       return {
         action: "resolve_conflict",
+        entry: resultingEntry,
+        supersededEntry,
+        conflict: updatedConflict,
+      };
+    });
+  }
+}
         entry: resultingEntry,
         supersededEntry,
         conflict: updatedConflict,
