@@ -1,8 +1,8 @@
 {
-  "timestamp": "2026-12-13T07:22:14.382Z",
+  "timestamp": "2026-12-14T16:19:50.302Z",
   "nodeVersion": "v26.14.0",
   "platform": "darwin 27.2.0",
-  "dbPath": "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/tu2-phase-d-1797146534377.sqlite",
+  "dbPath": "/var/folders/0v/mbrznfgs4mjdt50q_xqtfdxc0000gn/T/tu2-phase-d-1797265190298.sqlite",
   "config": {
     "leaseDurationMs": 600,
     "heartbeatIntervalMs": 150,
@@ -19,54 +19,54 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-e4de7f28",
-          "pid": 19557,
-          "syntheticProcessStartIdentity": "19557-1797146534447-cb00ee",
+          "serverInstanceId": "A-c21b5d80",
+          "pid": 3581,
+          "syntheticProcessStartIdentity": "3581-1797265190374-b1b785",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-c4543037",
-          "pid": 19558,
-          "syntheticProcessStartIdentity": "19558-1797146534448-4506fb",
+          "serverInstanceId": "B-5c2d1c2c",
+          "pid": 3582,
+          "syntheticProcessStartIdentity": "3582-1797265190373-46a530",
           "hostName": "Home-Mini.local"
         }
       },
       "resA": {
+        "ok": true,
+        "fencingToken": 1,
+        "acquiredAt": 1797265190375,
+        "expiresAt": 1797265190975
+      },
+      "resB": {
         "ok": false,
         "reason": "LEASE_ACTIVE",
         "currentToken": 1
-      },
-      "resB": {
-        "ok": true,
-        "fencingToken": 1,
-        "acquiredAt": 1797146534449,
-        "expiresAt": 1797146535049
       },
       "events": [
         {
           "event_id": 1,
           "project_id": "proj-d1",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-c4543037",
-          "actor_pid": 19558,
-          "actor_synthetic_process_start_identity": "19558-1797146534448-4506fb",
+          "actor_instance_id": "A-c21b5d80",
+          "actor_pid": 3581,
+          "actor_synthetic_process_start_identity": "3581-1797265190374-b1b785",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146534449
+          "created_at": 1797265190375
         },
         {
           "event_id": 2,
           "project_id": "proj-d1",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-e4de7f28",
-          "actor_pid": 19557,
-          "actor_synthetic_process_start_identity": "19557-1797146534447-cb00ee",
+          "actor_instance_id": "B-5c2d1c2c",
+          "actor_pid": 3582,
+          "actor_synthetic_process_start_identity": "3582-1797265190373-46a530",
           "fencing_token": 1,
           "outcome": "ACQUIRE_DENIED",
-          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-c4543037\",\"now\":1797146534449,\"effectiveExpiry\":1797146535199}",
-          "created_at": 1797146534450
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"A-c21b5d80\",\"now\":1797265190376,\"effectiveExpiry\":1797265191125}",
+          "created_at": 1797265190376
         }
       ]
     },
@@ -75,24 +75,24 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-79a198c1",
-          "pid": 19559,
-          "syntheticProcessStartIdentity": "19559-1797146534517-a83a46",
+          "serverInstanceId": "A-cf3398c8",
+          "pid": 3583,
+          "syntheticProcessStartIdentity": "3583-1797265190446-138d81",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-5b07c268",
-          "pid": 19560,
-          "syntheticProcessStartIdentity": "19560-1797146534517-0c4132",
+          "serverInstanceId": "B-7cf574ca",
+          "pid": 3584,
+          "syntheticProcessStartIdentity": "3584-1797265190447-34618c",
           "hostName": "Home-Mini.local"
         }
       },
       "acqB": {
         "ok": true,
         "fencingToken": 1,
-        "acquiredAt": 1797146534519,
-        "expiresAt": 1797146535119
+        "acquiredAt": 1797265190449,
+        "expiresAt": 1797265191049
       },
       "acqA": {
         "ok": false,
@@ -104,37 +104,37 @@
           "event_id": 3,
           "project_id": "proj-d2",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-5b07c268",
-          "actor_pid": 19560,
-          "actor_synthetic_process_start_identity": "19560-1797146534517-0c4132",
+          "actor_instance_id": "B-7cf574ca",
+          "actor_pid": 3584,
+          "actor_synthetic_process_start_identity": "3584-1797265190447-34618c",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146534519
+          "created_at": 1797265190449
         },
         {
           "event_id": 4,
           "project_id": "proj-d2",
           "event_type": "HEARTBEAT",
-          "actor_instance_id": "B-5b07c268",
-          "actor_pid": 19560,
-          "actor_synthetic_process_start_identity": "19560-1797146534517-0c4132",
+          "actor_instance_id": "B-7cf574ca",
+          "actor_pid": 3584,
+          "actor_synthetic_process_start_identity": "3584-1797265190447-34618c",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_OK",
-          "details": "{\"expiresAt\":1797146535271}",
-          "created_at": 1797146534671
+          "details": "{\"expiresAt\":1797265191201}",
+          "created_at": 1797265190601
         },
         {
           "event_id": 5,
           "project_id": "proj-d2",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-79a198c1",
-          "actor_pid": 19559,
-          "actor_synthetic_process_start_identity": "19559-1797146534517-a83a46",
+          "actor_instance_id": "A-cf3398c8",
+          "actor_pid": 3583,
+          "actor_synthetic_process_start_identity": "3583-1797265190446-138d81",
           "fencing_token": 1,
           "outcome": "ACQUIRE_DENIED",
-          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-5b07c268\",\"now\":1797146534721,\"effectiveExpiry\":1797146535421}",
-          "created_at": 1797146534721
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-7cf574ca\",\"now\":1797265190651,\"effectiveExpiry\":1797265191351}",
+          "created_at": 1797265190651
         }
       ]
     },
@@ -143,34 +143,34 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-8694ee8a",
-          "pid": 19566,
-          "syntheticProcessStartIdentity": "19566-1797146534788-54b3fa",
+          "serverInstanceId": "A-16c7e102",
+          "pid": 3585,
+          "syntheticProcessStartIdentity": "3585-1797265190743-975386",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-c6cd7d33",
-          "pid": 19567,
-          "syntheticProcessStartIdentity": "19567-1797146534788-7d6f42",
+          "serverInstanceId": "B-deafecbb",
+          "pid": 3586,
+          "syntheticProcessStartIdentity": "3586-1797265190742-c01bd4",
           "hostName": "Home-Mini.local"
         }
       },
       "acqB": {
         "ok": true,
         "fencingToken": 1,
-        "acquiredAt": 1797146534789,
-        "expiresAt": 1797146535389
+        "acquiredAt": 1797265190744,
+        "expiresAt": 1797265191344
       },
       "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146535642,
-        "expiresAt": 1797146536242
+        "acquiredAt": 1797265191598,
+        "expiresAt": 1797265192198
       },
       "pingB": {
         "alive": true,
-        "pid": 19567
+        "pid": 3586
       },
       "writeB": {
         "ok": false,
@@ -182,70 +182,70 @@
       },
       "writeA": {
         "ok": true,
-        "writeId": "w-3a83b5d9",
+        "writeId": "w-3a3b98ad",
         "fencingToken": 2,
-        "committedAt": 1797146535648
+        "committedAt": 1797265191603
       },
       "events": [
         {
           "event_id": 6,
           "project_id": "proj-d3",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-c6cd7d33",
-          "actor_pid": 19567,
-          "actor_synthetic_process_start_identity": "19567-1797146534788-7d6f42",
+          "actor_instance_id": "B-deafecbb",
+          "actor_pid": 3586,
+          "actor_synthetic_process_start_identity": "3586-1797265190742-c01bd4",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146534789
+          "created_at": 1797265190744
         },
         {
           "event_id": 7,
           "project_id": "proj-d3",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-8694ee8a",
-          "actor_pid": 19566,
-          "actor_synthetic_process_start_identity": "19566-1797146534788-54b3fa",
+          "actor_instance_id": "A-16c7e102",
+          "actor_pid": 3585,
+          "actor_synthetic_process_start_identity": "3585-1797265190743-975386",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-c6cd7d33\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146535643
+          "details": "{\"previousOwner\":\"B-deafecbb\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265191599
         },
         {
           "event_id": 8,
           "project_id": "proj-d3",
           "event_type": "WRITE",
-          "actor_instance_id": "B-c6cd7d33",
-          "actor_pid": 19567,
-          "actor_synthetic_process_start_identity": "19567-1797146534788-7d6f42",
+          "actor_instance_id": "B-deafecbb",
+          "actor_pid": 3586,
+          "actor_synthetic_process_start_identity": "3586-1797265190742-c01bd4",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-8694ee8a\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
-          "created_at": 1797146535646
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-16c7e102\",\"actualToken\":2,\"payload\":\"stale-d3\"}",
+          "created_at": 1797265191602
         },
         {
           "event_id": 9,
           "project_id": "proj-d3",
           "event_type": "HEARTBEAT",
-          "actor_instance_id": "B-c6cd7d33",
-          "actor_pid": 19567,
-          "actor_synthetic_process_start_identity": "19567-1797146534788-7d6f42",
+          "actor_instance_id": "B-deafecbb",
+          "actor_pid": 3586,
+          "actor_synthetic_process_start_identity": "3586-1797265190742-c01bd4",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-8694ee8a\",\"actualToken\":2}",
-          "created_at": 1797146535647
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-16c7e102\",\"actualToken\":2}",
+          "created_at": 1797265191603
         },
         {
           "event_id": 10,
           "project_id": "proj-d3",
           "event_type": "WRITE",
-          "actor_instance_id": "A-8694ee8a",
-          "actor_pid": 19566,
-          "actor_synthetic_process_start_identity": "19566-1797146534788-54b3fa",
+          "actor_instance_id": "A-16c7e102",
+          "actor_pid": 3585,
+          "actor_synthetic_process_start_identity": "3585-1797265190743-975386",
           "fencing_token": 2,
           "outcome": "WRITE_OK",
-          "details": "{\"writeId\":\"w-3a83b5d9\",\"payload\":\"valid-d3\"}",
-          "created_at": 1797146535648
+          "details": "{\"writeId\":\"w-3a3b98ad\",\"payload\":\"valid-d3\"}",
+          "created_at": 1797265191603
         }
       ]
     },
@@ -254,16 +254,16 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-250d4cd3",
-          "pid": 19568,
-          "syntheticProcessStartIdentity": "19568-1797146535740-ea86af",
+          "serverInstanceId": "A-dc966498",
+          "pid": 3590,
+          "syntheticProcessStartIdentity": "3590-1797265191700-72f3a2",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-ef8196d6",
-          "pid": 19569,
-          "syntheticProcessStartIdentity": "19569-1797146535741-d1d671",
+          "serverInstanceId": "B-35ef4934",
+          "pid": 3591,
+          "syntheticProcessStartIdentity": "3591-1797265191699-0a4d6a",
           "hostName": "Home-Mini.local"
         }
       },
@@ -287,61 +287,61 @@
           "event_id": 11,
           "project_id": "proj-d4",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-ef8196d6",
-          "actor_pid": 19569,
-          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146535742
+          "created_at": 1797265191701
         },
         {
           "event_id": 12,
           "project_id": "proj-d4",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-250d4cd3",
-          "actor_pid": 19568,
-          "actor_synthetic_process_start_identity": "19568-1797146535740-ea86af",
+          "actor_instance_id": "A-dc966498",
+          "actor_pid": 3590,
+          "actor_synthetic_process_start_identity": "3590-1797265191700-72f3a2",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-ef8196d6\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146536596
+          "details": "{\"previousOwner\":\"B-35ef4934\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265192555
         },
         {
           "event_id": 13,
           "project_id": "proj-d4",
           "event_type": "WRITE",
-          "actor_instance_id": "B-ef8196d6",
-          "actor_pid": 19569,
-          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-0\"}",
-          "created_at": 1797146536599
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-dc966498\",\"actualToken\":2,\"payload\":\"late-0\"}",
+          "created_at": 1797265192558
         },
         {
           "event_id": 14,
           "project_id": "proj-d4",
           "event_type": "WRITE",
-          "actor_instance_id": "B-ef8196d6",
-          "actor_pid": 19569,
-          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-1\"}",
-          "created_at": 1797146536600
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-dc966498\",\"actualToken\":2,\"payload\":\"late-1\"}",
+          "created_at": 1797265192559
         },
         {
           "event_id": 15,
           "project_id": "proj-d4",
           "event_type": "WRITE",
-          "actor_instance_id": "B-ef8196d6",
-          "actor_pid": 19569,
-          "actor_synthetic_process_start_identity": "19569-1797146535741-d1d671",
+          "actor_instance_id": "B-35ef4934",
+          "actor_pid": 3591,
+          "actor_synthetic_process_start_identity": "3591-1797265191699-0a4d6a",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-250d4cd3\",\"actualToken\":2,\"payload\":\"late-2\"}",
-          "created_at": 1797146536601
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-dc966498\",\"actualToken\":2,\"payload\":\"late-2\"}",
+          "created_at": 1797265192559
         }
       ]
     },
@@ -350,16 +350,16 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-e2ba2438",
-          "pid": 19570,
-          "syntheticProcessStartIdentity": "19570-1797146536692-40e111",
+          "serverInstanceId": "A-b0bb6e64",
+          "pid": 3594,
+          "syntheticProcessStartIdentity": "3594-1797265192655-1e204d",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-508d6781",
-          "pid": 19571,
-          "syntheticProcessStartIdentity": "19571-1797146536692-cd65bf",
+          "serverInstanceId": "B-ff70b926",
+          "pid": 3595,
+          "syntheticProcessStartIdentity": "3595-1797265192654-e54438",
           "hostName": "Home-Mini.local"
         }
       },
@@ -372,37 +372,37 @@
           "event_id": 16,
           "project_id": "proj-d5",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-508d6781",
-          "actor_pid": 19571,
-          "actor_synthetic_process_start_identity": "19571-1797146536692-cd65bf",
+          "actor_instance_id": "B-ff70b926",
+          "actor_pid": 3595,
+          "actor_synthetic_process_start_identity": "3595-1797265192654-e54438",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146536693
+          "created_at": 1797265192656
         },
         {
           "event_id": 17,
           "project_id": "proj-d5",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-e2ba2438",
-          "actor_pid": 19570,
-          "actor_synthetic_process_start_identity": "19570-1797146536692-40e111",
+          "actor_instance_id": "A-b0bb6e64",
+          "actor_pid": 3594,
+          "actor_synthetic_process_start_identity": "3594-1797265192655-1e204d",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-508d6781\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146537547
+          "details": "{\"previousOwner\":\"B-ff70b926\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265193509
         },
         {
           "event_id": 18,
           "project_id": "proj-d5",
           "event_type": "HEARTBEAT",
-          "actor_instance_id": "B-508d6781",
-          "actor_pid": 19571,
-          "actor_synthetic_process_start_identity": "19571-1797146536692-cd65bf",
+          "actor_instance_id": "B-ff70b926",
+          "actor_pid": 3595,
+          "actor_synthetic_process_start_identity": "3595-1797265192654-e54438",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-e2ba2438\",\"actualToken\":2}",
-          "created_at": 1797146537550
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-b0bb6e64\",\"actualToken\":2}",
+          "created_at": 1797265193512
         }
       ]
     },
@@ -411,73 +411,73 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-c14baaa4",
-          "pid": 19573,
-          "syntheticProcessStartIdentity": "19573-1797146537644-d88b42",
+          "serverInstanceId": "A-8cfa0f49",
+          "pid": 3599,
+          "syntheticProcessStartIdentity": "3599-1797265193609-eb514e",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-827b1949",
-          "pid": 19574,
-          "syntheticProcessStartIdentity": "19574-1797146537644-f4bd5c",
+          "serverInstanceId": "B-df8dbb7c",
+          "pid": 3600,
+          "syntheticProcessStartIdentity": "3600-1797265193609-de036d",
           "hostName": "Home-Mini.local"
         }
       },
       "acqB": {
         "ok": true,
         "fencingToken": 1,
-        "acquiredAt": 1797146537646,
-        "expiresAt": 1797146538246
+        "acquiredAt": 1797265193611,
+        "expiresAt": 1797265194211
       },
       "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146538498,
-        "expiresAt": 1797146539098
+        "acquiredAt": 1797265194464,
+        "expiresAt": 1797265195064
       },
       "writeA": {
         "ok": true,
-        "writeId": "w-4c608a4f",
+        "writeId": "w-c8b835b7",
         "fencingToken": 2,
-        "committedAt": 1797146538501
+        "committedAt": 1797265194467
       },
       "events": [
         {
           "event_id": 19,
           "project_id": "proj-d6",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-827b1949",
-          "actor_pid": 19574,
-          "actor_synthetic_process_start_identity": "19574-1797146537644-f4bd5c",
+          "actor_instance_id": "B-df8dbb7c",
+          "actor_pid": 3600,
+          "actor_synthetic_process_start_identity": "3600-1797265193609-de036d",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146537646
+          "created_at": 1797265193611
         },
         {
           "event_id": 20,
           "project_id": "proj-d6",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-c14baaa4",
-          "actor_pid": 19573,
-          "actor_synthetic_process_start_identity": "19573-1797146537644-d88b42",
+          "actor_instance_id": "A-8cfa0f49",
+          "actor_pid": 3599,
+          "actor_synthetic_process_start_identity": "3599-1797265193609-eb514e",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-827b1949\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146538499
+          "details": "{\"previousOwner\":\"B-df8dbb7c\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265194465
         },
         {
           "event_id": 21,
           "project_id": "proj-d6",
           "event_type": "WRITE",
-          "actor_instance_id": "A-c14baaa4",
-          "actor_pid": 19573,
-          "actor_synthetic_process_start_identity": "19573-1797146537644-d88b42",
+          "actor_instance_id": "A-8cfa0f49",
+          "actor_pid": 3599,
+          "actor_synthetic_process_start_identity": "3599-1797265193609-eb514e",
           "fencing_token": 2,
           "outcome": "WRITE_OK",
-          "details": "{\"writeId\":\"w-4c608a4f\",\"payload\":\"after-kill\"}",
-          "created_at": 1797146538501
+          "details": "{\"writeId\":\"w-c8b835b7\",\"payload\":\"after-kill\"}",
+          "created_at": 1797265194467
         }
       ]
     },
@@ -486,73 +486,73 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-4c0ae826",
-          "pid": 19576,
-          "syntheticProcessStartIdentity": "19576-1797146538590-b99958",
+          "serverInstanceId": "A-e8180bbb",
+          "pid": 3602,
+          "syntheticProcessStartIdentity": "3602-1797265194556-b57eb6",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-4c9f4d7e",
-          "pid": 19577,
-          "syntheticProcessStartIdentity": "19577-1797146538589-3c23d8",
+          "serverInstanceId": "B-93900c80",
+          "pid": 3603,
+          "syntheticProcessStartIdentity": "3603-1797265194557-fefa0e",
           "hostName": "Home-Mini.local"
         },
         "C": {
           "label": "C",
-          "serverInstanceId": "C-03cb214c",
-          "pid": 19578,
-          "syntheticProcessStartIdentity": "19578-1797146538589-07694a",
+          "serverInstanceId": "C-28179403",
+          "pid": 3604,
+          "syntheticProcessStartIdentity": "3604-1797265194563-4c5d02",
           "hostName": "Home-Mini.local"
         }
       },
       "resA": {
-        "ok": true,
-        "fencingToken": 2,
-        "acquiredAt": 1797146539444,
-        "expiresAt": 1797146540044
-      },
-      "resC": {
         "ok": false,
         "reason": "LEASE_ACTIVE",
         "currentToken": 2
+      },
+      "resC": {
+        "ok": true,
+        "fencingToken": 2,
+        "acquiredAt": 1797265195417,
+        "expiresAt": 1797265196017
       },
       "events": [
         {
           "event_id": 22,
           "project_id": "proj-d7",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-4c9f4d7e",
-          "actor_pid": 19577,
-          "actor_synthetic_process_start_identity": "19577-1797146538589-3c23d8",
+          "actor_instance_id": "B-93900c80",
+          "actor_pid": 3603,
+          "actor_synthetic_process_start_identity": "3603-1797265194557-fefa0e",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146538591
+          "created_at": 1797265194564
         },
         {
           "event_id": 23,
           "project_id": "proj-d7",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-4c0ae826",
-          "actor_pid": 19576,
-          "actor_synthetic_process_start_identity": "19576-1797146538590-b99958",
+          "actor_instance_id": "C-28179403",
+          "actor_pid": 3604,
+          "actor_synthetic_process_start_identity": "3604-1797265194563-4c5d02",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-4c9f4d7e\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146539445
+          "details": "{\"previousOwner\":\"B-93900c80\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265195418
         },
         {
           "event_id": 24,
           "project_id": "proj-d7",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "C-03cb214c",
-          "actor_pid": 19578,
-          "actor_synthetic_process_start_identity": "19578-1797146538589-07694a",
+          "actor_instance_id": "A-e8180bbb",
+          "actor_pid": 3602,
+          "actor_synthetic_process_start_identity": "3602-1797265194556-b57eb6",
           "fencing_token": 2,
           "outcome": "ACQUIRE_DENIED",
-          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"A-4c0ae826\",\"now\":1797146539444,\"effectiveExpiry\":1797146540194}",
-          "created_at": 1797146539449
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"C-28179403\",\"now\":1797265195421,\"effectiveExpiry\":1797265196167}",
+          "created_at": 1797265195421
         }
       ]
     },
@@ -561,39 +561,39 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-159f29fc",
-          "pid": 19579,
-          "syntheticProcessStartIdentity": "19579-1797146539543-75e648",
+          "serverInstanceId": "A-b03f7078",
+          "pid": 3605,
+          "syntheticProcessStartIdentity": "3605-1797265195517-9b913a",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-e3da8cae",
-          "pid": 19580,
-          "syntheticProcessStartIdentity": "19580-1797146539545-02ba31",
+          "serverInstanceId": "B-1faed616",
+          "pid": 3606,
+          "syntheticProcessStartIdentity": "3606-1797265195518-7b53ae",
           "hostName": "Home-Mini.local"
         }
       },
       "commitB": {
         "ok": true,
-        "writeId": "w-cfe20331",
+        "writeId": "w-4b561a96",
         "fencingToken": 1,
-        "committedAt": 1797146540401
+        "committedAt": 1797265196372
       },
       "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146540349,
-        "expiresAt": 1797146540949
+        "acquiredAt": 1797265196385,
+        "expiresAt": 1797265196985
       },
       "persistedWrites": [
         {
-          "write_id": "w-cfe20331",
+          "write_id": "w-4b561a96",
           "project_id": "proj-d8-a",
-          "writer_instance_id": "B-e3da8cae",
+          "writer_instance_id": "B-1faed616",
           "fencing_token": 1,
           "payload": "d8a-before-takeover",
-          "committed_at": 1797146539547
+          "committed_at": 1797265195520
         }
       ],
       "events": [
@@ -601,37 +601,37 @@
           "event_id": 25,
           "project_id": "proj-d8-a",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-e3da8cae",
-          "actor_pid": 19580,
-          "actor_synthetic_process_start_identity": "19580-1797146539545-02ba31",
+          "actor_instance_id": "B-1faed616",
+          "actor_pid": 3606,
+          "actor_synthetic_process_start_identity": "3606-1797265195518-7b53ae",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146539547
+          "created_at": 1797265195520
         },
         {
           "event_id": 26,
           "project_id": "proj-d8-a",
           "event_type": "WRITE",
-          "actor_instance_id": "B-e3da8cae",
-          "actor_pid": 19580,
-          "actor_synthetic_process_start_identity": "19580-1797146539545-02ba31",
+          "actor_instance_id": "B-1faed616",
+          "actor_pid": 3606,
+          "actor_synthetic_process_start_identity": "3606-1797265195518-7b53ae",
           "fencing_token": 1,
           "outcome": "WRITE_OK",
-          "details": "{\"writeId\":\"w-cfe20331\",\"payload\":\"d8a-before-takeover\",\"staged\":true}",
-          "created_at": 1797146539547
+          "details": "{\"writeId\":\"w-4b561a96\",\"payload\":\"d8a-before-takeover\",\"staged\":true}",
+          "created_at": 1797265195520
         },
         {
           "event_id": 27,
           "project_id": "proj-d8-a",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-159f29fc",
-          "actor_pid": 19579,
-          "actor_synthetic_process_start_identity": "19579-1797146539543-75e648",
+          "actor_instance_id": "A-b03f7078",
+          "actor_pid": 3605,
+          "actor_synthetic_process_start_identity": "3605-1797265195517-9b913a",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-e3da8cae\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146540415
+          "details": "{\"previousOwner\":\"B-1faed616\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265196385
         }
       ]
     },
@@ -640,24 +640,24 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-e3ef7390",
-          "pid": 19582,
-          "syntheticProcessStartIdentity": "19582-1797146540505-edc786",
+          "serverInstanceId": "A-86cefdc9",
+          "pid": 3612,
+          "syntheticProcessStartIdentity": "3612-1797265196453-2f24a6",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-e5bdc74e",
-          "pid": 19583,
-          "syntheticProcessStartIdentity": "19583-1797146540505-b6a347",
+          "serverInstanceId": "B-864d5468",
+          "pid": 3613,
+          "syntheticProcessStartIdentity": "3613-1797265196452-1ec863",
           "hostName": "Home-Mini.local"
         }
       },
       "acqA": {
         "ok": true,
         "fencingToken": 2,
-        "acquiredAt": 1797146541360,
-        "expiresAt": 1797146541960
+        "acquiredAt": 1797265197308,
+        "expiresAt": 1797265197908
       },
       "writeB": {
         "ok": false,
@@ -669,37 +669,37 @@
           "event_id": 28,
           "project_id": "proj-d8-b",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-e5bdc74e",
-          "actor_pid": 19583,
-          "actor_synthetic_process_start_identity": "19583-1797146540505-b6a347",
+          "actor_instance_id": "B-864d5468",
+          "actor_pid": 3613,
+          "actor_synthetic_process_start_identity": "3613-1797265196452-1ec863",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146540507
+          "created_at": 1797265196455
         },
         {
           "event_id": 29,
           "project_id": "proj-d8-b",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-e3ef7390",
-          "actor_pid": 19582,
-          "actor_synthetic_process_start_identity": "19582-1797146540505-edc786",
+          "actor_instance_id": "A-86cefdc9",
+          "actor_pid": 3612,
+          "actor_synthetic_process_start_identity": "3612-1797265196453-2f24a6",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-e5bdc74e\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146541360
+          "details": "{\"previousOwner\":\"B-864d5468\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265197309
         },
         {
           "event_id": 30,
           "project_id": "proj-d8-b",
           "event_type": "WRITE",
-          "actor_instance_id": "B-e5bdc74e",
-          "actor_pid": 19583,
-          "actor_synthetic_process_start_identity": "19583-1797146540505-b6a347",
+          "actor_instance_id": "B-864d5468",
+          "actor_pid": 3613,
+          "actor_synthetic_process_start_identity": "3613-1797265196452-1ec863",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-e3ef7390\",\"actualToken\":2,\"payload\":\"d8b-after-takeover\"}",
-          "created_at": 1797146541363
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-86cefdc9\",\"actualToken\":2,\"payload\":\"d8b-after-takeover\"}",
+          "created_at": 1797265197311
         }
       ]
     },
@@ -708,29 +708,29 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-0c3f94b4",
-          "pid": 19584,
-          "syntheticProcessStartIdentity": "19584-1797146541459-3e251e",
+          "serverInstanceId": "A-f483c1be",
+          "pid": 3618,
+          "syntheticProcessStartIdentity": "3618-1797265197403-9acf56",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-eacf86f1",
-          "pid": 19585,
-          "syntheticProcessStartIdentity": "19585-1797146541459-adeffc",
+          "serverInstanceId": "B-65fb36e4",
+          "pid": 3619,
+          "syntheticProcessStartIdentity": "3619-1797265197404-a57ef9",
           "hostName": "Home-Mini.local"
         },
         "Blocker": {
           "label": "Blocker",
-          "serverInstanceId": "Blocker-eef38f30",
-          "pid": 19586,
-          "syntheticProcessStartIdentity": "19586-1797146541459-f37f49",
+          "serverInstanceId": "Blocker-50113579",
+          "pid": 3620,
+          "syntheticProcessStartIdentity": "3620-1797265197404-9a488d",
           "hostName": "Home-Mini.local"
         }
       },
       "hbB": {
         "ok": true,
-        "expiresAt": 1797146542093
+        "expiresAt": 1797265198301
       },
       "acqA": {
         "ok": false,
@@ -742,37 +742,37 @@
           "event_id": 31,
           "project_id": "proj-d9",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-eacf86f1",
-          "actor_pid": 19585,
-          "actor_synthetic_process_start_identity": "19585-1797146541459-adeffc",
+          "actor_instance_id": "B-65fb36e4",
+          "actor_pid": 3619,
+          "actor_synthetic_process_start_identity": "3619-1797265197404-a57ef9",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146541461
+          "created_at": 1797265197406
         },
         {
           "event_id": 32,
           "project_id": "proj-d9",
           "event_type": "HEARTBEAT",
-          "actor_instance_id": "B-eacf86f1",
-          "actor_pid": 19585,
-          "actor_synthetic_process_start_identity": "19585-1797146541459-adeffc",
+          "actor_instance_id": "B-65fb36e4",
+          "actor_pid": 3619,
+          "actor_synthetic_process_start_identity": "3619-1797265197404-a57ef9",
           "fencing_token": 1,
           "outcome": "HEARTBEAT_OK",
-          "details": "{\"expiresAt\":1797146542093}",
-          "created_at": 1797146541758
+          "details": "{\"expiresAt\":1797265198301}",
+          "created_at": 1797265197701
         },
         {
           "event_id": 33,
           "project_id": "proj-d9",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-0c3f94b4",
-          "actor_pid": 19584,
-          "actor_synthetic_process_start_identity": "19584-1797146541459-3e251e",
+          "actor_instance_id": "A-f483c1be",
+          "actor_pid": 3618,
+          "actor_synthetic_process_start_identity": "3618-1797265197403-9acf56",
           "fencing_token": 1,
           "outcome": "ACQUIRE_DENIED",
-          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-eacf86f1\",\"now\":1797146541759,\"effectiveExpiry\":1797146542243}",
-          "created_at": 1797146541759
+          "details": "{\"reason\":\"LEASE_ACTIVE\",\"currentOwner\":\"B-65fb36e4\",\"now\":1797265197702,\"effectiveExpiry\":1797265198451}",
+          "created_at": 1797265197702
         }
       ]
     },
@@ -781,14 +781,14 @@
       "identities": {
         "A": {
           "label": "A",
-          "serverInstanceId": "A-a04bbbc5",
+          "serverInstanceId": "A-30a36eb3",
           "pid": 99999,
           "syntheticProcessStartIdentity": "start-gen-2",
           "hostName": "Home-Mini.local"
         },
         "B": {
           "label": "B",
-          "serverInstanceId": "B-baf49a2e",
+          "serverInstanceId": "B-815c14ab",
           "pid": 99999,
           "syntheticProcessStartIdentity": "start-gen-1",
           "hostName": "Home-Mini.local"
@@ -803,37 +803,37 @@
           "event_id": 34,
           "project_id": "proj-pid-reuse",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "B-baf49a2e",
+          "actor_instance_id": "B-815c14ab",
           "actor_pid": 99999,
           "actor_synthetic_process_start_identity": "start-gen-1",
           "fencing_token": 1,
           "outcome": "ACQUIRE_SUCCESS",
           "details": "{\"initial\":true}",
-          "created_at": 1797146541835
+          "created_at": 1797265197777
         },
         {
           "event_id": 35,
           "project_id": "proj-pid-reuse",
           "event_type": "ACQUIRE",
-          "actor_instance_id": "A-a04bbbc5",
+          "actor_instance_id": "A-30a36eb3",
           "actor_pid": 99999,
           "actor_synthetic_process_start_identity": "start-gen-2",
           "fencing_token": 2,
           "outcome": "ACQUIRE_SUCCESS",
-          "details": "{\"previousOwner\":\"B-baf49a2e\",\"previousToken\":1,\"isExpired\":true}",
-          "created_at": 1797146542688
+          "details": "{\"previousOwner\":\"B-815c14ab\",\"previousToken\":1,\"isExpired\":true}",
+          "created_at": 1797265198630
         },
         {
           "event_id": 36,
           "project_id": "proj-pid-reuse",
           "event_type": "WRITE",
-          "actor_instance_id": "B-baf49a2e",
+          "actor_instance_id": "B-815c14ab",
           "actor_pid": 99999,
           "actor_synthetic_process_start_identity": "start-gen-1",
           "fencing_token": 1,
           "outcome": "WRITE_DENIED",
-          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-a04bbbc5\",\"actualToken\":2,\"payload\":\"pid-reuse-stale\"}",
-          "created_at": 1797146542690
+          "details": "{\"reason\":\"STALE_OWNER\",\"actualOwner\":\"A-30a36eb3\",\"actualToken\":2,\"payload\":\"pid-reuse-stale\"}",
+          "created_at": 1797265198631
         }
       ]
     }
@@ -844,12 +844,5 @@
     "foreignKeyCheck": "ok"
   },
   "totalEvents": 36,
-  "totalWrites": 3,
-  "identitySemantics": {
-    "serverInstanceId": "Unique instance identifier generated by this harness.",
-    "pid": "Observed operating-system process ID, except where explicitly overridden by the PID_REUSE simulation.",
-    "syntheticProcessStartIdentity": "Synthetic test marker; not queried from the operating system.",
-    "hostName": "Value returned by os.hostname(); not an operating-system boot ID."
-  },
-  "temporalSemantics": "Lease acquisition, heartbeat renewal, protected writes, and staged writes read Date.now() only after BEGIN IMMEDIATE has acquired the SQLite write lock."
+  "totalWrites": 3
 }
