@@ -352,7 +352,19 @@ export const RecordSystemRetrievalInputSchema = z
     runId: z.string().min(1).nullable().optional(),
     snapshotId: z.string().min(1).nullable().optional(),
     toolName: z.string().trim().min(1),
-    queryParams: z.record(z.string(), z.unknown()).default({}),
+    queryParams: z
+      .record(z.string(), z.unknown())
+      .superRefine((value, ctx) => {
+        try {
+          JSON.stringify(value);
+        } catch {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "queryParams must be JSON-serializable",
+          });
+        }
+      })
+      .default({}),
     returnedEntityIds: z.array(z.string().min(1)).default([]),
   })
   .strict();
