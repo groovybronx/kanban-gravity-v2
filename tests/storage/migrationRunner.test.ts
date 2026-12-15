@@ -30,14 +30,14 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
 
     const runner = new MigrationRunner(tx);
     const first = await runner.run();
-    expect(first.applied).toHaveLength(3);
-    expect(first.applied.map((m) => m.version)).toEqual([1, 2, 3]);
+    expect(first.applied).toHaveLength(4);
+    expect(first.applied.map((m) => m.version)).toEqual([1, 2, 3, 4]);
     expect(first.alreadyAppliedCount).toBe(0);
     expect(first.backupPath).toBeNull();
 
     const second = await runner.run();
     expect(second.applied).toHaveLength(0);
-    expect(second.alreadyAppliedCount).toBe(3);
+    expect(second.alreadyAppliedCount).toBe(4);
     expect(second.backupPath).toBeNull();
 
     const integrity = tx.checkIntegrity();
@@ -84,16 +84,19 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
     const runnerV1 = new MigrationRunner(tx, ALL_MIGRATIONS);
     await runnerV1.run({ backupDir });
 
-    const migrationV4: SqlMigration = {
-      version: 4,
-      name: "0004_test_noop_table",
-      sql: "CREATE TABLE test_v4_probe (id TEXT PRIMARY KEY);",
+    const migrationV999: SqlMigration = {
+      version: 999,
+      name: "0999_test_noop_table",
+      sql: "CREATE TABLE test_v999_probe (id TEXT PRIMARY KEY);",
     };
-    const runnerV4 = new MigrationRunner(tx, [...ALL_MIGRATIONS, migrationV4]);
-    const upgrade = await runnerV4.run({ backupDir });
+    const runnerV999 = new MigrationRunner(tx, [
+      ...ALL_MIGRATIONS,
+      migrationV999,
+    ]);
+    const upgrade = await runnerV999.run({ backupDir });
 
     expect(upgrade.applied).toHaveLength(1);
-    expect(upgrade.applied[0]?.version).toBe(4);
+    expect(upgrade.applied[0]?.version).toBe(999);
     expect(upgrade.backupPath).not.toBeNull();
     expect(existsSync(upgrade.backupPath ?? "")).toBe(true);
 

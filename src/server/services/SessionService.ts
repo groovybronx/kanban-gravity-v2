@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   ArchivedProjectError,
   ConflictError,
+  ForbiddenApprovalError,
   InvalidStateError,
   NotFoundError,
 } from "../../shared/errors.js";
@@ -1280,5 +1281,86 @@ export class SessionService {
     return this.txManager.runReadOnly((db) =>
       this.checkpointRepo.listBySession(db, sessionId, limit),
     );
+  }
+
+  public async approveRun(
+    projectId: string,
+    input: {
+      readonly runId: string;
+      readonly actorId: string;
+      readonly channel: "human_ui" | "agent_tool" | "mcp_stdio";
+    },
+  ): Promise<ExecutionRun> {
+    if (input.channel !== "human_ui") {
+      throw new ForbiddenApprovalError(
+        `Approving ExecutionRun "${input.runId}" requires verified human UI channel.`,
+        { projectId, runId: input.runId, channel: input.channel },
+      );
+    }
+
+    return this.txManager.runInTransaction((db) => {
+      const project = this.projectRepo.findById(db, projectId);
+      if (project === null) {
+        throw new NotFoundError(`Project "${projectId}" not found.`, {
+          projectId,
+        });
+      }
+      if (project.archivedAt !== null) {
+        throw new ArchivedProjectError(projectId);
+      }
+
+      const run = this.runRepo.findById(db, input.runId);
+      if (run === null || run.projectId !== projectId) {
+        throw new NotFoundError(
+          `Run "${input.runId}" was not found in project "${projectId}".`,
+          { projectId, runId: input.runId },
+        );
+      }
+      if (run.status !== "awaiting_review") {
+        throw new InvalidStateError(
+          `Only awaiting_review runs can be approved (current status: "${run.status}").`,
+          { runId: run.id, status: run.status },
+        );
+      }
+
+      const nowIso = this.nowFn().toISOString();
+      const updated = this.runRepo.transitionStatusWithFencing(db, {
+        runId: run.id,
+        expectedFencingToken: run.fencingToken,
+        nextStatus: "approved",
+        lastActivityAt: nowIso,
+        completedAt: run.completedAt ?? nowIso,
+        bumpFencingToken: true,
+      });
+      if (!updated) {
+        throw new ConflictError(
+          `Run "${run.id}" was modified concurrently during approval.`,
+          { runId: run.id },
+        );
+      }
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "decision",
+        eventType: "run_approved",
+        significance: "milestone",
+        actorType: "human",
+        actorId: input.actorId,
+        summary: `Approved ExecutionRun ${run.id}`,
+        entityType: "run",
+        entityId: run.id,
+        sessionId: run.sessionId,
+        runId: run.id,
+        payload: { taskId: run.taskId },
+      });
+
+      const refreshed = this.runRepo.findById(db, run.id);
+      if (refreshed === null) {
+        throw new NotFoundError(`Run "${run.id}" disappeared after approval.`, {
+          runId: run.id,
+        });
+      }
+      return refreshed;
+    });
   }
 }
