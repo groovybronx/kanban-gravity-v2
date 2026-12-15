@@ -229,16 +229,45 @@ export class ConversationService {
       if (project.archivedAt !== null) {
         throw new ArchivedProjectError(projectId);
       }
-      const conv = this.convRepo.findConversationById(
-        db,
-        projectId,
-        input.conversationId,
-      );
-      if (conv === null) {
-        throw new NotFoundError(
-          `Conversation "${input.conversationId}" not found.`,
-          { projectId, conversationId: input.conversationId },
+      let resolvedConv: Conversation;
+      if (input.conversationId !== undefined) {
+        const found = this.convRepo.findConversationById(
+          db,
+          projectId,
+          input.conversationId,
         );
+        if (found === null) {
+          throw new NotFoundError(
+            `Conversation "${input.conversationId}" not found.`,
+            { projectId, conversationId: input.conversationId },
+          );
+        }
+        resolvedConv = found;
+      } else {
+        const scopeType = input.scopeType ?? "project";
+        const scopeId = input.scopeId ?? null;
+        this.assertScopeEntityExists(db, projectId, scopeType, scopeId);
+        const existingConv = this.convRepo.findConversationByScope(
+          db,
+          projectId,
+          scopeType,
+          scopeId,
+        );
+        if (existingConv !== null) {
+          resolvedConv = existingConv;
+        } else {
+          const nowConv = new Date().toISOString();
+          resolvedConv = {
+            id: `conv_${randomUUID()}`,
+            projectId,
+            scopeType,
+            scopeId,
+            title: null,
+            createdAt: nowConv,
+            updatedAt: nowConv,
+          };
+          this.convRepo.insertConversation(db, resolvedConv);
+        }
       }
       const taskId = input.taskId ?? null;
       if (
@@ -252,10 +281,26 @@ export class ConversationService {
       }
 
       const now = new Date().toISOString();
+      if (input.postHumanMessage) {
+        const humanMsg: ConversationMessage = {
+          id: `cmsg_${randomUUID()}`,
+          projectId,
+          conversationId: resolvedConv.id,
+          authorType: "human",
+          authorId: input.createdBy,
+          content: input.content,
+          metadataJson: JSON.stringify(taskId !== null ? { taskId } : {}),
+          idempotencyKey: null,
+          createdAt: now,
+        };
+        this.convRepo.insertMessage(db, humanMsg);
+        this.convRepo.touchConversation(db, projectId, resolvedConv.id, now);
+      }
+
       const instruction: InstructionDispatch = {
         id: `inst_${randomUUID()}`,
         projectId,
-        conversationId: conv.id,
+        conversationId: resolvedConv.id,
         taskId,
         sessionId: null,
         content: input.content,
@@ -321,6 +366,12 @@ export class ConversationService {
             ? existing.attemptCount + 1
             : existing.attemptCount,
         lastError: input.error ?? existing.lastError,
+        acknowledgedBy:
+          input.state === "acknowledged"
+            ? (input.actorId ?? "human_ui")
+            : existing.acknowledgedBy,
+        acknowledgedAt:
+          input.state === "acknowledged" ? now : existing.acknowledgedAt,
         updatedAt: now,
       };
       this.convRepo.updateInstruction(db, updated);
@@ -375,6 +426,38 @@ export class ConversationService {
     return this.txManager.runReadOnly((db) =>
       this.convRepo.listPendingInstructions(db, projectId, taskId),
     );
+  }
+
+  public listConversations(projectId: string): ReadonlyArray<Conversation> {
+    return this.txManager.runReadOnly((db) => {
+      const project = this.projectRepo.findById(db, projectId);
+      if (project === null) {
+        throw new NotFoundError(`Project "${projectId}" not found.`, {
+          projectId,
+        });
+      }
+      return this.convRepo.listConversations(db, projectId);
+    });
+  }
+
+  public listInstructions(
+    projectId: string,
+    options?: {
+      readonly conversationId?: string;
+      readonly taskId?: string;
+      readonly states?: ReadonlyArray<InstructionDispatch["state"]>;
+      readonly limit?: number;
+    },
+  ): ReadonlyArray<InstructionDispatch> {
+    return this.txManager.runReadOnly((db) => {
+      const project = this.projectRepo.findById(db, projectId);
+      if (project === null) {
+        throw new NotFoundError(`Project "${projectId}" not found.`, {
+          projectId,
+        });
+      }
+      return this.convRepo.listInstructions(db, projectId, options);
+    });
   }
 
   private assertScopeEntityExists(

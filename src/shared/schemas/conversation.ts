@@ -91,10 +91,13 @@ export type ReadConversationInput = z.input<typeof ReadConversationInputSchema>;
 
 export const QueueInstructionInputSchema = z
   .object({
-    conversationId: z.string().min(1),
+    conversationId: z.string().min(1).optional(),
+    scopeType: ConversationScopeTypeSchema.optional(),
+    scopeId: z.string().min(1).nullable().optional(),
     taskId: z.string().min(1).nullable().optional(),
     content: z.string().trim().min(1).max(16000),
     createdBy: z.string().min(1).default("human"),
+    postHumanMessage: z.boolean().default(false),
   })
   .strict();
 export type QueueInstructionInput = z.input<typeof QueueInstructionInputSchema>;
@@ -102,9 +105,16 @@ export type QueueInstructionInput = z.input<typeof QueueInstructionInputSchema>;
 export const TransitionDispatchInputSchema = z
   .object({
     instructionId: z.string().min(1),
-    state: z.enum(["sending", "delivered", "delivery_unknown", "failed"]),
+    state: z.enum([
+      "sending",
+      "delivered",
+      "delivery_unknown",
+      "acknowledged",
+      "failed",
+    ]),
     error: z.string().max(2000).optional(),
     allowResendUnknown: z.boolean().default(false),
+    actorId: z.string().min(1).optional(),
   })
   .strict();
 export type TransitionDispatchInput = z.input<

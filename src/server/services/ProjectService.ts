@@ -11,7 +11,11 @@ import {
   type UpdateProjectInput,
   type WorkflowColumn,
 } from "../../shared/schemas/index.js";
-import { InvariantViolationError } from "../../shared/errors.js";
+import {
+  InvariantViolationError,
+  ValidationError,
+} from "../../shared/errors.js";
+import { validateWorkspaceDirectory } from "../runtime/workspacePicker.js";
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
 import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
@@ -21,6 +25,26 @@ import { assertProjectWritable, parseInput } from "./validation.js";
 export interface CreateProjectResult {
   readonly project: Project;
   readonly columns: ReadonlyArray<WorkflowColumn>;
+}
+
+function normalizeAndValidateWorkspacePath(
+  workspacePath: string | null,
+): string | null {
+  if (workspacePath === null) {
+    return null;
+  }
+  const validation = validateWorkspaceDirectory(workspacePath);
+  if (!validation.valid || validation.path === null) {
+    throw new ValidationError(
+      `Invalid workspace directory "${workspacePath}": ${validation.code ?? "INVALID_PATH"}.`,
+      {
+        workspacePath,
+        code: validation.code,
+        resolvedPath: validation.path,
+      },
+    );
+  }
+  return validation.path;
 }
 
 export class ProjectService {
@@ -50,6 +74,9 @@ export class ProjectService {
       "CreateProjectInput",
     );
     const now = new Date().toISOString();
+    const validatedWorkspacePath = normalizeAndValidateWorkspacePath(
+      input.workspacePath,
+    );
 
     const project: Project = {
       id: input.id ?? `prj_${randomUUID()}`,
@@ -57,10 +84,11 @@ export class ProjectService {
       name: input.name,
       description: input.description,
       status: "active",
-      workspacePath: input.workspacePath,
+      workspacePath: validatedWorkspacePath,
       keyPrefix: input.keyPrefix,
       nextTaskNumber: 1,
       nextIdeaNumber: 1,
+      projectRevision: 1,
       settings: {
         defaultTokenBudget:
           input.settings?.defaultTokenBudget ??
@@ -90,7 +118,7 @@ export class ProjectService {
       }),
     );
 
-    await this.txManager.runInTransaction((db) => {
+    const created = await this.txManager.runInTransaction((db) => {
       this.projectRepo.insert(db, project);
       for (const col of seededColumns) {
         this.workflowRepo.insert(db, col);
@@ -111,9 +139,10 @@ export class ProjectService {
           columnCount: seededColumns.length,
         },
       });
+      return this.projectRepo.requireById(db, project.id);
     });
 
-    return { project, columns: seededColumns };
+    return { project: created, columns: seededColumns };
   }
 
   public getProject(projectId: string): Project {
@@ -140,6 +169,11 @@ export class ProjectService {
       "UpdateProjectInput",
     );
 
+    const validatedWorkspacePath =
+      input.workspacePath !== undefined
+        ? normalizeAndValidateWorkspacePath(input.workspacePath)
+        : undefined;
+
     return this.txManager.runInTransaction((db) => {
       const existing = assertProjectWritable(db, this.projectRepo, projectId);
       const updated: Project = {
@@ -147,8 +181,8 @@ export class ProjectService {
         name: input.name ?? existing.name,
         description: input.description ?? existing.description,
         workspacePath:
-          input.workspacePath !== undefined
-            ? input.workspacePath
+          validatedWorkspacePath !== undefined
+            ? validatedWorkspacePath
             : existing.workspacePath,
         settings:
           input.settings !== undefined
@@ -181,7 +215,7 @@ export class ProjectService {
         payload: { name: updated.name },
       });
 
-      return updated;
+      return this.projectRepo.requireById(db, projectId);
     });
   }
 
@@ -227,7 +261,49 @@ export class ProjectService {
         payload: { archivedAt: now },
       });
 
-      return archived;
+      return this.projectRepo.requireById(db, projectId);
+    });
+  }
+
+  public async restoreProject(
+    projectId: string,
+    options?: {
+      readonly actorType?: "human" | "agent" | "system";
+      readonly actorId?: string;
+    },
+  ): Promise<Project> {
+    const actorType = options?.actorType ?? "human";
+    const actorId = options?.actorId ?? "human";
+
+    return this.txManager.runInTransaction((db) => {
+      const existing = this.projectRepo.requireById(db, projectId);
+      if (existing.status === "active") {
+        return existing;
+      }
+
+      const now = new Date().toISOString();
+      const restored: Project = {
+        ...existing,
+        status: "active",
+        updatedAt: now,
+        archivedAt: null,
+      };
+      this.projectRepo.update(db, restored);
+
+      this.timelineService.recordInTx(db, {
+        projectId,
+        category: "project",
+        eventType: "ProjectRestored",
+        significance: "milestone",
+        actorType,
+        actorId,
+        summary: `Project "${restored.name}" restored to active status.`,
+        entityType: "project",
+        entityId: projectId,
+        payload: { restoredAt: now },
+      });
+
+      return this.projectRepo.requireById(db, projectId);
     });
   }
 }

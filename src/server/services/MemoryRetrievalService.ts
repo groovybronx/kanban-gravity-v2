@@ -215,6 +215,24 @@ export class MemoryRetrievalService {
             return false;
           }
         }
+        if (
+          input.affectedPaths !== undefined &&
+          input.affectedPaths.length > 0
+        ) {
+          const needles = input.affectedPaths.map((p) => p.toLowerCase());
+          const matched = needles.some((needle) =>
+            entry.affectedPaths.some((p) => p.toLowerCase().includes(needle)),
+          );
+          if (!matched) {
+            return false;
+          }
+        }
+        if (input.tags !== undefined && input.tags.length > 0) {
+          const entryTags = new Set(entry.tags.map((t) => t.toLowerCase()));
+          if (!input.tags.every((t) => entryTags.has(t.toLowerCase()))) {
+            return false;
+          }
+        }
         return true;
       });
 
@@ -274,17 +292,15 @@ export class MemoryRetrievalService {
         .sort((a, b) => b.score - a.score);
 
       const totalMatched = boosted.length;
-      const sliced = boosted.slice(0, input.limit);
+      const sliced = boosted.slice(input.offset, input.offset + input.limit);
       const conflictCounts = this.memoryRepo.countOpenConflictsByEntryIds(
         db,
         projectId,
         sliced.map((s) => s.entry.id),
       );
-      const allOpenConflicts = this.memoryRepo.listConflicts(
-        db,
-        projectId,
-        "open",
-      );
+      const allOpenConflicts = input.includeConflicts
+        ? this.memoryRepo.listConflicts(db, projectId, "open")
+        : [];
       const slicedIds = new Set(sliced.map((s) => s.entry.id));
       const relevantConflicts = allOpenConflicts.filter(
         (c) => slicedIds.has(c.entryAId) || slicedIds.has(c.entryBId),

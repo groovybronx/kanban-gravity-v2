@@ -300,4 +300,59 @@ export class ConversationRepository {
             .all(projectId);
     return rows.map(mapDispatchRow);
   }
+
+  public listConversations(
+    db: DatabaseSync,
+    projectId: string,
+  ): Conversation[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM conversations
+         WHERE project_id = ?
+         ORDER BY updated_at DESC, created_at DESC;`,
+      )
+      .all(projectId);
+    return rows.map(mapConversationRow);
+  }
+
+  public listInstructions(
+    db: DatabaseSync,
+    projectId: string,
+    options?: {
+      readonly conversationId?: string;
+      readonly taskId?: string;
+      readonly states?: ReadonlyArray<InstructionDispatch["state"]>;
+      readonly limit?: number;
+    },
+  ): InstructionDispatch[] {
+    const conditions = ["project_id = ?"];
+    const params: Array<string | number> = [projectId];
+
+    if (options?.conversationId !== undefined) {
+      conditions.push("conversation_id = ?");
+      params.push(options.conversationId);
+    }
+    if (options?.taskId !== undefined) {
+      conditions.push("task_id = ?");
+      params.push(options.taskId);
+    }
+    if (options?.states !== undefined && options.states.length > 0) {
+      const placeholders = options.states.map(() => "?").join(", ");
+      conditions.push(`state IN (${placeholders})`);
+      params.push(...options.states);
+    }
+
+    const limit = options?.limit ?? 100;
+    params.push(limit);
+
+    const rows = db
+      .prepare(
+        `SELECT * FROM instruction_dispatches
+         WHERE ${conditions.join(" AND ")}
+         ORDER BY created_at DESC, id DESC
+         LIMIT ?;`,
+      )
+      .all(...params);
+    return rows.map(mapDispatchRow);
+  }
 }

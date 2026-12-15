@@ -50,6 +50,26 @@ function assertMinimumWorkflowValid(
   }
 }
 
+export interface SaveWorkflowColumnSpec {
+  readonly id?: string;
+  readonly title: string;
+  readonly role: WorkflowRole;
+  readonly color?: string;
+  readonly sortOrder?: number;
+  readonly wipLimit?: number | null;
+  readonly action?: WorkflowColumn["action"];
+  readonly confirmRoleChange?: boolean;
+}
+
+export interface SaveWorkflowColumnsInput {
+  readonly columns: ReadonlyArray<SaveWorkflowColumnSpec>;
+  readonly deleteColumnIds?: ReadonlyArray<string>;
+  readonly reassignToColumnId?: string;
+  readonly reassignArchivedToColumnId?: string;
+  readonly actorType?: "human" | "agent" | "system";
+  readonly actorId?: string;
+}
+
 export class WorkflowService {
   private readonly txManager: SqliteTransactionManager;
   private readonly projectRepo: ProjectRepository;
@@ -305,6 +325,276 @@ export class WorkflowService {
           reassignedArchivedCount: archivedCount,
         },
       });
+    });
+  }
+
+  /**
+   * Atomically applies column additions, updates (including role changes with
+   * explicit confirmation), reorders, and deletions with POD-02 task reassignment
+   * inside a single SQLite transaction.
+   */
+  public async saveColumns(
+    projectId: string,
+    rawInput: SaveWorkflowColumnsInput,
+  ): Promise<ReadonlyArray<WorkflowColumn>> {
+    const actorType = rawInput.actorType ?? "human";
+    const actorId = rawInput.actorId ?? "human";
+    const deleteIds = rawInput.deleteColumnIds ?? [];
+    const deleteIdSet = new Set(deleteIds);
+
+    return this.txManager.runInTransaction((db) => {
+      assertProjectWritable(db, this.projectRepo, projectId);
+      const existingList = this.workflowRepo.listByProject(db, projectId);
+      const existingById = new Map(existingList.map((col) => [col.id, col]));
+      const now = new Date().toISOString();
+
+      // Pre-validate additions and updates, and build the final post-save column set.
+      const toInsert: WorkflowColumn[] = [];
+      const toUpdate: Array<{
+        readonly existing: WorkflowColumn;
+        readonly updated: WorkflowColumn;
+        readonly roleChanged: boolean;
+      }> = [];
+      const updatedMap = new Map<string, WorkflowColumn>(existingById);
+
+      for (const [idx, colSpec] of rawInput.columns.entries()) {
+        if (colSpec.id !== undefined && deleteIdSet.has(colSpec.id)) {
+          throw new ValidationError(
+            `Column "${colSpec.id}" cannot be both updated and deleted in the same save.`,
+            { columnId: colSpec.id },
+          );
+        }
+
+        if (colSpec.id !== undefined && existingById.has(colSpec.id)) {
+          const existing = existingById.get(colSpec.id)!;
+          const validated = parseInput(
+            UpdateWorkflowColumnInputSchema,
+            {
+              title: colSpec.title,
+              role: colSpec.role,
+              color: colSpec.color,
+              sortOrder: colSpec.sortOrder ?? idx,
+              wipLimit: colSpec.wipLimit,
+              action: colSpec.action,
+              confirmRoleChange: colSpec.confirmRoleChange ?? false,
+              actorType,
+              actorId,
+            },
+            "SaveWorkflowColumns.update",
+          );
+          const roleChanged =
+            validated.role !== undefined && validated.role !== existing.role;
+          if (roleChanged && validated.role !== undefined) {
+            if (actorType !== "human") {
+              if (validated.role === "done") {
+                throw new DoneGateViolationError(
+                  `column:${existing.id}`,
+                  existing.id,
+                );
+              }
+              throw new InvariantViolationError(
+                `Only a human may change workflow column "${existing.id}" role.`,
+                { columnId: existing.id, actorType },
+              );
+            }
+            if (!validated.confirmRoleChange) {
+              throw new RoleChangeConfirmationRequiredError(
+                existing.id,
+                existing.role,
+                validated.role,
+              );
+            }
+          }
+
+          const updated: WorkflowColumn = {
+            ...existing,
+            title: validated.title ?? existing.title,
+            role: validated.role ?? existing.role,
+            color: validated.color ?? existing.color,
+            sortOrder: validated.sortOrder ?? existing.sortOrder,
+            wipLimit:
+              validated.wipLimit !== undefined
+                ? validated.wipLimit
+                : existing.wipLimit,
+            action:
+              validated.action !== undefined
+                ? validated.action
+                : existing.action,
+          };
+          toUpdate.push({ existing, updated, roleChanged });
+          updatedMap.set(updated.id, updated);
+        } else {
+          const validated = parseInput(
+            CreateWorkflowColumnInputSchema,
+            {
+              id: colSpec.id,
+              title: colSpec.title,
+              role: colSpec.role,
+              color: colSpec.color,
+              sortOrder: colSpec.sortOrder ?? idx,
+              wipLimit: colSpec.wipLimit ?? null,
+              action: colSpec.action ?? null,
+              actorType,
+              actorId,
+            },
+            "SaveWorkflowColumns.create",
+          );
+          const created: WorkflowColumn = {
+            id: validated.id ?? `col_${randomUUID()}`,
+            projectId,
+            title: validated.title,
+            role: validated.role,
+            color: validated.color,
+            sortOrder: validated.sortOrder ?? idx,
+            wipLimit: validated.wipLimit,
+            action: validated.action,
+          };
+          toInsert.push(created);
+          updatedMap.set(created.id, created);
+        }
+      }
+
+      for (const delId of deleteIds) {
+        if (!existingById.has(delId)) {
+          this.workflowRepo.requireById(db, projectId, delId);
+        }
+        updatedMap.delete(delId);
+      }
+
+      const finalColumns = [...updatedMap.values()];
+      assertMinimumWorkflowValid(finalColumns);
+
+      // Apply inserts first so reassign targets may reference newly created columns.
+      for (const created of toInsert) {
+        this.workflowRepo.insert(db, created);
+        this.timelineService.recordInTx(db, {
+          projectId,
+          category: "project",
+          eventType: "WorkflowColumnAdded",
+          significance: "normal",
+          actorType,
+          actorId,
+          summary: `Workflow column "${created.title}" (${created.role}) added.`,
+          entityType: "project",
+          entityId: projectId,
+          payload: {
+            columnId: created.id,
+            title: created.title,
+            role: created.role,
+          },
+        });
+      }
+
+      // Apply updates.
+      for (const { existing, updated, roleChanged } of toUpdate) {
+        this.workflowRepo.update(db, updated);
+        if (roleChanged) {
+          this.timelineService.recordInTx(db, {
+            projectId,
+            category: "project",
+            eventType: "WorkflowColumnRoleChanged",
+            significance: "milestone",
+            actorType,
+            actorId,
+            summary: `Workflow column "${updated.title}" role changed from "${existing.role}" to "${updated.role}".`,
+            entityType: "project",
+            entityId: projectId,
+            payload: {
+              columnId: updated.id,
+              fromRole: existing.role,
+              toRole: updated.role,
+            },
+          });
+        }
+      }
+
+      // Apply deletions with POD-02 active & archived task reassignments.
+      for (const delId of deleteIds) {
+        const target = this.workflowRepo.requireById(db, projectId, delId);
+        const activeCount = this.workflowRepo.countActiveTasks(
+          db,
+          projectId,
+          delId,
+        );
+        if (activeCount > 0) {
+          if (!rawInput.reassignToColumnId) {
+            throw new ColumnNotEmptyError(delId, activeCount);
+          }
+          if (deleteIdSet.has(rawInput.reassignToColumnId)) {
+            throw new ValidationError(
+              "reassignToColumnId must reference a surviving column.",
+              {
+                columnId: delId,
+                reassignToColumnId: rawInput.reassignToColumnId,
+              },
+            );
+          }
+          const reassignCol = this.workflowRepo.requireById(
+            db,
+            projectId,
+            rawInput.reassignToColumnId,
+          );
+          if (reassignCol.role === "done" && actorType !== "human") {
+            throw new DoneGateViolationError(`column:${delId}`, reassignCol.id);
+          }
+          this.workflowRepo.reassignActiveTasks(
+            db,
+            projectId,
+            delId,
+            rawInput.reassignToColumnId,
+            now,
+          );
+        }
+
+        const archivedCount = this.workflowRepo.countArchivedTasks(
+          db,
+          projectId,
+          delId,
+        );
+        if (archivedCount > 0) {
+          let fallbackColumnId = rawInput.reassignArchivedToColumnId;
+          if (fallbackColumnId === undefined) {
+            const sameRole = finalColumns.find((c) => c.role === target.role);
+            const backlog = finalColumns.find((c) => c.role === "backlog");
+            fallbackColumnId = sameRole?.id ?? backlog?.id;
+          }
+          if (!fallbackColumnId || deleteIdSet.has(fallbackColumnId)) {
+            throw new ValidationError(
+              "Valid reassignArchivedToColumnId is required to preserve archived tasks.",
+              { columnId: delId },
+            );
+          }
+          this.workflowRepo.requireById(db, projectId, fallbackColumnId);
+          this.workflowRepo.reassignArchivedTasks(
+            db,
+            projectId,
+            target,
+            fallbackColumnId,
+            now,
+          );
+        }
+
+        this.workflowRepo.delete(db, projectId, delId);
+        this.timelineService.recordInTx(db, {
+          projectId,
+          category: "project",
+          eventType: "WorkflowColumnRemoved",
+          significance: "milestone",
+          actorType,
+          actorId,
+          summary: `Workflow column "${target.title}" (${target.role}) removed.`,
+          entityType: "project",
+          entityId: projectId,
+          payload: {
+            columnId: delId,
+            reassignedActiveCount: activeCount,
+            reassignToColumnId: rawInput.reassignToColumnId ?? null,
+            reassignedArchivedCount: archivedCount,
+          },
+        });
+      }
+
+      return this.workflowRepo.listByProject(db, projectId);
     });
   }
 }

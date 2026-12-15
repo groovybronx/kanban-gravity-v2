@@ -43,6 +43,7 @@ export const UpdateIdeaInputSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     summary: z.string().max(4000).optional(),
     explorationNotes: z.string().max(16000).optional(),
+    status: IdeaStatusSchema.optional(),
     priority: TaskPrioritySchema.optional(),
     tags: z.array(z.string().trim().min(1).max(64)).optional(),
     pinned: z.boolean().optional(),

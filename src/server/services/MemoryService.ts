@@ -62,7 +62,7 @@ export interface MutateMemoryResult {
 }
 
 export interface ReviewMemoryResult {
-  readonly action: "approve" | "reject" | "resolve_conflict";
+  readonly action: "approve" | "reject" | "deprecate" | "resolve_conflict";
   readonly entry?: MemoryEntry;
   readonly supersededEntry?: MemoryEntry;
   readonly conflict?: MemoryConflict;
@@ -1357,6 +1357,69 @@ export class MemoryService {
         return { action: "reject", entry: rejected };
       }
 
+      if (input.action === "deprecate") {
+        if (!input.entryId) {
+          throw new ValidationError(
+            "entryId is required for deprecate action.",
+          );
+        }
+        const entry = this.memoryRepo.requireById(db, projectId, input.entryId);
+        if (entry.status !== "active" && entry.status !== "proposed") {
+          throw new InvalidMemoryStateError(
+            `Cannot deprecate memory "${entry.id}" in status "${entry.status}".`,
+            { entryId: entry.id, status: entry.status },
+          );
+        }
+
+        const nextRevNum = entry.currentRevision + 1;
+        const facets = extractPayloadFacets(entry.themeId, entry.payload);
+        const deprecated = this.memoryRepo.updateEntry(
+          db,
+          {
+            ...entry,
+            status: "deprecated",
+            currentRevision: nextRevNum,
+            updatedBy: input.actorId,
+            updatedAt: now,
+          },
+          facets.payloadText,
+        );
+
+        this.memoryRepo.insertRevision(db, {
+          id: `mrev_${randomUUID()}`,
+          projectId,
+          entryId: deprecated.id,
+          revisionNumber: nextRevNum,
+          schemaVersion: deprecated.schemaVersion,
+          title: deprecated.title,
+          payload: deprecated.payload,
+          previousPayload: entry.payload,
+          statusAtRevision: deprecated.status,
+          reliabilityAtRevision: deprecated.reliability,
+          changeType: "deprecate",
+          changeReason: input.reason,
+          actorType: "human",
+          actorId: input.actorId,
+          provenance: reviewProvenance,
+          createdAt: now,
+        });
+
+        this.timelineService.recordInTx(db, {
+          projectId,
+          category: "memory",
+          eventType: "MemoryDeprecated",
+          significance: "normal",
+          actorType: "human",
+          actorId: input.actorId,
+          summary: `Deprecated memory "${deprecated.title}".`,
+          entityType: "memory",
+          entityId: deprecated.id,
+          payload: { reason: input.reason },
+        });
+
+        return { action: "deprecate", entry: deprecated };
+      }
+
       // resolve_conflict
       if (!input.conflictId || !input.resolution) {
         throw new ValidationError(
@@ -1633,6 +1696,32 @@ export class MemoryService {
         entry: resultingEntry,
         supersededEntry,
         conflict: updatedConflict,
+      };
+    });
+  }
+
+  public getAttentionSummary(projectId: string): {
+    readonly proposedCount: number;
+    readonly openConflictCount: number;
+    readonly proposedEntryIds: ReadonlyArray<string>;
+    readonly openConflictIds: ReadonlyArray<string>;
+  } {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      const proposed = this.memoryRepo.listEntries(db, projectId, {
+        statuses: ["proposed"],
+        limit: 100,
+      });
+      const openConflicts = this.memoryRepo.listConflicts(
+        db,
+        projectId,
+        "open",
+      );
+      return {
+        proposedCount: proposed.length,
+        openConflictCount: openConflicts.length,
+        proposedEntryIds: proposed.map((e) => e.id),
+        openConflictIds: openConflicts.map((c) => c.id),
       };
     });
   }
