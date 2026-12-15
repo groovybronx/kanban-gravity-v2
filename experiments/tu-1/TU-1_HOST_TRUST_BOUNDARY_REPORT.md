@@ -50,6 +50,6 @@ Because **no trustworthy human authorization channel** (neither experimentally p
      - transitioning a `Task` into a `done`-role column;
      - hard-deleting protected entities;
      - shell execution (`actionRunner`) or project/workflow administration.
-   - **Privileged human operations remain disabled/blocked over untrusted channels in M3** until a disposable Antigravity host probe empirically validates either host-enforced isolation or a full out-of-band authenticated localhost IPC channel and `POD-09` is formally approved.
+   - **Privileged human operations remain disabled/blocked over untrusted channels in M3** until a disposable Antigravity host probe empirically validates either (a) host-enforced isolation **together with** trusted human confirmation of each specific privileged action, or (b) a full out-of-band authenticated localhost IPC channel meeting the architecture requirements, and `POD-09` is formally approved. Host isolation alone proves only that model calls are blocked; it does not prove that a person authorized the action, so it is never sufficient on its own.
 3. **Zero Impact on Non-Privileged M3 Workstreams:**
    - Schema & storage (PR M3-1), session lifecycle & D5-backed recovery (PR M3-2), context transparency (PR M3-3), freshness & read-only `GitService` (PR M3-4), and fail-closed `AuthorizationService` (PR M3-4) proceed cleanly without enabling any unverified privileged channel.
