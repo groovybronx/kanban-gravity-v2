@@ -14,9 +14,10 @@
     "build": "npm run build:ui && npm run build:server",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write --log-level warn .",
+    "format:check": "prettier --check --log-level warn .",
     "test": "vitest run",
+    "test:fast": "vitest run --reporter=dot --exclude tests/benchmarks/** --exclude tests/services/memoryRetrievalAndAcceptance.test.ts",
     "test:watch": "vitest",
     "benchmark:memory": "BENCHMARK_ENFORCE_LATENCY=1 vitest run tests/benchmarks/memoryFts5Benchmark.test.ts"
   },
