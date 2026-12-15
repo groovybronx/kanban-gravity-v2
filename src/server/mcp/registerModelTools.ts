@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { ValidationError } from "../../shared/errors.js";
 import {
   ActorTypeSchema,
   CheckpointActionSchema,
@@ -360,6 +361,17 @@ export function registerModelTools(
         const actorId = agentIdFromExtra(extra);
         let task = runtime.taskService.getTask(projectId, args.taskId);
 
+        if (
+          args.blocked === true &&
+          (args.blockerReason === undefined ||
+            args.blockerReason === null ||
+            args.blockerReason.trim().length === 0)
+        ) {
+          throw new ValidationError(
+            "A non-empty blockerReason is required when blocking a task.",
+          );
+        }
+
         const hasFieldPatch =
           args.title !== undefined ||
           args.description !== undefined ||
@@ -705,6 +717,7 @@ export function registerModelTools(
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         ideaId: z.string().min(1),
+        targetColumnId: z.string().min(1).optional(),
         tasks: z
           .array(
             z.object({
@@ -724,8 +737,41 @@ export function registerModelTools(
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const draftColumnIds = [
+          ...new Set(
+            args.tasks
+              .map((task) => task.columnId)
+              .filter((id): id is string => id !== undefined),
+          ),
+        ];
+
+        if (args.targetColumnId !== undefined) {
+          const conflicting = draftColumnIds.find(
+            (id) => id !== args.targetColumnId,
+          );
+          if (conflicting !== undefined) {
+            throw new ValidationError(
+              "Conflicting destination columns between targetColumnId and task columnId.",
+              { targetColumnId: args.targetColumnId, columnId: conflicting },
+            );
+          }
+        } else if (draftColumnIds.length > 1) {
+          throw new ValidationError(
+            "idea_promote requires a single targetColumnId for all promoted tasks.",
+            { columnIds: draftColumnIds },
+          );
+        }
+
+        const resolvedTargetColumnId =
+          args.targetColumnId ?? draftColumnIds[0] ?? undefined;
+
+        const normalizedTasks = args.tasks.map(
+          ({ columnId: _ignoredColumnId, ...task }) => task,
+        );
+
         return runtime.ideaService.promoteIdea(projectId, args.ideaId, {
-          tasks: args.tasks,
+          targetColumnId: resolvedTargetColumnId,
+          tasks: normalizedTasks,
           actorType: "agent",
           actorId: agentIdFromExtra(extra),
         });

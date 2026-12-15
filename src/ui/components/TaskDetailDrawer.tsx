@@ -4,9 +4,13 @@ import type {
   ShellActionResult,
   TaskDetailData,
   TaskPriority,
+  TimelineCursor,
+  TimelineEvent,
+  TimelineQueryResponse,
   WorkflowColumn,
 } from "../services/domainTypes";
 import type { McpToolCaller } from "../services/mcpClient";
+import { ModalDialog } from "./ModalDialog";
 import type { TaskDrawerTab } from "./OverviewView";
 
 export interface TaskDetailDrawerProps {
@@ -49,52 +53,140 @@ export function TaskDetailDrawer({
   const [priority, setPriority] = useState<TaskPriority>("medium");
   const [blocked, setBlocked] = useState(false);
   const [blockerReason, setBlockerReason] = useState("");
+  const [blockerError, setBlockerError] = useState<string | null>(null);
   const [newChecklistText, setNewChecklistText] = useState("");
   const [allowDoneOnApprove, setAllowDoneOnApprove] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [shellResult, setShellResult] = useState<ShellActionResult | null>(
+    null,
+  );
+  const [timelineItems, setTimelineItems] = useState<
+    ReadonlyArray<TimelineEvent>
+  >([]);
+  const [timelineCursor, setTimelineCursor] = useState<TimelineCursor | null>(
+    null,
+  );
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [timelineLoadingMore, setTimelineLoadingMore] = useState(false);
+  const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [timelineAppendError, setTimelineAppendError] = useState<string | null>(
     null,
   );
 
   const loadSeqRef = useRef(0);
+  const timelineSeqRef = useRef(0);
 
-  const loadDetail = useCallback(async () => {
-    const seq = ++loadSeqRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await client.callTool<TaskDetailData>("task_get", {
-        projectId,
-        taskId,
-      });
-      if (seq !== loadSeqRef.current) return;
-      setDetail(data);
-      setTitle(data.task.title);
-      setDescription(data.task.description);
-      setAcceptanceCriteria(data.task.acceptanceCriteria);
-      setPriority(data.task.priority);
-      setBlocked(data.task.blocked);
-      setBlockerReason(data.task.blockerReason ?? "");
-    } catch (err) {
-      if (seq !== loadSeqRef.current) return;
-      setError(err instanceof Error ? err.message : "Failed to load task");
-    } finally {
-      if (seq === loadSeqRef.current) {
-        setLoading(false);
+  const loadTaskTimeline = useCallback(
+    async (cursor?: TimelineCursor | null) => {
+      const seq = ++timelineSeqRef.current;
+      const isAppend = cursor !== undefined && cursor !== null;
+      if (isAppend) {
+        setTimelineLoadingMore(true);
+        setTimelineAppendError(null);
+      } else {
+        setTimelineLoading(true);
+        setTimelineError(null);
+        setTimelineAppendError(null);
       }
-    }
-  }, [client, projectId, taskId]);
+
+      try {
+        const res = await client.callTool<TimelineQueryResponse>(
+          "timeline_query",
+          {
+            projectId,
+            entityType: "task",
+            entityId: taskId,
+            limit: 20,
+            cursor: isAppend ? cursor : undefined,
+          },
+        );
+        if (seq !== timelineSeqRef.current) return;
+        const items = res?.items ?? [];
+        const nextCursor = res?.nextCursor ?? null;
+        if (isAppend) {
+          setTimelineItems((prev) => [...prev, ...items]);
+        } else {
+          setTimelineItems(items);
+        }
+        setTimelineCursor(nextCursor);
+      } catch (err) {
+        if (seq !== timelineSeqRef.current) return;
+        const message =
+          err instanceof Error ? err.message : "Failed to load task history";
+        if (isAppend) {
+          setTimelineAppendError(message);
+        } else {
+          setTimelineError(message);
+        }
+      } finally {
+        if (seq === timelineSeqRef.current) {
+          setTimelineLoading(false);
+          setTimelineLoadingMore(false);
+        }
+      }
+    },
+    [client, projectId, taskId],
+  );
+
+  const loadDetail = useCallback(
+    async (options?: { readonly syncForm?: boolean }) => {
+      const syncForm = options?.syncForm ?? true;
+      const seq = ++loadSeqRef.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const data = await client.callTool<TaskDetailData>("task_get", {
+          projectId,
+          taskId,
+        });
+        if (seq !== loadSeqRef.current) return;
+        setDetail(data);
+        if (syncForm) {
+          setTitle(data.task.title);
+          setDescription(data.task.description);
+          setAcceptanceCriteria(data.task.acceptanceCriteria);
+          setPriority(data.task.priority);
+          setBlocked(data.task.blocked);
+          setBlockerReason(data.task.blockerReason ?? "");
+          setBlockerError(null);
+        }
+      } catch (err) {
+        if (seq !== loadSeqRef.current) return;
+        setError(err instanceof Error ? err.message : "Failed to load task");
+      } finally {
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [client, projectId, taskId],
+  );
 
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab, taskId]);
 
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    void loadDetail({ syncForm: true });
+    void loadTaskTimeline();
+  }, [loadDetail, loadTaskTimeline]);
+
+  const canMutate =
+    detail !== null &&
+    detail.task.id === taskId &&
+    detail.task.projectId === projectId &&
+    !busy;
 
   const handleSaveDetails = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
-    if (!title.trim() || busy) return;
+    if (!title.trim() || !canMutate) return;
+    if (blocked && !blockerReason.trim()) {
+      setBlockerError(
+        "A non-empty blocker reason is required when blocking a task.",
+      );
+      return;
+    }
+    setBlockerError(null);
     setBusy(true);
     try {
       await client.callTool("task_update", {
@@ -105,10 +197,10 @@ export function TaskDetailDrawer({
         acceptanceCriteria,
         priority,
         blocked,
-        blockerReason: blocked ? blockerReason.trim() || null : null,
+        blockerReason: blocked ? blockerReason.trim() : null,
       });
       onNotify("Task updated");
-      await loadDetail();
+      await Promise.all([loadDetail({ syncForm: true }), loadTaskTimeline()]);
       await onMutated();
     } catch (err) {
       onNotify(
@@ -121,7 +213,7 @@ export function TaskDetailDrawer({
   };
 
   const handleToggleChecklist = async (itemId: string): Promise<void> => {
-    if (busy) return;
+    if (!canMutate) return;
     setBusy(true);
     try {
       await client.callTool("task_update", {
@@ -129,7 +221,7 @@ export function TaskDetailDrawer({
         taskId,
         toggleChecklistItemIds: [itemId],
       });
-      await loadDetail();
+      await loadDetail({ syncForm: false });
       await onMutated();
     } catch (err) {
       onNotify(
@@ -143,7 +235,7 @@ export function TaskDetailDrawer({
 
   const handleAddChecklist = async (): Promise<void> => {
     const text = newChecklistText.trim();
-    if (!text || busy) return;
+    if (!text || !canMutate) return;
     setBusy(true);
     try {
       await client.callTool("task_update", {
@@ -152,7 +244,7 @@ export function TaskDetailDrawer({
         addChecklistItems: [text],
       });
       setNewChecklistText("");
-      await loadDetail();
+      await loadDetail({ syncForm: false });
       await onMutated();
     } catch (err) {
       onNotify(
@@ -165,12 +257,12 @@ export function TaskDetailDrawer({
   };
 
   const handleCompleteTask = async (): Promise<void> => {
-    if (busy) return;
+    if (!canMutate) return;
     setBusy(true);
     try {
       await client.callTool("ui_task_complete", { projectId, taskId });
       onNotify("Task marked complete");
-      await loadDetail();
+      await Promise.all([loadDetail({ syncForm: true }), loadTaskTimeline()]);
       await onMutated();
     } catch (err) {
       onNotify(
@@ -183,7 +275,7 @@ export function TaskDetailDrawer({
   };
 
   const handleArchiveToggle = async (): Promise<void> => {
-    if (!detail || busy) return;
+    if (!detail || !canMutate) return;
     setBusy(true);
     const archived = detail.task.archivedAt === null;
     try {
@@ -192,8 +284,9 @@ export function TaskDetailDrawer({
         taskId,
         archived,
       });
+      setConfirmDeleteOpen(false);
       onNotify(archived ? "Task archived" : "Task restored");
-      await loadDetail();
+      await Promise.all([loadDetail({ syncForm: true }), loadTaskTimeline()]);
       await onMutated();
     } catch (err) {
       onNotify(
@@ -206,7 +299,7 @@ export function TaskDetailDrawer({
   };
 
   const handleDeleteTask = async (): Promise<void> => {
-    if (busy) return;
+    if (!canMutate) return;
     setBusy(true);
     try {
       await client.callTool("ui_task_delete", { projectId, taskId });
@@ -280,11 +373,11 @@ export function TaskDetailDrawer({
   const hasShellAction = currentColumn?.action?.type === "shell_command";
 
   return (
-    <div
-      className="drawer-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Task Details"
+    <ModalDialog
+      ariaLabel="Task Details"
+      backdropClassName="drawer-backdrop"
+      disableEscape={busy}
+      onClose={onClose}
     >
       <aside className="detail-drawer">
         <div className="row-between">
@@ -403,19 +496,41 @@ export function TaskDetailDrawer({
               <input
                 type="checkbox"
                 checked={blocked}
-                onChange={(e) => setBlocked(e.target.checked)}
+                onChange={(e) => {
+                  const nextBlocked = e.target.checked;
+                  setBlocked(nextBlocked);
+                  if (!nextBlocked) {
+                    setBlockerError(null);
+                  }
+                }}
               />
               Blocked
             </label>
 
             {blocked ? (
-              <input
-                type="text"
-                className="field-input"
-                placeholder="Blocker reason..."
-                value={blockerReason}
-                onChange={(e) => setBlockerReason(e.target.value)}
-              />
+              <div className="stack-sm">
+                <input
+                  type="text"
+                  className="field-input"
+                  placeholder="Blocker reason..."
+                  aria-invalid={blockerError !== null}
+                  value={blockerReason}
+                  onChange={(e) => {
+                    setBlockerReason(e.target.value);
+                    if (e.target.value.trim()) {
+                      setBlockerError(null);
+                    }
+                  }}
+                />
+                {blockerError ? (
+                  <div
+                    role="alert"
+                    style={{ color: "var(--accent-red)", fontSize: 11 }}
+                  >
+                    {blockerError}
+                  </div>
+                ) : null}
+              </div>
             ) : null}
 
             <div className="stack-sm">
@@ -486,11 +601,55 @@ export function TaskDetailDrawer({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void handleDeleteTask()}
+                onClick={() => setConfirmDeleteOpen(true)}
               >
                 Delete
               </button>
             </div>
+
+            {confirmDeleteOpen ? (
+              <div
+                className="timeline-item stack-sm"
+                role="alertdialog"
+                aria-label="Confirm task deletion"
+                style={{ borderColor: "var(--accent-red)" }}
+              >
+                <strong style={{ fontSize: 12, color: "var(--accent-red)" }}>
+                  Permanently delete &ldquo;{detail.task.title}&rdquo;?
+                </strong>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  This action is permanent and removes the task and its entity
+                  links. You can archive the task instead to keep it
+                  recoverable.
+                </div>
+                <div className="row-wrap">
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => void handleDeleteTask()}
+                  >
+                    Confirm Delete
+                  </button>
+                  {detail.task.archivedAt === null ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleArchiveToggle()}
+                    >
+                      Archive Instead
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmDeleteOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </form>
         ) : tab === "links" ? (
           <div className="stack-md">
@@ -629,6 +788,66 @@ export function TaskDetailDrawer({
             </div>
 
             <div className="stack-sm">
+              <strong style={{ fontSize: 12 }}>Task Lifecycle History</strong>
+              {timelineLoading && timelineItems.length === 0 ? (
+                <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                  Loading lifecycle events...
+                </div>
+              ) : timelineError ? (
+                <div
+                  role="alert"
+                  style={{ color: "var(--accent-red)", fontSize: 12 }}
+                >
+                  {timelineError}
+                </div>
+              ) : timelineItems.length === 0 ? (
+                <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                  No lifecycle events recorded yet.
+                </div>
+              ) : (
+                <div className="stack-sm">
+                  {timelineItems.map((evt) => (
+                    <div key={evt.id} className="timeline-item stack-sm">
+                      <div className="row-between">
+                        <span className="badge">{evt.eventType}</span>
+                        <span className="mono">{evt.createdAt}</span>
+                      </div>
+                      <div>{evt.summary}</div>
+                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                        {evt.actorType}:{evt.actorId}
+                      </div>
+                    </div>
+                  ))}
+                  {timelineAppendError ? (
+                    <div
+                      role="alert"
+                      className="row-between"
+                      style={{ color: "var(--accent-red)", fontSize: 12 }}
+                    >
+                      <span>{timelineAppendError}</span>
+                      <button
+                        type="button"
+                        disabled={timelineLoadingMore}
+                        onClick={() => void loadTaskTimeline(timelineCursor)}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : null}
+                  {timelineCursor ? (
+                    <button
+                      type="button"
+                      disabled={timelineLoadingMore}
+                      onClick={() => void loadTaskTimeline(timelineCursor)}
+                    >
+                      {timelineLoadingMore ? "Loading..." : "Load More History"}
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </div>
+
+            <div className="stack-sm">
               <div className="row-between">
                 <strong style={{ fontSize: 12 }}>Execution Runs</strong>
                 <label
@@ -686,6 +905,6 @@ export function TaskDetailDrawer({
           </div>
         )}
       </aside>
-    </div>
+    </ModalDialog>
   );
 }

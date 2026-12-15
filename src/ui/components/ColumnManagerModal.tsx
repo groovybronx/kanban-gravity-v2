@@ -6,6 +6,7 @@ import type {
   WorkflowColumnRole,
 } from "../services/domainTypes";
 import type { McpToolCaller } from "../services/mcpClient";
+import { ModalDialog } from "./ModalDialog";
 
 export interface ColumnManagerModalProps {
   readonly client: McpToolCaller;
@@ -87,10 +88,14 @@ export function ColumnManagerModal({
     needsActiveReassignment &&
     !survivingPersisted.some((c) => c.id === reassignToColumnId);
   const hasBlankTitle = drafts.some((d) => d.title.trim().length === 0);
+  const missingWorkflowRoles: ReadonlyArray<WorkflowColumnRole> = (
+    ["backlog", "active", "done"] as const
+  ).filter((role) => !drafts.some((d) => d.role === role));
   const canSave =
     !saving &&
     drafts.length > 0 &&
     !hasBlankTitle &&
+    missingWorkflowRoles.length === 0 &&
     !hasUnconfirmedRoleChange &&
     !missingReassignment;
 
@@ -197,11 +202,11 @@ export function ColumnManagerModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Manage Workflow Columns"
+    <ModalDialog
+      ariaLabel="Manage Workflow Columns"
+      backdropClassName="modal-backdrop"
+      disableEscape={saving}
+      onClose={onClose}
     >
       <form
         className="modal-card wide stack-md"
@@ -302,27 +307,42 @@ export function ColumnManagerModal({
                 ) : null}
 
                 {roleChanged ? (
-                  <label
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 6,
-                      fontSize: 12,
-                      color: "var(--accent-amber-soft)",
-                    }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={draft.confirmRoleChange}
-                      onChange={(e) =>
-                        updateDraft(draft.key, {
-                          confirmRoleChange: e.target.checked,
-                        })
-                      }
-                    />
-                    Confirm role change from {draft.originalRole} to{" "}
-                    {draft.role} (POD-03)
-                  </label>
+                  <div className="stack-sm">
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: "var(--accent-amber-soft)",
+                      }}
+                    >
+                      Every task in this column will acquire the &ldquo;
+                      {draft.role}&rdquo; business stage (was &ldquo;
+                      {draft.originalRole}&rdquo;).
+                      {draft.role === "done"
+                        ? " Moving a column to Done marks its tasks as completed."
+                        : ""}
+                    </div>
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontSize: 12,
+                        color: "var(--accent-amber-soft)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={draft.confirmRoleChange}
+                        onChange={(e) =>
+                          updateDraft(draft.key, {
+                            confirmRoleChange: e.target.checked,
+                          })
+                        }
+                      />
+                      Confirm role change from {draft.originalRole} to{" "}
+                      {draft.role} (POD-03)
+                    </label>
+                  </div>
                 ) : null}
               </div>
             );
@@ -332,6 +352,17 @@ export function ColumnManagerModal({
         <button type="button" onClick={addDraft} disabled={saving}>
           + Add Column
         </button>
+
+        {missingWorkflowRoles.length > 0 ? (
+          <div
+            role="alert"
+            className="attention-item severity-red"
+            style={{ fontSize: 12 }}
+          >
+            Workflow requires at least one column for each role:{" "}
+            {missingWorkflowRoles.join(", ")}.
+          </div>
+        ) : null}
 
         {deleteColumnIds.length > 0 ? (
           <div
@@ -395,6 +426,6 @@ export function ColumnManagerModal({
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   );
 }

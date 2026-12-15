@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ActorType,
   ProjectOverviewData,
-  Task,
   TaskSearchResponse,
   TimelineCategory,
   TimelineCursor,
@@ -48,16 +47,32 @@ export function OverviewView({
   onNavigateTab,
 }: OverviewViewProps): React.ReactElement {
   const [overview, setOverview] = useState<ProjectOverviewData | null>(null);
-  const [tasks, setTasks] = useState<ReadonlyArray<Task>>([]);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+
+  const [roleCounts, setRoleCounts] = useState<
+    Record<WorkflowColumnRole, number>
+  >({
+    backlog: 0,
+    active: 0,
+    review: 0,
+    done: 0,
+  });
+  const [roleCountsLoading, setRoleCountsLoading] = useState(true);
+  const [roleCountsError, setRoleCountsError] = useState<string | null>(null);
 
   const [timelineItems, setTimelineItems] = useState<
     ReadonlyArray<TimelineEvent>
   >([]);
-  const [nextCursor, setNextCursor] = useState<TimelineCursor | null>(null);
+  const [cursorState, setCursorState] = useState<{
+    readonly cursor: TimelineCursor;
+    readonly queryKey: string;
+  } | null>(null);
   const [timelineLoading, setTimelineLoading] = useState(true);
   const [timelineError, setTimelineError] = useState<string | null>(null);
+  const [timelineAppendError, setTimelineAppendError] = useState<string | null>(
+    null,
+  );
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [significanceFilter, setSignificanceFilter] = useState<
@@ -69,30 +84,28 @@ export function OverviewView({
   const [actorFilter, setActorFilter] = useState<ActorType | "all">("all");
 
   const overviewSeqRef = useRef(0);
+  const roleCountsSeqRef = useRef(0);
   const timelineSeqRef = useRef(0);
+  const activeQueryKeyRef = useRef("");
+
+  const currentQueryKey = `${project.id}:${project.projectRevision}:${significanceFilter}:${categoryFilter}:${actorFilter}`;
 
   useEffect(() => {
     const seq = ++overviewSeqRef.current;
     setOverviewLoading(true);
     setOverviewError(null);
 
-    void Promise.all([
-      client.callTool<ProjectOverviewData>("project_open", {
+    void client
+      .callTool<ProjectOverviewData>("project_open", {
         projectId: project.id,
-      }),
-      client.callTool<TaskSearchResponse>("task_search", {
-        projectId: project.id,
-        includeArchived: false,
-        limit: 200,
-      }),
-    ])
-      .then(([openData, taskData]) => {
+      })
+      .then((openData) => {
         if (seq !== overviewSeqRef.current) return;
         setOverview(openData);
-        setTasks(taskData.tasks ?? []);
       })
       .catch((err: unknown) => {
         if (seq !== overviewSeqRef.current) return;
+        setOverview(null);
         setOverviewError(
           err instanceof Error ? err.message : "Failed to load overview",
         );
@@ -104,14 +117,70 @@ export function OverviewView({
       });
   }, [client, project.id, project.projectRevision]);
 
+  useEffect(() => {
+    const seq = ++roleCountsSeqRef.current;
+    setRoleCountsLoading(true);
+    setRoleCountsError(null);
+
+    void Promise.all(
+      ROLE_ORDER.map(async (role) => {
+        const res = await client.callTool<TaskSearchResponse>("task_search", {
+          projectId: project.id,
+          stageRole: role,
+          includeArchived: false,
+          limit: 1,
+        });
+        return [role, res.total ?? res.tasks?.length ?? 0] as const;
+      }),
+    )
+      .then((entries) => {
+        if (seq !== roleCountsSeqRef.current) return;
+        const nextCounts: Record<WorkflowColumnRole, number> = {
+          backlog: 0,
+          active: 0,
+          review: 0,
+          done: 0,
+        };
+        for (const [role, count] of entries) {
+          nextCounts[role] = count;
+        }
+        setRoleCounts(nextCounts);
+      })
+      .catch((err: unknown) => {
+        if (seq !== roleCountsSeqRef.current) return;
+        setRoleCountsError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load workflow stage counts",
+        );
+      })
+      .finally(() => {
+        if (seq === roleCountsSeqRef.current) {
+          setRoleCountsLoading(false);
+        }
+      });
+  }, [client, project.id, project.projectRevision]);
+
   const fetchTimeline = useCallback(
-    async (cursor: TimelineCursor | null, append: boolean) => {
+    async (
+      cursor: TimelineCursor | null,
+      append: boolean,
+      expectedQueryKey: string,
+    ) => {
+      if (append && expectedQueryKey !== activeQueryKeyRef.current) {
+        return;
+      }
+
       const seq = ++timelineSeqRef.current;
       if (append) {
         setLoadingMore(true);
+        setTimelineAppendError(null);
       } else {
+        activeQueryKeyRef.current = expectedQueryKey;
+        setCursorState(null);
         setTimelineLoading(true);
         setTimelineError(null);
+        setTimelineAppendError(null);
       }
 
       const args: Record<string, unknown> = {
@@ -128,19 +197,40 @@ export function OverviewView({
           "timeline_query",
           args,
         );
-        if (seq !== timelineSeqRef.current) return;
+        if (
+          seq !== timelineSeqRef.current ||
+          expectedQueryKey !== activeQueryKeyRef.current
+        ) {
+          return;
+        }
         const incoming = res.items ?? [];
         setTimelineItems((prev) =>
           append ? [...prev, ...incoming] : incoming,
         );
-        setNextCursor(res.nextCursor ?? null);
-      } catch (err: unknown) {
-        if (seq !== timelineSeqRef.current) return;
-        setTimelineError(
-          err instanceof Error ? err.message : "Failed to load timeline",
+        setCursorState(
+          res.nextCursor
+            ? { cursor: res.nextCursor, queryKey: expectedQueryKey }
+            : null,
         );
+      } catch (err: unknown) {
+        if (
+          seq !== timelineSeqRef.current ||
+          expectedQueryKey !== activeQueryKeyRef.current
+        ) {
+          return;
+        }
+        const message =
+          err instanceof Error ? err.message : "Failed to load timeline";
+        if (append) {
+          setTimelineAppendError(message);
+        } else {
+          setTimelineError(message);
+        }
       } finally {
-        if (seq === timelineSeqRef.current) {
+        if (
+          seq === timelineSeqRef.current &&
+          expectedQueryKey === activeQueryKeyRef.current
+        ) {
           setTimelineLoading(false);
           setLoadingMore(false);
         }
@@ -150,21 +240,21 @@ export function OverviewView({
   );
 
   useEffect(() => {
-    void fetchTimeline(null, false);
-  }, [fetchTimeline, project.projectRevision]);
+    void fetchTimeline(null, false, currentQueryKey);
+  }, [fetchTimeline, currentQueryKey]);
 
-  const roleCounts: Record<WorkflowColumnRole, number> = {
-    backlog: 0,
-    active: 0,
-    review: 0,
-    done: 0,
-  };
-  for (const task of tasks) {
-    roleCounts[task.stageRole] += 1;
-  }
-  const totalTasks = overview?.counts.tasks ?? tasks.length;
+  const summedRoleTasks =
+    roleCounts.backlog +
+    roleCounts.active +
+    roleCounts.review +
+    roleCounts.done;
+  const totalTasks = overview?.counts.tasks ?? summedRoleTasks;
   const donePercent =
     totalTasks > 0 ? Math.round((roleCounts.done / totalTasks) * 100) : 0;
+  const validCursor =
+    cursorState !== null && cursorState.queryKey === currentQueryKey
+      ? cursorState.cursor
+      : null;
 
   const git = overview?.gitSnapshot ?? null;
   const attention = overview?.attention ?? null;
@@ -268,9 +358,17 @@ export function OverviewView({
             <div className="row-wrap" style={{ marginTop: 6 }}>
               {ROLE_ORDER.map((role) => (
                 <span key={role} className="badge">
-                  {role}: {roleCounts[role]}
+                  {role}: {roleCountsLoading ? "…" : roleCounts[role]}
                 </span>
               ))}
+              {roleCountsError ? (
+                <span
+                  role="alert"
+                  style={{ color: "var(--accent-red)", fontSize: 11 }}
+                >
+                  {roleCountsError}
+                </span>
+              ) : null}
             </div>
           </>
         )}
@@ -284,7 +382,18 @@ export function OverviewView({
           </button>
         </div>
 
-        {!hasAttention ? (
+        {overviewLoading && !overview ? (
+          <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+            Loading attention queue...
+          </div>
+        ) : overviewError || !overview ? (
+          <div
+            role="alert"
+            style={{ color: "var(--accent-red)", fontSize: 12 }}
+          >
+            Attention queue unavailable: {overviewError ?? "Failed to load"}
+          </div>
+        ) : !hasAttention ? (
           <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
             All clear — no items need attention.
           </div>
@@ -339,9 +448,9 @@ export function OverviewView({
                     {attention.proposedMemoryCount} entry(ies) awaiting approval
                   </strong>
                 </div>
-                <button type="button" onClick={() => onNavigateTab("memory")}>
-                  Review Memory
-                </button>
+                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
+                  Memory workspace (M6-3)
+                </span>
               </div>
             ) : null}
 
@@ -353,9 +462,9 @@ export function OverviewView({
                     {attention.openConflictCount} open conflict(s)
                   </strong>
                 </div>
-                <button type="button" onClick={() => onNavigateTab("memory")}>
-                  Resolve Conflicts
-                </button>
+                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
+                  Memory workspace (M6-3)
+                </span>
               </div>
             ) : null}
 
@@ -381,9 +490,9 @@ export function OverviewView({
                     </div>
                   ) : null}
                 </div>
-                <button type="button" onClick={() => onNavigateTab("chat")}>
-                  Open Chat
-                </button>
+                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
+                  Chat workspace (M6-3)
+                </span>
               </div>
             ))}
           </div>
@@ -481,11 +590,33 @@ export function OverviewView({
                 <div>{evt.summary}</div>
               </div>
             ))}
-            {nextCursor ? (
+            {timelineAppendError ? (
+              <div
+                role="alert"
+                className="row-between"
+                style={{ color: "var(--accent-red)", fontSize: 12 }}
+              >
+                <span>{timelineAppendError}</span>
+                {validCursor ? (
+                  <button
+                    type="button"
+                    disabled={loadingMore || timelineLoading}
+                    onClick={() =>
+                      void fetchTimeline(validCursor, true, currentQueryKey)
+                    }
+                  >
+                    Retry
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {validCursor ? (
               <button
                 type="button"
-                disabled={loadingMore}
-                onClick={() => void fetchTimeline(nextCursor, true)}
+                disabled={loadingMore || timelineLoading}
+                onClick={() =>
+                  void fetchTimeline(validCursor, true, currentQueryKey)
+                }
               >
                 {loadingMore ? "Loading..." : "Load more"}
               </button>

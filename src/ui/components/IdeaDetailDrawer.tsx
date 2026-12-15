@@ -7,6 +7,7 @@ import type {
   WorkflowColumn,
 } from "../services/domainTypes";
 import type { McpToolCaller } from "../services/mcpClient";
+import { ModalDialog } from "./ModalDialog";
 
 export interface IdeaDetailDrawerProps {
   readonly client: McpToolCaller;
@@ -18,11 +19,9 @@ export interface IdeaDetailDrawerProps {
   readonly onNotify: (message: string, isError?: boolean) => void;
 }
 
-const IDEA_STATUSES: ReadonlyArray<IdeaStatus> = [
+const EDITABLE_IDEA_STATUSES: ReadonlyArray<IdeaStatus> = [
   "captured",
   "exploring",
-  "promoted",
-  "archived",
 ];
 
 const PRIORITIES: ReadonlyArray<TaskPriority> = [
@@ -57,21 +56,31 @@ export function IdeaDetailDrawer({
 
   const nonDoneColumns = columns.filter((c) => c.role !== "done");
 
+  const isArchived = idea.status === "archived" || idea.archivedAt !== null;
+  const isPromoted = idea.status === "promoted";
+  const canEditStatus = !isArchived && !isPromoted;
+  const statusOptions: ReadonlyArray<IdeaStatus> = canEditStatus
+    ? EDITABLE_IDEA_STATUSES
+    : [idea.status];
+
   const handleSave = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault();
     if (!title.trim() || busy) return;
     setBusy(true);
     try {
-      await client.callTool("idea_update", {
+      const payload: Record<string, unknown> = {
         projectId,
         ideaId: idea.id,
         title: title.trim(),
         summary,
         explorationNotes,
-        status,
         priority,
         pinned,
-      });
+      };
+      if (canEditStatus && status !== idea.status) {
+        payload.status = status;
+      }
+      await client.callTool("idea_update", payload);
       onNotify("Idea updated");
       await onMutated();
       onClose();
@@ -109,17 +118,17 @@ export function IdeaDetailDrawer({
   };
 
   const handlePromote = async (): Promise<void> => {
-    if (!promoteTitle.trim() || busy) return;
+    if (!promoteTitle.trim() || busy || isArchived) return;
     setBusy(true);
     try {
       await client.callTool("idea_promote", {
         projectId,
         ideaId: idea.id,
+        targetColumnId: promoteColumnId || undefined,
         tasks: [
           {
             title: promoteTitle.trim(),
             description: summary || undefined,
-            columnId: promoteColumnId || undefined,
             priority,
           },
         ],
@@ -138,11 +147,11 @@ export function IdeaDetailDrawer({
   };
 
   return (
-    <div
-      className="drawer-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Idea Details"
+    <ModalDialog
+      ariaLabel="Idea Details"
+      backdropClassName="drawer-backdrop"
+      disableEscape={busy}
+      onClose={onClose}
     >
       <aside className="detail-drawer">
         <div className="row-between">
@@ -179,9 +188,10 @@ export function IdeaDetailDrawer({
               <select
                 className="field-select"
                 value={status}
+                disabled={!canEditStatus}
                 onChange={(e) => setStatus(e.target.value as IdeaStatus)}
               >
-                {IDEA_STATUSES.map((s) => (
+                {statusOptions.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -256,39 +266,48 @@ export function IdeaDetailDrawer({
           </div>
         </form>
 
-        <div className="timeline-item stack-sm">
-          <strong style={{ fontSize: 12 }}>Promote to Task</strong>
-          <input
-            type="text"
-            aria-label="Promoted task title"
-            className="field-input"
-            value={promoteTitle}
-            onChange={(e) => setPromoteTitle(e.target.value)}
-          />
-          {nonDoneColumns.length > 0 ? (
-            <select
-              aria-label="Target column for promoted task"
-              className="field-select"
-              value={promoteColumnId}
-              onChange={(e) => setPromoteColumnId(e.target.value)}
+        {isArchived ? (
+          <div className="timeline-item stack-sm">
+            <strong style={{ fontSize: 12 }}>Promote to Task</strong>
+            <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+              Restore this archived idea before promoting it to a task.
+            </span>
+          </div>
+        ) : (
+          <div className="timeline-item stack-sm">
+            <strong style={{ fontSize: 12 }}>Promote to Task</strong>
+            <input
+              type="text"
+              aria-label="Promoted task title"
+              className="field-input"
+              value={promoteTitle}
+              onChange={(e) => setPromoteTitle(e.target.value)}
+            />
+            {nonDoneColumns.length > 0 ? (
+              <select
+                aria-label="Target column for promoted task"
+                className="field-select"
+                value={promoteColumnId}
+                onChange={(e) => setPromoteColumnId(e.target.value)}
+              >
+                {nonDoneColumns.map((col) => (
+                  <option key={col.id} value={col.id}>
+                    {col.title} ({col.role})
+                  </option>
+                ))}
+              </select>
+            ) : null}
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || !promoteTitle.trim()}
+              onClick={() => void handlePromote()}
             >
-              {nonDoneColumns.map((col) => (
-                <option key={col.id} value={col.id}>
-                  {col.title} ({col.role})
-                </option>
-              ))}
-            </select>
-          ) : null}
-          <button
-            type="button"
-            className="primary"
-            disabled={busy || !promoteTitle.trim()}
-            onClick={() => void handlePromote()}
-          >
-            Promote Idea
-          </button>
-        </div>
+              Promote Idea
+            </button>
+          </div>
+        )}
       </aside>
-    </div>
+    </ModalDialog>
   );
 }

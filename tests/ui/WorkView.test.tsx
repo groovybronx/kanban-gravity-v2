@@ -203,6 +203,26 @@ function createWorkClient() {
       if (name === "task_search") return { total: TASKS.length, tasks: TASKS };
       if (name === "idea_search") return { total: IDEAS.length, ideas: IDEAS };
       if (name === "task_get") return TASK_DETAIL;
+      if (name === "timeline_query") {
+        return {
+          items: [
+            {
+              id: "evt-task-1",
+              projectId: "proj-1",
+              category: "task",
+              eventType: "TaskMoved",
+              significance: "normal",
+              actorType: "human",
+              actorId: "human",
+              summary: "Moved task to In Progress",
+              entityType: "task",
+              entityId: "task-1",
+              createdAt: "2026-12-15T19:05:00Z",
+            },
+          ],
+          nextCursor: null,
+        };
+      }
       if (name === "ui_workflow_save_columns") return { columns: COLUMNS };
       if (name === "ui_run_shell_action") {
         return {
@@ -302,19 +322,42 @@ describe("WorkView", () => {
       within(dialog).getByLabelText("Reassign active tasks to"),
       "col-backlog",
     );
+    // Deleting the only active column leaves the workflow invalid until an active column exists
+    expect(saveBtn).toBeDisabled();
+    expect(
+      within(dialog).getByText(
+        /Workflow requires at least one column for each role: active/,
+      ),
+    ).toBeInTheDocument();
+
+    // Add an active column so the final workflow has backlog, active, and done
+    await user.click(
+      within(dialog).getByRole("button", { name: "+ Add Column" }),
+    );
     expect(saveBtn).toBeEnabled();
 
-    // Change Backlog role -> POD-03 requires explicit confirmation checkbox
+    // Change Backlog role to review -> missing backlog role + POD-03 confirmation
     await user.selectOptions(
       within(dialog).getByLabelText("Column 1 role"),
       "review",
     );
     expect(saveBtn).toBeDisabled();
+    expect(
+      within(dialog).getByText(/Every task in this column will acquire/),
+    ).toBeInTheDocument();
 
     await user.click(
       within(dialog).getByLabelText(
         /Confirm role change from backlog to review/,
       ),
+    );
+    // Still disabled because backlog role is missing; set new column (Column 3) to backlog and add another active column
+    await user.selectOptions(
+      within(dialog).getByLabelText("Column 3 role"),
+      "backlog",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "+ Add Column" }),
     );
     expect(saveBtn).toBeEnabled();
 
@@ -411,7 +454,219 @@ describe("WorkView", () => {
       expect.objectContaining({
         projectId: "proj-1",
         ideaId: "idea-1",
+        targetColumnId: "col-backlog",
       }),
     );
+    const promoteCall = spy.mock.calls.find(
+      ([name]) => name === "idea_promote",
+    );
+    const promotePayload = promoteCall?.[1] as
+      { readonly tasks?: ReadonlyArray<Record<string, unknown>> } | undefined;
+    expect(promotePayload?.tasks?.[0]).not.toHaveProperty("columnId");
+  });
+
+  it("requires explicit confirmation before deleting a task and preserves unsaved edits during checklist updates", async () => {
+    const { client, spy } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    const card = await view.findByRole("button", { name: /Build Board/ });
+    await user.click(card);
+
+    const dialog = await view.findByRole("dialog", { name: "Task Details" });
+    await within(dialog).findByDisplayValue("Build Board");
+
+    // Edit title without saving, then add a checklist item -> unsaved title must remain
+    const titleInput = within(dialog).getByLabelText("Title");
+    await user.clear(titleInput);
+    await user.type(titleInput, "Unsaved Board Title");
+
+    await user.type(
+      within(dialog).getByPlaceholderText("Add checklist item..."),
+      "Check focus trap",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Add" }));
+    expect(within(dialog).getByLabelText("Title")).toHaveValue(
+      "Unsaved Board Title",
+    );
+
+    // Blank blocker reason shows inline error and does not call task_update
+    const callsBeforeSave = spy.mock.calls.length;
+    await user.click(within(dialog).getByLabelText("Blocked"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save Changes" }),
+    );
+    expect(
+      within(dialog).getByText(/non-empty blocker reason is required/i),
+    ).toBeInTheDocument();
+    expect(spy.mock.calls.length).toBe(callsBeforeSave);
+
+    // Delete requires confirmation
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(
+      within(dialog).getByRole("alertdialog", {
+        name: "Confirm task deletion",
+      }),
+    ).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalledWith("ui_task_delete", expect.anything());
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Confirm Delete" }),
+    );
+    expect(spy).toHaveBeenCalledWith("ui_task_delete", {
+      projectId: "proj-1",
+      taskId: "task-1",
+    });
+  });
+
+  it("renders task lifecycle history from timeline_query and supports Escape/inert modal focus", async () => {
+    const { client } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    const card = await view.findByRole("button", { name: /Build Board/ });
+    card.focus();
+    await user.click(card);
+
+    const dialog = await view.findByRole("dialog", { name: "Task Details" });
+    await within(dialog).findByDisplayValue("Build Board");
+
+    await user.click(
+      within(dialog).getByRole("tab", { name: "History & Agent" }),
+    );
+    expect(
+      await within(dialog).findByText("Moved task to In Progress"),
+    ).toBeInTheDocument();
+
+    // Pressing Escape closes the drawer and restores focus to the opener card
+    await user.keyboard("{Escape}");
+    expect(
+      view.queryByRole("dialog", { name: "Task Details" }),
+    ).not.toBeInTheDocument();
+    expect(card).toHaveFocus();
+  });
+
+  it("supports Archived tasks mode in WorkView and IdeaDetailDrawer status/archive rules", async () => {
+    const archivedTask: Task = {
+      ...TASKS[0]!,
+      id: "task-arch",
+      title: "Archived Legacy Task",
+      archivedAt: "2026-12-14T10:00:00Z",
+    };
+    const archivedIdea: Idea = {
+      ...IDEAS[0]!,
+      id: "idea-arch",
+      title: "Archived Idea",
+      status: "archived",
+      archivedAt: "2026-12-14T10:00:00Z",
+    };
+
+    const spy = vi.fn(
+      async (
+        name: string,
+        args?: Record<string, unknown>,
+      ): Promise<unknown> => {
+        if (name === "project_open") {
+          return {
+            project: PROJECT,
+            columns: COLUMNS,
+            gitSnapshot: null,
+            counts: {
+              tasks: TASKS.length,
+              ideas: IDEAS.length,
+              blockedTasks: 0,
+            },
+            attention: {
+              blockedTasks: [],
+              awaitingReviewRuns: [],
+              proposedMemoryCount: 0,
+              proposedMemoryIds: [],
+              openConflictCount: 0,
+              openConflictIds: [],
+              attentionInstructions: [],
+            },
+          };
+        }
+        if (name === "task_search") {
+          if (args?.includeArchived) {
+            return { total: 2, tasks: [...TASKS, archivedTask] };
+          }
+          return { total: TASKS.length, tasks: TASKS };
+        }
+        if (name === "idea_search") {
+          if (args?.status === "archived") {
+            return { total: 1, ideas: [archivedIdea] };
+          }
+          return { total: IDEAS.length, ideas: IDEAS };
+        }
+        if (name === "task_get") {
+          return { ...TASK_DETAIL, task: archivedTask };
+        }
+        return {};
+      },
+    );
+
+    const client: McpToolCaller = {
+      getHostMode: () => "aux_pane",
+      callTool: <T,>(name: string, args?: Record<string, unknown>) =>
+        spy(name, args) as Promise<T>,
+    };
+
+    const user = userEvent.setup();
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    await view.findByText("Build Board");
+    await user.click(view.getByRole("button", { name: "Archived" }));
+    expect(await view.findByText("Archived Legacy Task")).toBeInTheDocument();
+
+    // Open archived task drawer and verify Restore is available
+    await user.click(view.getByText("Archived Legacy Task"));
+    const taskDialog = await view.findByRole("dialog", {
+      name: "Task Details",
+    });
+    expect(
+      await within(taskDialog).findByRole("button", { name: "Restore" }),
+    ).toBeInTheDocument();
+    await user.click(within(taskDialog).getByRole("button", { name: "Close" }));
+
+    // Check Ideas -> Archived idea disables promotion
+    await user.click(view.getByRole("button", { name: /Ideas/i }));
+    await user.click(view.getByRole("button", { name: "Archived" }));
+    expect(await view.findByText("Archived Idea")).toBeInTheDocument();
+    await user.click(view.getByRole("button", { name: "Inspect" }));
+    const ideaDialog = await view.findByRole("dialog", {
+      name: "Idea Details",
+    });
+    expect(
+      within(ideaDialog).getByText(
+        /Restore this archived idea before promoting it to a task/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(ideaDialog).queryByRole("button", { name: "Promote Idea" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -45,6 +45,7 @@ export function AppShell({
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [pendingTaskTarget, setPendingTaskTarget] = useState<{
+    readonly projectId: string;
     readonly taskId: string;
     readonly tab: TaskDrawerTab;
   } | null>(null);
@@ -204,7 +205,12 @@ export function AppShell({
               className="app-select"
               value={activeProject?.id ?? ""}
               onChange={(e) => {
-                if (e.target.value) void selectProject(e.target.value);
+                if (e.target.value) {
+                  setPendingTaskTarget((prev) =>
+                    prev && prev.projectId !== e.target.value ? null : prev,
+                  );
+                  void selectProject(e.target.value);
+                }
               }}
             >
               {projects.length === 0 ? (
@@ -281,20 +287,34 @@ export function AppShell({
             </div>
           ) : activeTab === "overview" ? (
             <OverviewView
+              key={activeProject.id}
               client={client}
               project={activeProject}
               onOpenTask={(taskId, initialTab = "details") => {
-                setPendingTaskTarget({ taskId, tab: initialTab });
+                setPendingTaskTarget({
+                  projectId: activeProject.id,
+                  taskId,
+                  tab: initialTab,
+                });
                 setActiveTab("work");
               }}
               onNavigateTab={(tab) => setActiveTab(tab)}
             />
           ) : activeTab === "work" ? (
             <WorkView
+              key={activeProject.id}
               client={client}
               project={activeProject}
-              initialTaskId={pendingTaskTarget?.taskId ?? null}
-              initialTaskTab={pendingTaskTarget?.tab ?? "details"}
+              initialTaskId={
+                pendingTaskTarget?.projectId === activeProject.id
+                  ? pendingTaskTarget.taskId
+                  : null
+              }
+              initialTaskTab={
+                pendingTaskTarget?.projectId === activeProject.id
+                  ? pendingTaskTarget.tab
+                  : "details"
+              }
               onClearInitialTask={() => setPendingTaskTarget(null)}
               onProjectMutated={refresh}
               onNotify={showToast}

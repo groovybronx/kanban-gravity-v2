@@ -26,8 +26,11 @@ export interface WorkViewProps {
 }
 
 type WorkSubView = "board" | "ideas";
-type BoardDisplayMode = "lanes" | "list";
+type BoardDisplayMode = "lanes" | "list" | "archived";
 type IdeaFilter = "all" | IdeaStatus;
+
+const TASK_PAGE_SIZE = 200;
+const IDEA_PAGE_SIZE = 50;
 
 const IDEA_FILTERS: ReadonlyArray<{
   readonly id: IdeaFilter;
@@ -55,7 +58,14 @@ export function WorkView({
 
   const [columns, setColumns] = useState<ReadonlyArray<WorkflowColumn>>([]);
   const [tasks, setTasks] = useState<ReadonlyArray<Task>>([]);
+  const [archivedTasks, setArchivedTasks] = useState<ReadonlyArray<Task>>([]);
+  const [archivedTasksLoading, setArchivedTasksLoading] = useState(false);
+  const [archivedScanOffset, setArchivedScanOffset] = useState(0);
+  const [archivedHasMore, setArchivedHasMore] = useState(false);
   const [ideas, setIdeas] = useState<ReadonlyArray<Idea>>([]);
+  const [ideasTotal, setIdeasTotal] = useState(0);
+  const [activeIdeasCount, setActiveIdeasCount] = useState(0);
+  const [loadingIdeasMore, setLoadingIdeasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,6 +82,12 @@ export function WorkView({
 
   const draggedTaskIdRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
+  const ideaSeqRef = useRef(0);
+  const archivedSeqRef = useRef(0);
+  const ideaFilterRef = useRef<IdeaFilter>(ideaFilter);
+  ideaFilterRef.current = ideaFilter;
+  const boardModeRef = useRef<BoardDisplayMode>(boardMode);
+  boardModeRef.current = boardMode;
 
   useEffect(() => {
     if (initialTaskId) {
@@ -81,24 +97,126 @@ export function WorkView({
     }
   }, [initialTaskId, initialTaskTab]);
 
+  const fetchAllActiveTasks = useCallback(async (): Promise<
+    ReadonlyArray<Task>
+  > => {
+    const collected: Task[] = [];
+    let offset = 0;
+    while (true) {
+      const page = await client.callTool<TaskSearchResponse>("task_search", {
+        projectId: project.id,
+        includeArchived: false,
+        limit: TASK_PAGE_SIZE,
+        offset,
+      });
+      const batch = page.tasks ?? [];
+      collected.push(...batch);
+      const total = page.total ?? collected.length;
+      if (
+        batch.length === 0 ||
+        collected.length >= total ||
+        batch.length < TASK_PAGE_SIZE
+      ) {
+        break;
+      }
+      offset += batch.length;
+    }
+    return collected;
+  }, [client, project.id]);
+
+  const loadIdeas = useCallback(
+    async (filter: IdeaFilter, offset: number, append: boolean) => {
+      const seq = ++ideaSeqRef.current;
+      if (append) {
+        setLoadingIdeasMore(true);
+      }
+      try {
+        const res = await client.callTool<IdeaSearchResponse>("idea_search", {
+          projectId: project.id,
+          includeArchived: filter === "archived",
+          status: filter === "all" ? undefined : filter,
+          limit: IDEA_PAGE_SIZE,
+          offset,
+        });
+        if (seq !== ideaSeqRef.current) return;
+        const incoming = res.ideas ?? [];
+        setIdeas((prev) => (append ? [...prev, ...incoming] : incoming));
+        setIdeasTotal(res.total ?? incoming.length);
+      } catch (err) {
+        if (seq !== ideaSeqRef.current) return;
+        onNotify(
+          err instanceof Error ? err.message : "Failed to load ideas",
+          true,
+        );
+      } finally {
+        if (seq === ideaSeqRef.current) {
+          setLoadingIdeasMore(false);
+        }
+      }
+    },
+    [client, project.id, onNotify],
+  );
+
+  const loadArchivedTasks = useCallback(
+    async (startOffset: number, append: boolean) => {
+      const seq = ++archivedSeqRef.current;
+      setArchivedTasksLoading(true);
+      try {
+        const collected: Task[] = [];
+        let offset = startOffset;
+        let hasMore = false;
+        while (true) {
+          const res = await client.callTool<TaskSearchResponse>("task_search", {
+            projectId: project.id,
+            includeArchived: true,
+            limit: TASK_PAGE_SIZE,
+            offset,
+          });
+          if (seq !== archivedSeqRef.current) return;
+          const batch = res.tasks ?? [];
+          const total = res.total ?? offset + batch.length;
+          collected.push(...batch.filter((t) => t.archivedAt !== null));
+          offset += batch.length;
+          hasMore = batch.length === TASK_PAGE_SIZE && offset < total;
+          if (!hasMore || collected.length > 0) {
+            break;
+          }
+        }
+        if (seq !== archivedSeqRef.current) return;
+        setArchivedTasks((prev) =>
+          append ? [...prev, ...collected] : collected,
+        );
+        setArchivedScanOffset(offset);
+        setArchivedHasMore(hasMore);
+      } catch (err) {
+        if (seq !== archivedSeqRef.current) return;
+        onNotify(
+          err instanceof Error ? err.message : "Failed to load archived tasks",
+          true,
+        );
+      } finally {
+        if (seq === archivedSeqRef.current) {
+          setArchivedTasksLoading(false);
+        }
+      }
+    },
+    [client, project.id, onNotify],
+  );
+
   const loadWorkData = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [openData, taskData, ideaData] = await Promise.all([
+      const [openData, allTasks, activeIdeaCountData] = await Promise.all([
         client.callTool<ProjectOverviewData>("project_open", {
           projectId: project.id,
         }),
-        client.callTool<TaskSearchResponse>("task_search", {
-          projectId: project.id,
-          includeArchived: false,
-          limit: 200,
-        }),
+        fetchAllActiveTasks(),
         client.callTool<IdeaSearchResponse>("idea_search", {
           projectId: project.id,
-          includeArchived: true,
-          limit: 200,
+          includeArchived: false,
+          limit: 1,
         }),
       ]);
       if (seq !== loadSeqRef.current) return;
@@ -106,8 +224,14 @@ export function WorkView({
         (a, b) => a.sortOrder - b.sortOrder,
       );
       setColumns(sortedColumns);
-      setTasks(taskData.tasks ?? []);
-      setIdeas(ideaData.ideas ?? []);
+      setTasks(allTasks);
+      setActiveIdeasCount(
+        activeIdeaCountData.total ?? openData.counts?.ideas ?? 0,
+      );
+      await loadIdeas(ideaFilterRef.current, 0, false);
+      if (boardModeRef.current === "archived") {
+        await loadArchivedTasks(0, false);
+      }
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       setError(
@@ -118,11 +242,21 @@ export function WorkView({
         setLoading(false);
       }
     }
-  }, [client, project.id]);
+  }, [client, project.id, fetchAllActiveTasks, loadIdeas, loadArchivedTasks]);
 
   useEffect(() => {
     void loadWorkData();
   }, [loadWorkData, project.projectRevision]);
+
+  useEffect(() => {
+    void loadIdeas(ideaFilter, 0, false);
+  }, [ideaFilter, loadIdeas]);
+
+  useEffect(() => {
+    if (boardMode === "archived") {
+      void loadArchivedTasks(0, false);
+    }
+  }, [boardMode, loadArchivedTasks]);
 
   const handleMoveTask = useCallback(
     async (task: Task, targetColumn: WorkflowColumn): Promise<void> => {
@@ -205,11 +339,11 @@ export function WorkView({
       await client.callTool("idea_promote", {
         projectId: project.id,
         ideaId: idea.id,
+        targetColumnId: defaultCol?.id,
         tasks: [
           {
             title: idea.title,
             description: idea.summary || undefined,
-            columnId: defaultCol?.id,
             priority: idea.priority,
           },
         ],
@@ -244,14 +378,6 @@ export function WorkView({
     }
   };
 
-  const filteredIdeas = ideas.filter((idea) => {
-    if (ideaFilter === "all") return idea.archivedAt === null;
-    if (ideaFilter === "archived") {
-      return idea.status === "archived" || idea.archivedAt !== null;
-    }
-    return idea.status === ideaFilter && idea.archivedAt === null;
-  });
-
   const closeTaskDrawer = (): void => {
     setSelectedTaskId(null);
     onClearInitialTask?.();
@@ -274,7 +400,7 @@ export function WorkView({
               aria-pressed={subView === "ideas"}
               onClick={() => setSubView("ideas")}
             >
-              Ideas ({ideas.filter((i) => i.archivedAt === null).length})
+              Ideas ({activeIdeasCount})
             </button>
           </div>
 
@@ -297,6 +423,13 @@ export function WorkView({
                 onClick={() => setBoardMode("list")}
               >
                 List
+              </button>
+              <button
+                type="button"
+                aria-pressed={boardMode === "archived"}
+                onClick={() => setBoardMode("archived")}
+              >
+                Archived
               </button>
             </div>
           ) : null}
@@ -427,7 +560,7 @@ export function WorkView({
               );
             })}
           </div>
-        ) : (
+        ) : boardMode === "list" ? (
           <div className="glass-panel">
             <table className="data-table" aria-label="Tasks List">
               <thead>
@@ -480,6 +613,70 @@ export function WorkView({
               </tbody>
             </table>
           </div>
+        ) : (
+          <div className="glass-panel stack-sm" aria-label="Archived Tasks">
+            <table className="data-table" aria-label="Archived Tasks List">
+              <thead>
+                <tr>
+                  <th>Title</th>
+                  <th>Column</th>
+                  <th>Priority</th>
+                  <th>Archived</th>
+                </tr>
+              </thead>
+              <tbody>
+                {archivedTasksLoading && archivedTasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ color: "var(--text-muted)" }}>
+                      Loading archived tasks...
+                    </td>
+                  </tr>
+                ) : archivedTasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} style={{ color: "var(--text-muted)" }}>
+                      No archived tasks.
+                    </td>
+                  </tr>
+                ) : (
+                  archivedTasks.map((task) => {
+                    const col = columns.find((c) => c.id === task.columnId);
+                    return (
+                      <tr
+                        key={task.id}
+                        onClick={() => {
+                          setSelectedTaskTab("details");
+                          setSelectedTaskId(task.id);
+                        }}
+                      >
+                        <td>{task.title}</td>
+                        <td>
+                          {col?.title ??
+                            task.legacyColumnTitle ??
+                            task.stageRole}{" "}
+                          <span className="badge">{task.stageRole}</span>
+                        </td>
+                        <td>
+                          <span className={`badge ${task.priority}`}>
+                            {task.priority}
+                          </span>
+                        </td>
+                        <td className="mono">{task.archivedAt}</td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+            {archivedHasMore ? (
+              <button
+                type="button"
+                disabled={archivedTasksLoading}
+                onClick={() => void loadArchivedTasks(archivedScanOffset, true)}
+              >
+                {archivedTasksLoading ? "Loading..." : "Load More Archived"}
+              </button>
+            ) : null}
+          </div>
         )
       ) : (
         <div className="stack-md" aria-label="Ideas Library">
@@ -521,13 +718,13 @@ export function WorkView({
             </button>
           </form>
 
-          {filteredIdeas.length === 0 ? (
+          {ideas.length === 0 ? (
             <div className="glass-panel" style={{ color: "var(--text-muted)" }}>
               No ideas in this view.
             </div>
           ) : (
             <div className="stack-sm">
-              {filteredIdeas.map((idea) => (
+              {ideas.map((idea) => (
                 <div key={idea.id} className="glass-panel stack-sm">
                   <div className="row-between">
                     <div className="row-wrap">
@@ -572,6 +769,15 @@ export function WorkView({
                   ) : null}
                 </div>
               ))}
+              {ideas.length < ideasTotal ? (
+                <button
+                  type="button"
+                  disabled={loadingIdeasMore}
+                  onClick={() => void loadIdeas(ideaFilter, ideas.length, true)}
+                >
+                  {loadingIdeasMore ? "Loading..." : "Load More Ideas"}
+                </button>
+              ) : null}
             </div>
           )}
         </div>
@@ -579,6 +785,7 @@ export function WorkView({
 
       {selectedTaskId ? (
         <TaskDetailDrawer
+          key={`${project.id}:${selectedTaskId}`}
           client={client}
           projectId={project.id}
           taskId={selectedTaskId}
@@ -595,6 +802,7 @@ export function WorkView({
 
       {selectedIdea ? (
         <IdeaDetailDrawer
+          key={`${project.id}:${selectedIdea.id}`}
           client={client}
           projectId={project.id}
           idea={selectedIdea}
