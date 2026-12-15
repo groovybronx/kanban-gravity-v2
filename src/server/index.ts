@@ -36,3 +36,6 @@ export * from "./services/MemoryService.js";
 export * from "./services/MemoryRetrievalService.js";
 export * from "./services/SessionService.js";
 export * from "./services/ContextAssembler.js";
+export * from "./services/GitService.js";
+export * from "./services/CheckpointFreshnessService.js";
+export * from "./services/AuthorizationService.js";
