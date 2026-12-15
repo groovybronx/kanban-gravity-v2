@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  ContextAssembler,
   EntityLinkService,
   IdeaService,
   LinkRepository,
@@ -37,6 +38,7 @@ export interface TestWorkspaceEnv {
   readonly memoryService: MemoryService;
   readonly memoryRetrievalService: MemoryRetrievalService;
   readonly sessionService: SessionService;
+  readonly contextAssembler: ContextAssembler;
   readonly cleanup: () => void;
 }
 
@@ -82,6 +84,7 @@ export async function createTestWorkspaceEnv(options?: {
     taskRepo,
   );
   const sessionService = new SessionService(txManager, timelineService);
+  const contextAssembler = new ContextAssembler(txManager);
 
   return {
     tempDir,
@@ -99,6 +102,7 @@ export async function createTestWorkspaceEnv(options?: {
     memoryService,
     memoryRetrievalService,
     sessionService,
+    contextAssembler,
     cleanup: () => {
       txManager.close();
       rmSync(tempDir, { recursive: true, force: true });
