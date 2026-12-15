@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { NotFoundError } from "../../shared/errors.js";
+import { ArchivedProjectError, NotFoundError } from "../../shared/errors.js";
 import {
   AssembleContextInputSchema,
   RecordAgentReportedReferencesInputSchema,
@@ -181,12 +181,8 @@ export class ContextAssembler {
     );
 
     return this.txManager.runInTransaction((db) => {
-      const project = this.projectRepo.findById(db, projectId);
-      if (project === null) {
-        throw new NotFoundError(`Project "${projectId}" was not found.`, {
-          projectId,
-        });
-      }
+      this.assertWritableProject(db, projectId);
+      const project = this.projectRepo.findById(db, projectId)!;
 
       const sessionId = input.sessionId ?? null;
       const runId = input.runId ?? null;
@@ -205,7 +201,10 @@ export class ContextAssembler {
         }),
       ].sort(compareMemoryEntriesDeterministically);
 
-      const memoryEntriesByTheme: Record<string, number> = {};
+      // Null-prototype accumulator so custom theme ids (e.g. "constructor") are counted as own keys.
+      const memoryEntriesByTheme: Record<string, number> = Object.create(
+        null,
+      ) as Record<string, number>;
       for (const entry of eligibleMemory) {
         memoryEntriesByTheme[entry.themeId] =
           (memoryEntriesByTheme[entry.themeId] ?? 0) + 1;
@@ -432,12 +431,7 @@ export class ContextAssembler {
     );
 
     return this.txManager.runInTransaction((db) => {
-      const project = this.projectRepo.findById(db, projectId);
-      if (project === null) {
-        throw new NotFoundError(`Project "${projectId}" was not found.`, {
-          projectId,
-        });
-      }
+      this.assertWritableProject(db, projectId);
 
       const event: ContextRetrievalEvent = {
         id: `cre_${randomUUID()}`,
@@ -468,12 +462,7 @@ export class ContextAssembler {
     );
 
     return this.txManager.runInTransaction((db) => {
-      const project = this.projectRepo.findById(db, projectId);
-      if (project === null) {
-        throw new NotFoundError(`Project "${projectId}" was not found.`, {
-          projectId,
-        });
-      }
+      this.assertWritableProject(db, projectId);
 
       const event: ContextRetrievalEvent = {
         id: `cre_${randomUUID()}`,
@@ -491,6 +480,22 @@ export class ContextAssembler {
       this.contextRepo.insertRetrievalEvent(db, event);
       return event;
     });
+  }
+
+  /** Context writes are read-only for archived projects; audit reads stay available. */
+  private assertWritableProject(
+    db: Parameters<ProjectRepository["findById"]>[0],
+    projectId: string,
+  ): void {
+    const project = this.projectRepo.findById(db, projectId);
+    if (project === null) {
+      throw new NotFoundError(`Project "${projectId}" was not found.`, {
+        projectId,
+      });
+    }
+    if (project.status === "archived") {
+      throw new ArchivedProjectError(projectId);
+    }
   }
 
   public getSnapshot(projectId: string, snapshotId: string): ContextSnapshot {
