@@ -54,6 +54,8 @@ export interface ProcessIdentityAdapter {
   readLinuxProcStat(pid: number): AdapterCommandResult;
   readLinuxBootId(): AdapterCommandResult;
   runDarwinPsLstart(pid: number): AdapterCommandResult;
+  /** Optional: `ps -o stat=` output used to detect zombie (exited, unreaped) owners on Darwin. */
+  runDarwinPsStat?(pid: number): AdapterCommandResult;
 }
 
 const DARWIN_LSTART_PATTERN =
@@ -220,6 +222,31 @@ export function createNodeProcessIdentityAdapter(): ProcessIdentityAdapter {
         };
       }
     },
+    runDarwinPsStat(pid: number): AdapterCommandResult {
+      try {
+        const stdout = execFileSync(
+          "/bin/ps",
+          ["-o", "stat=", "-p", String(pid)],
+          {
+            encoding: "utf8",
+            env: {
+              LC_ALL: "C",
+              TZ: "UTC",
+              PATH: "/bin:/usr/bin",
+            },
+            timeout: 2000,
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        );
+        return { ok: true, output: stdout };
+      } catch (error) {
+        return {
+          ok: false,
+          code: getNodeErrorCode(error),
+          message: getNodeErrorMessage(error),
+        };
+      }
+    },
   };
 }
 
@@ -349,6 +376,25 @@ export function probeProcessIdentity(
         platform,
         reason: "darwin_ps_unparseable_lstart",
       };
+    }
+
+    // A zombie (exited but unreaped) owner keeps its pid and lstart; treat it as exited.
+    if (adapter.runDarwinPsStat !== undefined) {
+      const statResult = adapter.runDarwinPsStat(pid);
+      if (!statResult.ok) {
+        if (adapter.signalZero(pid) === "esrch") {
+          return { status: "dead", pid, platform };
+        }
+        return {
+          status: "unknown",
+          pid,
+          platform,
+          reason: `darwin_ps_stat_failed:${statResult.code}`,
+        };
+      }
+      if (statResult.output.trim().startsWith("Z")) {
+        return { status: "dead", pid, platform };
+      }
     }
 
     return {
