@@ -460,3 +460,20 @@ export interface ConversationReadResponse {
   readonly messages: ReadonlyArray<ConversationMessage>;
   readonly instructions?: ReadonlyArray<InstructionDispatch>;
 }
+
+export interface WorkspacePickResult {
+  readonly supported: boolean;
+  readonly cancelled: boolean;
+  readonly fallbackRequired: boolean;
+  readonly path: string | null;
+  readonly reason: string | null;
+}
+
+export interface ProjectCreateResponse {
+  readonly project: ProjectSummary;
+  readonly columns: ReadonlyArray<WorkflowColumn>;
+}
+
+export interface ProjectUpdateResponse {
+  readonly project: ProjectSummary;
+}

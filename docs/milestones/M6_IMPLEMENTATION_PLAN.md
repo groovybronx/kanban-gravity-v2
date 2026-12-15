@@ -135,9 +135,9 @@ Every workstream ships on its own branch from `main`, with focused tests and gre
 
 ## 5. Definition of Done
 
-- [ ] All 5 PRs (`M6-0` → `M6-4`) merged via reviewed Pull Requests (no direct commits to `main`).
-- [ ] All 4 primary navigation spaces (`Overview | Work | Project Memory | Chat`), `⌘K` Search, `+ New` Capture, `POD-02` Column Deletion modal, and `TU-3` Workspace Picker fallback are implemented and verified.
-- [ ] Exact 37-tool MCP contract (`25` model + `12` `["app"]`-only) and all domain/authorization invariants preserved.
-- [ ] Single-file UI bundle (`dist/ui/app.html`) loads via `ui://kanban/app.html` inside Antigravity with zero external runtime `node_modules`.
-- [ ] `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build`, and `npm test` (M1–M6 + Acceptance #10 + security tests) all pass.
-- [ ] `M6_WALKTHROUGH.md`, `ROADMAP.md`, and governance docs reconciled with honest evidence.
+- [ ] All 5 PRs (`M6-0` → `M6-4`) merged via reviewed Pull Requests (no direct commits to `main`) — `M6-0`–`M6-3` merged (PRs `#24`–`#28`); `M6-4` ready for PR review.
+- [x] All 4 primary navigation spaces (`Overview | Work | Project Memory | Chat`), `⌘K` Search, `+ New` Capture, `POD-02` Column Deletion modal, and `TU-3` Workspace Picker fallback are implemented and verified.
+- [x] Exact 37-tool MCP contract (`25` model + `12` `["app"]`-only) and all domain/authorization invariants preserved.
+- [x] Single-file UI bundle (`dist/ui/index.html`) loads via `ui://kanban/app.html` inside Antigravity with zero external runtime `node_modules`.
+- [x] `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build`, and `npm test` (M1–M6 + Acceptance `#10` + security/bundle audit: `29/29` files, `162/162` tests) all pass.
+- [x] `M6_WALKTHROUGH.md`, `ROADMAP.md`, and governance docs reconciled with honest evidence.

@@ -6,6 +6,10 @@ import { OverviewView, type TaskDrawerTab } from "../components/OverviewView";
 import { WorkView } from "../components/WorkView";
 import { ProjectMemoryView } from "../components/ProjectMemoryView";
 import { ChatView } from "../components/ChatView";
+import {
+  ProjectModal,
+  type ProjectModalMode,
+} from "../components/ProjectModal";
 import type {
   Idea,
   IdeaSearchResponse,
@@ -56,6 +60,8 @@ export function AppShell({
 }: AppShellProps): React.ReactElement {
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [projectModalMode, setProjectModalMode] =
+    useState<ProjectModalMode | null>(null);
   const [pendingTaskTarget, setPendingTaskTarget] = useState<{
     readonly projectId: string;
     readonly taskId: string;
@@ -334,6 +340,22 @@ export function AppShell({
                 {activeProject.keyPrefix} · rev {activeProject.projectRevision}
               </span>
             ) : null}
+            <button
+              type="button"
+              onClick={() => setProjectModalMode("create")}
+              title="Create Project"
+            >
+              + Project
+            </button>
+            {activeProject ? (
+              <button
+                type="button"
+                onClick={() => setProjectModalMode("settings")}
+                title="Project Settings & Workspace"
+              >
+                Settings
+              </button>
+            ) : null}
           </div>
           <div className="app-header-right">
             <button
@@ -388,8 +410,17 @@ export function AppShell({
             <div className="glass-panel">
               <strong>No active project</strong>
               <p style={{ color: "var(--text-muted)", marginTop: 6 }}>
-                Create or open a project via MCP to begin.
+                Create or open a project to begin.
               </p>
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => setProjectModalMode("create")}
+                >
+                  Create Project
+                </button>
+              </div>
             </div>
           ) : activeTab === "overview" ? (
             <OverviewView
@@ -670,6 +701,26 @@ export function AppShell({
             </div>
           </form>
         </div>
+      ) : null}
+
+      {projectModalMode ? (
+        <ProjectModal
+          mode={projectModalMode}
+          client={client}
+          project={projectModalMode === "settings" ? activeProject : null}
+          onClose={() => setProjectModalMode(null)}
+          onSaved={async (projectId, savedMode) => {
+            if (savedMode === "create") {
+              await selectProject(projectId);
+            }
+            await refresh();
+            showToast(
+              savedMode === "create"
+                ? "Project created"
+                : "Project settings saved",
+            );
+          }}
+        />
       ) : null}
 
       {toast ? (
