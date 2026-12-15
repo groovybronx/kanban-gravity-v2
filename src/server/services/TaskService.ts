@@ -23,10 +23,7 @@ import {
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { LinkRepository } from "../storage/repositories/LinkRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
-import {
-  asRow,
-  requireNumber,
-} from "../storage/repositories/rowHelpers.js";
+import { asRow, requireNumber } from "../storage/repositories/rowHelpers.js";
 import {
   TaskRepository,
   type TaskRowRecord,
@@ -666,17 +663,6 @@ export class TaskService {
         summary: `Task ${taskId} ("${existing.title}") permanently deleted (${removedLinkIds.length} link(s) removed).`,
         entityType: "task",
         entityId: taskId,
-        payload: {
-          title: existing.title,
-          removedLinkIds,
-        },
-      });
-
-      return { deletedTaskId: taskId, removedLinkIds };
-    });
-  }
-}
-askId,
         payload: {
           title: existing.title,
           removedLinkIds,

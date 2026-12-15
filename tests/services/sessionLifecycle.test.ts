@@ -22,6 +22,9 @@ function createControllableOsAdapter(
 ): ProcessIdentityAdapter {
   return {
     platform,
+    readLinuxBootId(): AdapterCommandResult {
+      return { ok: true, output: "test-linux-boot-id" };
+    },
     signalZero(pid: number): SignalZeroOutcome {
       const entry = processTable.get(pid);
       if (entry === undefined || !entry.alive) {

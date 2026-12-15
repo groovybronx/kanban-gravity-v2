@@ -41,6 +41,13 @@ import { parseInput } from "./validation.js";
 
 export const DEFAULT_RUN_LEASE_MS = 60_000;
 
+function truncateSummary(text: string, maxLength = 240): string {
+  if (text.length <= maxLength) {
+    return text;
+  }
+  return `${text.slice(0, maxLength - 3)}...`;
+}
+
 export interface SessionServiceOptions {
   readonly bootId?: string;
   readonly ownerPid?: number;
@@ -233,7 +240,7 @@ export class SessionService {
       // 1. Resolve or create AgentSession. The effective task is the requested
       //    task, or the session's current task when resuming without one.
       let session: AgentSession;
-      let taskId: string | null;
+      let taskId: string | null = input.taskId ?? null;
       if (input.resumeSessionId !== undefined) {
         const existingSession = this.sessionRepo.findById(
           db,
@@ -258,13 +265,13 @@ export class SessionService {
           );
         }
 
-        const nextActiveTaskId = taskId ?? existingSession.activeTaskId;
+        taskId = input.taskId ?? existingSession.activeTaskId;
         this.sessionRepo.updateStatus(db, {
           sessionId: existingSession.id,
           status: "active",
           endedAt: null,
           lastHeartbeatAt: nowIso,
-          activeTaskId: nextActiveTaskId,
+          activeTaskId: taskId,
         });
         session = this.sessionRepo.findById(db, existingSession.id)!;
       } else {
@@ -1102,103 +1109,6 @@ export class SessionService {
           actorType: "system",
           actorId: this.bootId,
           summary: `Recovered stale run ${fresh.id} as interrupted (${verdict.verdict})`,
-          entityType: "run",
-          entityId: fresh.id,
-          sessionId: fresh.sessionId,
-          runId: fresh.id,
-          payload: {
-            previousOwnerBootId: fresh.ownerBootId,
-            previousOwnerPid: fresh.ownerPid,
-            recoveryVerdict: verdict.verdict,
-          },
-        });
-
-        return true;
-      });
-
-      if (recoveredInTx) {
-        recoveredCount += 1;
-        items.push({
-          runId: candidate.id,
-          taskId: candidate.taskId,
-          action: "recovered_interrupted",
-          verdict,
-          diagnostic: null,
-        });
-      } else {
-        items.push({
-          runId: candidate.id,
-          taskId: candidate.taskId,
-          action: "skipped_fencing_race",
-          verdict,
-          diagnostic:
-            "Run state or fencing token changed before recovery commit",
-        });
-      }
-    }
-
-    return {
-      scannedCount: candidates.length,
-      recoveredCount,
-      protectedCount,
-      failClosedCount,
-      items,
-    };
-  }
-
-  public getSession(projectId: string, sessionId: string): AgentSession {
-    const session = this.txManager.runReadOnly((db) =>
-      this.sessionRepo.findById(db, sessionId),
-    );
-    if (session === null || session.projectId !== projectId) {
-      throw new NotFoundError(
-        `Session "${sessionId}" was not found in project "${projectId}".`,
-        { projectId, sessionId },
-      );
-    }
-    return session;
-  }
-
-  public listSessions(
-    projectId: string,
-    options?: { readonly status?: AgentSessionStatus; readonly limit?: number },
-  ): AgentSession[] {
-    return this.txManager.runReadOnly((db) =>
-      this.sessionRepo.listByProject(db, projectId, options),
-    );
-  }
-
-  public getRun(projectId: string, runId: string): ExecutionRun {
-    const run = this.txManager.runReadOnly((db) =>
-      this.runRepo.findById(db, runId),
-    );
-    if (run === null || run.projectId !== projectId) {
-      throw new NotFoundError(
-        `Run "${runId}" was not found in project "${projectId}".`,
-        { projectId, runId },
-      );
-    }
-    return run;
-  }
-
-  public listRunsByTask(projectId: string, taskId: string): ExecutionRun[] {
-    return this.txManager.runReadOnly((db) =>
-      this.runRepo.listByTask(db, projectId, taskId),
-    );
-  }
-
-  public listCheckpointsBySession(
-    projectId: string,
-    sessionId: string,
-    limit?: number,
-  ): SessionCheckpoint[] {
-    this.getSession(projectId, sessionId);
-    return this.txManager.runReadOnly((db) =>
-      this.checkpointRepo.listBySession(db, sessionId, limit),
-    );
-  }
-}
-   summary: `Recovered stale run ${fresh.id} as interrupted (${verdict.verdict})`,
           entityType: "run",
           entityId: fresh.id,
           sessionId: fresh.sessionId,
