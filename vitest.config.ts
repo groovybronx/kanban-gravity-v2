@@ -1,10 +1,13 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  esbuild: {
+    jsx: "automatic",
+  },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
-    testTimeout: 15000,
-    hookTimeout: 15000,
+    environmentMatchGlobs: [["tests/ui/**/*.test.tsx", "jsdom"]],
+    setupFiles: ["./tests/ui/setup.ts"],
+    exclude: ["**/node_modules/**", "**/dist/**", "experiments/**"],
   },
 });

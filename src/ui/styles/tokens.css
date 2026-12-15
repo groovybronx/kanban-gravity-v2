@@ -1,0 +1,44 @@
+:root {
+  /* Atmospheric dark-glass canvas */
+  --bg-canvas: #0b0e14;
+  --bg-canvas-elevated: #0f1420;
+  --surface-glass: rgba(17, 22, 34, 0.72);
+  --surface-glass-hover: rgba(24, 31, 48, 0.85);
+  --surface-modal: #111622;
+  --surface-pill: rgba(255, 255, 255, 0.05);
+
+  /* Borders & hairlines */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-focus: rgba(79, 139, 255, 0.55);
+
+  /* Typography */
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  /* Semantic accents */
+  --accent-blue: #4f8bff;
+  --accent-blue-solid: #3b82f6;
+  --accent-teal: #2dd4bf;
+  --accent-teal-solid: #14b8a6;
+  --accent-amber: #f59e0b;
+  --accent-amber-soft: #fbbf24;
+  --accent-red: #f87171;
+  --accent-red-solid: #ef4444;
+  --accent-indigo: #818cf8;
+  --accent-indigo-soft: #a78bfa;
+
+  /* Typography scale */
+  --font-sans:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radii & Shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+  --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.45);
+}

@@ -1,4 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ActionRunnerService,
   AuthorizationService,
@@ -73,6 +76,20 @@ const DEFAULT_M5_UI_SHELL_HTML = `<!doctype html>
   </div>
 </body>
 </html>`;
+
+function loadDefaultUiHtml(): string {
+  const currentDir = dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    resolve(currentDir, "ui/index.html"),
+    resolve(currentDir, "../../../dist/ui/index.html"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return readFileSync(candidate, "utf8");
+    }
+  }
+  return DEFAULT_M5_UI_SHELL_HTML;
+}
 
 export async function createKanbanServerRuntime(options: {
   readonly dbPath: string;
@@ -203,7 +220,7 @@ export async function createKanbanServerRuntime(options: {
     uiActionRunnerService,
     conversationService,
     mintAppUiPrincipal,
-    getUiHtml: options.uiHtmlProvider ?? (() => DEFAULT_M5_UI_SHELL_HTML),
+    getUiHtml: options.uiHtmlProvider ?? loadDefaultUiHtml,
     close: () => {
       txManager.close();
     },
