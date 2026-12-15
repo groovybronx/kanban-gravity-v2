@@ -1,0 +1,417 @@
+import { fireEvent, render, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { WorkView } from "../../src/ui/components/WorkView";
+import type {
+  Idea,
+  ProjectOverviewData,
+  Task,
+  TaskDetailData,
+  WorkflowColumn,
+} from "../../src/ui/services/domainTypes";
+import type {
+  McpToolCaller,
+  ProjectSummary,
+} from "../../src/ui/services/mcpClient";
+
+const PROJECT: ProjectSummary = {
+  id: "proj-1",
+  slug: "kanban-v2",
+  name: "Kanban V2",
+  status: "active",
+  workspacePath: "/repo/kanban-v2",
+  keyPrefix: "KB",
+  projectRevision: 4,
+  archivedAt: null,
+};
+
+const COLUMNS: ReadonlyArray<WorkflowColumn> = [
+  {
+    id: "col-backlog",
+    projectId: "proj-1",
+    title: "Backlog",
+    role: "backlog",
+    color: "#64748b",
+    sortOrder: 0,
+    wipLimit: null,
+    action: null,
+  },
+  {
+    id: "col-active",
+    projectId: "proj-1",
+    title: "In Progress",
+    role: "active",
+    color: "#4f8bff",
+    sortOrder: 1,
+    wipLimit: 1,
+    action: {
+      type: "shell_command",
+      command: "npm test",
+    },
+  },
+  {
+    id: "col-done",
+    projectId: "proj-1",
+    title: "Done",
+    role: "done",
+    color: "#2dd4bf",
+    sortOrder: 2,
+    wipLimit: null,
+    action: null,
+  },
+];
+
+const TASKS: ReadonlyArray<Task> = [
+  {
+    id: "task-1",
+    projectId: "proj-1",
+    columnId: "col-active",
+    stageRole: "active",
+    sortOrder: 0,
+    title: "Build Board",
+    description: "Implement lanes and list",
+    acceptanceCriteria: "All tests green",
+    priority: "high",
+    tags: ["ui"],
+    linkedFiles: ["src/ui/components/WorkView.tsx"],
+    assignee: null,
+    dueDate: null,
+    blocked: false,
+    blockerReason: null,
+    legacyColumnTitle: null,
+    legacyColumnRole: null,
+    checklist: [
+      {
+        id: "chk-1",
+        projectId: "proj-1",
+        taskId: "task-1",
+        text: "Wire keyboard move",
+        done: false,
+        sortOrder: 0,
+      },
+    ],
+    createdAt: "2026-12-15T19:00:00Z",
+    updatedAt: "2026-12-15T19:00:00Z",
+    archivedAt: null,
+  },
+  {
+    id: "task-2",
+    projectId: "proj-1",
+    columnId: "col-active",
+    stageRole: "active",
+    sortOrder: 1,
+    title: "Wire POD-02",
+    description: "",
+    acceptanceCriteria: "",
+    priority: "critical",
+    tags: [],
+    linkedFiles: [],
+    assignee: null,
+    dueDate: null,
+    blocked: true,
+    blockerReason: "Need modal",
+    legacyColumnTitle: null,
+    legacyColumnRole: null,
+    checklist: [],
+    createdAt: "2026-12-15T19:05:00Z",
+    updatedAt: "2026-12-15T19:05:00Z",
+    archivedAt: null,
+  },
+];
+
+const IDEAS: ReadonlyArray<Idea> = [
+  {
+    id: "idea-1",
+    projectId: "proj-1",
+    title: "Keyboard shortcuts overlay",
+    summary: "Quick reference for board navigation",
+    explorationNotes: "Check conflict with browser shortcuts",
+    status: "exploring",
+    priority: "medium",
+    tags: ["ux"],
+    pinned: true,
+    createdAt: "2026-12-15T18:00:00Z",
+    updatedAt: "2026-12-15T18:00:00Z",
+    archivedAt: null,
+  },
+];
+
+const TASK_DETAIL: TaskDetailData = {
+  task: TASKS[0]!,
+  stageRole: "active",
+  checklist: TASKS[0]!.checklist,
+  entityLinks: [],
+  activeRun: null,
+  runs: [
+    {
+      id: "run-9",
+      projectId: "proj-1",
+      sessionId: "sess-1",
+      taskId: "task-1",
+      status: "awaiting_review",
+      startedAt: "2026-12-15T19:10:00Z",
+      lastActivityAt: "2026-12-15T19:15:00Z",
+      completedAt: null,
+      summary: "Board implementation complete",
+      result: null,
+      error: null,
+      blockerReason: null,
+      touchedFiles: ["src/ui/components/WorkView.tsx"],
+      gitBranch: "feat/m6-2",
+      gitCommitSha: null,
+    },
+  ],
+  latestCheckpoint: {
+    id: "cp-1",
+    projectId: "proj-1",
+    sessionId: "sess-1",
+    taskId: "task-1",
+    runId: "run-9",
+    objective: "Implement WorkView",
+    currentState: "Tests written",
+    nextAction: "Run CI",
+    freshness: "fresh",
+    stalenessReasons: [],
+    gitBranch: "feat/m6-2",
+    gitHeadSha: "abcdef1",
+    createdAt: "2026-12-15T19:15:00Z",
+  },
+  gitLinks: [],
+};
+
+function createWorkClient() {
+  const spy = vi.fn(
+    async (name: string, _args?: Record<string, unknown>): Promise<unknown> => {
+      if (name === "project_open") {
+        const data: ProjectOverviewData = {
+          project: PROJECT,
+          columns: COLUMNS,
+          gitSnapshot: null,
+          counts: { tasks: TASKS.length, ideas: IDEAS.length, blockedTasks: 1 },
+          attention: {
+            blockedTasks: [],
+            awaitingReviewRuns: [],
+            proposedMemoryCount: 0,
+            proposedMemoryIds: [],
+            openConflictCount: 0,
+            openConflictIds: [],
+            attentionInstructions: [],
+          },
+        };
+        return data;
+      }
+      if (name === "task_search") return { total: TASKS.length, tasks: TASKS };
+      if (name === "idea_search") return { total: IDEAS.length, ideas: IDEAS };
+      if (name === "task_get") return TASK_DETAIL;
+      if (name === "ui_workflow_save_columns") return { columns: COLUMNS };
+      if (name === "ui_run_shell_action") {
+        return {
+          ok: true,
+          command: "npm test",
+          exitCode: 0,
+          timedOut: false,
+          durationMs: 120,
+          stdout: "All tests passed",
+          stderr: "",
+        };
+      }
+      return {};
+    },
+  );
+
+  const client: McpToolCaller = {
+    getHostMode: () => "aux_pane",
+    callTool: <T,>(name: string, args?: Record<string, unknown>) =>
+      spy(name, args) as Promise<T>,
+  };
+
+  return { client, spy };
+}
+
+describe("WorkView", () => {
+  it("renders WIP warning, toggles Lanes/List, and uses keyboard ArrowLeft/ArrowRight for task_move and ui_task_complete", async () => {
+    const { client, spy } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    expect(
+      await view.findByText("WIP limit exceeded (2/1)"),
+    ).toBeInTheDocument();
+
+    const card = view.getByRole("button", { name: "Task Build Board" });
+    card.focus();
+    // Move left (In Progress -> Backlog): uses task_move
+    fireEvent.keyDown(card, { key: "ArrowLeft" });
+    expect(spy).toHaveBeenCalledWith("task_move", {
+      projectId: "proj-1",
+      taskId: "task-1",
+      targetColumnId: "col-backlog",
+    });
+
+    // Move right (In Progress -> Done): uses human-only ui_task_complete
+    fireEvent.keyDown(card, { key: "ArrowRight" });
+    expect(spy).toHaveBeenCalledWith("ui_task_complete", {
+      projectId: "proj-1",
+      taskId: "task-1",
+      targetColumnId: "col-done",
+    });
+
+    // Switch to List view
+    await user.click(view.getByRole("button", { name: "List" }));
+    expect(view.getByRole("table", { name: "Tasks List" })).toBeInTheDocument();
+  });
+
+  it("enforces POD-02 mandatory reassignment on active column deletion and POD-03 role-change confirmation", async () => {
+    const { client, spy } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    await view.findByText("Build Board");
+    await user.click(view.getByRole("button", { name: "Manage Columns" }));
+
+    const dialog = view.getByRole("dialog", {
+      name: "Manage Workflow Columns",
+    });
+
+    // Delete "In Progress" which has 2 active tasks -> Save must be disabled until reassignToColumnId is chosen
+    await user.click(
+      within(dialog).getByRole("button", { name: "Delete In Progress" }),
+    );
+    const saveBtn = within(dialog).getByRole("button", {
+      name: "Save Columns",
+    });
+    expect(saveBtn).toBeDisabled();
+
+    await user.selectOptions(
+      within(dialog).getByLabelText("Reassign active tasks to"),
+      "col-backlog",
+    );
+    expect(saveBtn).toBeEnabled();
+
+    // Change Backlog role -> POD-03 requires explicit confirmation checkbox
+    await user.selectOptions(
+      within(dialog).getByLabelText("Column 1 role"),
+      "review",
+    );
+    expect(saveBtn).toBeDisabled();
+
+    await user.click(
+      within(dialog).getByLabelText(
+        /Confirm role change from backlog to review/,
+      ),
+    );
+    expect(saveBtn).toBeEnabled();
+
+    await user.click(saveBtn);
+    expect(spy).toHaveBeenCalledWith(
+      "ui_workflow_save_columns",
+      expect.objectContaining({
+        projectId: "proj-1",
+        deleteColumnIds: ["col-active"],
+        reassignToColumnId: "col-backlog",
+      }),
+    );
+  });
+
+  it("opens TaskDetailDrawer with History & Agent controls (ui_run_approve and ui_run_shell_action)", async () => {
+    const { client, spy } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    const card = await view.findByRole("button", { name: "Task Build Board" });
+    await user.click(card);
+
+    const drawer = await view.findByRole("dialog", { name: "Task Details" });
+    await user.click(
+      within(drawer).getByRole("tab", { name: "History & Agent" }),
+    );
+
+    expect(
+      await within(drawer).findByText("Implement WorkView"),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(drawer).getByRole("button", { name: "Run Shell Action" }),
+    );
+    expect(spy).toHaveBeenCalledWith("ui_run_shell_action", {
+      projectId: "proj-1",
+      taskId: "task-1",
+    });
+    expect(
+      await within(drawer).findByText("All tests passed"),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(drawer).getByRole("button", { name: "Approve Run" }),
+    );
+    expect(spy).toHaveBeenCalledWith("ui_run_approve", {
+      projectId: "proj-1",
+      runId: "run-9",
+      allowDone: false,
+    });
+  });
+
+  it("supports Ideas Library capture and one-click idea_promote", async () => {
+    const { client, spy } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    await view.findByText("Build Board");
+    await user.click(view.getByRole("button", { name: /Ideas/i }));
+
+    expect(
+      await view.findByText("Keyboard shortcuts overlay"),
+    ).toBeInTheDocument();
+
+    await user.type(
+      view.getByPlaceholderText("Capture a new idea..."),
+      "Add theme presets",
+    );
+    await user.click(view.getByRole("button", { name: "+ Capture Idea" }));
+    expect(spy).toHaveBeenCalledWith("idea_capture", {
+      projectId: "proj-1",
+      title: "Add theme presets",
+    });
+
+    await user.click(view.getByRole("button", { name: "Promote" }));
+    expect(spy).toHaveBeenCalledWith(
+      "idea_promote",
+      expect.objectContaining({
+        projectId: "proj-1",
+        ideaId: "idea-1",
+      }),
+    );
+  });
+});

@@ -2,6 +2,8 @@ import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultMcpClient, type McpToolCaller } from "../services/mcpClient";
 import { useProjectSync } from "../hooks/useProjectSync";
+import { OverviewView, type TaskDrawerTab } from "../components/OverviewView";
+import { WorkView } from "../components/WorkView";
 
 export type AppTab = "overview" | "work" | "memory" | "chat";
 
@@ -42,6 +44,10 @@ export function AppShell({
 }: AppShellProps): React.ReactElement {
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [pendingTaskTarget, setPendingTaskTarget] = useState<{
+    readonly taskId: string;
+    readonly tab: TaskDrawerTab;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [captureTitle, setCaptureTitle] = useState("");
   const [captureSubmitting, setCaptureSubmitting] = useState(false);
@@ -273,6 +279,26 @@ export function AppShell({
                 Create or open a project via MCP to begin.
               </p>
             </div>
+          ) : activeTab === "overview" ? (
+            <OverviewView
+              client={client}
+              project={activeProject}
+              onOpenTask={(taskId, initialTab = "details") => {
+                setPendingTaskTarget({ taskId, tab: initialTab });
+                setActiveTab("work");
+              }}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+            />
+          ) : activeTab === "work" ? (
+            <WorkView
+              client={client}
+              project={activeProject}
+              initialTaskId={pendingTaskTarget?.taskId ?? null}
+              initialTaskTab={pendingTaskTarget?.tab ?? "details"}
+              onClearInitialTask={() => setPendingTaskTarget(null)}
+              onProjectMutated={refresh}
+              onNotify={showToast}
+            />
           ) : (
             <div className="glass-panel">
               <h2 style={{ margin: "0 0 8px", fontSize: 15 }}>
@@ -280,10 +306,6 @@ export function AppShell({
                 {activeProject.name}
               </h2>
               <p style={{ margin: 0, color: "var(--text-muted)" }}>
-                {activeTab === "overview" &&
-                  "Project health, attention queue, and timeline."}
-                {activeTab === "work" &&
-                  "Kanban board lanes, list view, and ideas library."}
                 {activeTab === "memory" &&
                   "7-theme project memory, revisions, and governance."}
                 {activeTab === "chat" &&
