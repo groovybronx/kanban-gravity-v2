@@ -398,6 +398,9 @@ describe("M3 End-to-End Acceptance Suite (#8, #9, #11, #12)", () => {
       "Implement validation middleware",
     );
 
+    // Service-level coverage only: startSession does not yet compose freshness
+    // warnings into its resume response, so integrated resume verification is
+    // pending. This asserts the validator's output for the inherited checkpoint.
     const freshness = await env.checkpointFreshnessService.validateCheckpoint(
       project.id,
       sessionB.inheritedCheckpoint!.id,
@@ -418,6 +421,15 @@ describe("M3 End-to-End Acceptance Suite (#8, #9, #11, #12)", () => {
       (i) => i.entityType === "memory" && i.entityId === mem.entry.id,
     );
     expect(memItem?.revisionNumber).toBe(2);
+
+    // Agent B must actually receive the revised content, not just the revision label.
+    const memBundleItem = assembled.bundle.items.find(
+      (i) => i.entityType === "memory" && i.entityId === mem.entry.id,
+    );
+    expect(memBundleItem?.serializedContent).toContain(
+      "Requires strict schema validation",
+    );
+    expect(memBundleItem?.contentHash).toBe(memItem?.contentHash);
   });
 
   it("Acceptance #11: privileged operations cannot bypass authorization via direct service calls, forged principals, or advisory metadata", async () => {
@@ -652,6 +664,9 @@ describe("M3 End-to-End Acceptance Suite (#8, #9, #11, #12)", () => {
     );
 
     // 3. session_checkpoint -> agent_reported_reference event
+    // The checkpoint itself records the agent-reported reference event; no
+    // separate manual write is made here so the assertions below verify the
+    // checkpoint's own attribution output.
     await env.sessionService.checkpoint(project.id, {
       sessionId: started.session.id,
       runId: started.run!.id,
@@ -660,17 +675,6 @@ describe("M3 End-to-End Acceptance Suite (#8, #9, #11, #12)", () => {
       memoryRefs: [{ entryId: refMem.entry.id, revisionNumber: 1 }],
       nextAction: "Complete audit",
     });
-    const reportedEvent =
-      await env.contextAssembler.recordAgentReportedReferences(project.id, {
-        sessionId: started.session.id,
-        runId: started.run!.id,
-        snapshotId: assembled.snapshot.id,
-        toolName: "session_checkpoint",
-        agentReportedUsedIds: [refMem.entry.id],
-      });
-    expect(reportedEvent.attributionConfidence).toBe(
-      "agent_reported_reference",
-    );
 
     // 4. Audit inspection directly from DB tables verifies zero conflation
     const audit = env.contextAssembler.getContextAuditTrail(project.id, {
@@ -678,7 +682,24 @@ describe("M3 End-to-End Acceptance Suite (#8, #9, #11, #12)", () => {
     });
     expect(audit.snapshots).toHaveLength(1);
     expect(audit.systemObservedRetrievals).toHaveLength(1);
-    expect(audit.agentReportedReferences.length).toBeGreaterThanOrEqual(1);
+    expect(audit.agentReportedReferences).toHaveLength(1);
+
+    // System-observed event: retrieved IDs only, no reported IDs.
+    expect(audit.systemObservedRetrievals[0]!.returnedEntityIds).toEqual(
+      queryRes.items.map((item) => item.id),
+    );
+    expect(audit.systemObservedRetrievals[0]!.agentReportedUsedIds).toEqual(
+      [],
+    );
+
+    // Agent-reported event from checkpoint: reported IDs only, no returned IDs.
+    expect(audit.agentReportedReferences[0]!.agentReportedUsedIds).toEqual([
+      refMem.entry.id,
+    ]);
+    expect(audit.agentReportedReferences[0]!.returnedEntityIds).toEqual([]);
+    expect(audit.agentReportedReferences[0]!.sessionId).toBe(
+      started.session.id,
+    );
 
     // 5. SQLite integrity_check & foreign_key_check are completely clean
     const integrity = env.txManager.runReadOnly((db) => {
