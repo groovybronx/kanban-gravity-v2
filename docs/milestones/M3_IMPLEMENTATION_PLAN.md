@@ -249,7 +249,7 @@ M3 is complete only when all of the following are true:
 - [x] Authorization is enforced server-side and tested against direct-call bypasses (`AuthorizationService` + `ActionRunnerService` + `authorizationService.test.ts` + `actionRunner.test.ts` + `m3Acceptance.test.ts`).
 - [x] GitService is read-only and workspace-confined (`GitService` + `gitAndCheckpointFreshness.test.ts`).
 - [x] Acceptance criteria #8, #9, #11, and #12 map to passing automated tests and documented evidence ([M3_WALKTHROUGH.md](./M3_WALKTHROUGH.md)).
-- [x] Required CI checks (`typecheck`, `build`, `test`) pass locally (`17/17` files, `104/104` tests); final PR CI verification runs on push.
+- [ ] Required CI checks (`typecheck`, `build`, `test`) pass on the final PR head. Local results (implementation evidence only, not sign-off): `17/17` files, `104/104` tests.
 - [x] ROADMAP and milestone walkthrough reflect actual merged status and remaining limitations ([M3_WALKTHROUGH.md](./M3_WALKTHROUGH.md)).
 
 ## 8. Open risks
