@@ -423,7 +423,8 @@ async function main() {
     // Terminate childA so only childB remains live
     await terminateChild(childA);
 
-    // Scenario D5-2: Real OS PID-reuse mismatch (live childB.pid paired with exited childA start identity)
+    // Scenario D5-2S: SUPPLEMENTAL synthetic identity mismatch (live childB.pid paired with exited
+    // childA start identity). This is not genuine PID reuse; genuine reuse remains unverified.
     insertRun.run(
       "run-d5-2",
       "boot-owner-a",
@@ -601,7 +602,8 @@ async function main() {
       },
       platformLimitations: [
         "macOS `ps -o lstart=` has 1-second timestamp resolution; same-second PID reuse is not distinguishable via lstart alone (mitigated in practice by sequential PID_MAX=99999 allocation).",
-        "Linux `/proc/<pid>/stat` field 22 uses monotonic clock ticks since boot (verified via parser/adapter unit tests; native Linux runtime execution runs in GitHub Actions Linux CI).",
+        "Linux `/proc/<pid>/stat` field 22 uses monotonic clock ticks since boot (verified via parser/adapter unit tests with mocked process data only; this harness did not execute the Linux branch against real processes, and Linux CI does not run it).",
+        "Genuine OS PID reuse is NOT verified: scenario D5-2S is a supplemental synthetic identity mismatch, not kernel PID reuse.",
         "Windows process-start identity is not yet verified on a Windows runner and intentionally fails closed (`indeterminate_fail_closed`).",
         "Restricted macOS sandboxes that block `/bin/ps` fail closed (`darwin_ps_failed:EPERM`) rather than falsely declaring live owners dead.",
       ],

@@ -62,7 +62,7 @@ Obtain explicit Product Owner approval after TU-1.
 
 Complete the deferred real-runtime test for PID reuse with differing process-start identity. The process-liveness implementation must use an identity stronger than PID alone (for example, PID plus OS process start identity where supported), and must fail closed when identity cannot be established.
 
-**Exit:** Reproducible D5 report, platform scope, limitations, and tests committed. A live owner must never be declared dead solely from lease expiry.
+**Exit:** Reproducible D5 report, platform scope, limitations, and tests committed. A live owner must never be declared dead solely from lease expiry. Gate closure additionally requires an observed kernel PID reuse with a distinct start identity (synthetic metadata mismatch does not qualify), unless the acceptance criterion is explicitly changed by Product Owner decision.
 
 ### Gate G0-D — Product decisions and retention
 
@@ -71,7 +71,7 @@ Obtain explicit Product Owner decisions for:
 - **POD-08:** default supervision profile;
 - **POD-12:** retention/archival policy for temporary context snapshots, retrieval payloads, idempotency keys, and raw shell output.
 
-Until approved, implement no destructive retention job and do not silently assume a default policy. Permanent `TimelineEvent` history and `MemoryRevision` lineage must not be pruned by operational retention.
+Approval of POD-12 Option A does not lift the pruning hold: implement no destructive retention job until `TU-4` validates concrete thresholds and the Product Owner explicitly selects them; do not silently assume a default policy. Permanent `TimelineEvent` history and `MemoryRevision` lineage must not be pruned by operational retention.
 
 ## 4. Proposed implementation phases
 
@@ -213,7 +213,7 @@ Until approved, implement no destructive retention job and do not silently assum
 | -------------------- | --------------------------------------------------------------------------------------------- |
 | Migration/storage    | Fresh install, M2 upgrade, FK constraints, rollback, corruption/failure path                  |
 | Session lifecycle    | Start, checkpoint, pause, blocked, awaiting review, end, failed                               |
-| Ownership            | Heartbeat, lease expiry, fencing, stale owner, two live sibling processes                     |
+| Ownership            | Heartbeat, lease expiry, fencing, stale owner, two live sibling processes, same-millisecond renewal vs. recovery ordering (monotonic `heartbeat_seq`) |
 | Process identity     | PID reuse with changed process-start identity (TU-2 D5), unavailable identity fail-closed     |
 | Recovery             | Process restart, confirmed dead owner, live owner protection, retry parent linkage            |
 | Checkpoint freshness | Git HEAD/path drift, task drift, memory revision drift, fresh checkpoint                      |
@@ -240,7 +240,7 @@ M3 is complete only when all of the following are true:
 
 - [x] G0-A TU-1 evidence is recorded ([TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md); runtime host probe remains pending, so unverified privileged capabilities stay blocked).
 - [ ] G0-B POD-09 decision and privileged-channel trust model are documented; unsupported privileged actions remain blocked (fail-closed blocked posture documented in M3-0; PO approval for enabling a privileged channel remains gated on disposable host runtime probe).
-- [x] G0-C TU-2 D5 is tested and documented ([D5_PROCESS_IDENTITY_REPORT.md](../../experiments/tu-2/D5_PROCESS_IDENTITY_REPORT.md), `5/5` empirical scenarios + `13/13` unit tests; `win32` intentionally fail-closed).
+- [ ] G0-C TU-2 D5 genuine PID-reuse verification is OPEN (only synthetic `D5-2S` evidence so far; documented in [D5_PROCESS_IDENTITY_REPORT.md](../../experiments/tu-2/D5_PROCESS_IDENTITY_REPORT.md), `5/5` harness scenarios incl. synthetic `D5-2S`; genuine reuse unverified; `win32` intentionally fail-closed).
 - [x] G0-D POD-08 (`Option A`) and POD-12 (`Option A`, non-destructive default in M3) are approved (`2026-12-15`).
 - [ ] M3 schemas, migration, repositories, and services are implemented and tested.
 - [ ] Session resume detects workspace, task, and memory drift.
@@ -259,7 +259,8 @@ M3 is complete only when all of the following are true:
 | Antigravity does not provide a trustworthy human identity channel | Keep sensitive operations blocked; do not weaken the trust model                       |
 | Process identity cannot be established on a platform              | Fail closed for automatic interruption/recovery on that platform; document limitation  |
 | Token estimator differs from host tokenizer                       | State estimator contract and test conservatively; do not claim exact host token counts |
-| Context snapshots grow without a retention decision               | Preserve data; defer destructive pruning until POD-12 is approved                      |
+| Context snapshots grow without a retention decision               | Preserve data; defer destructive pruning until `TU-4` validates thresholds and the PO selects them (POD-12 Option A approval alone is not sufficient)                      |
 | Existing roadmap/ADR status is inconsistent                       | Reconcile documents before marking milestone status complete                           |
 
 ---
+s
