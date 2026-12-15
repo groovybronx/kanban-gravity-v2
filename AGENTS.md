@@ -79,3 +79,4 @@ Use this index to locate the authoritative document for any question before plan
 3. **Keep Governance Honest:** Never claim an untested limit as validated (for example, `TU-2` `D5` OS PID reuse remains `NOT_TESTED` until explicitly designed and verified in M3).
 4. **Keep Documentation Synchronized:** When a milestone completes, a `POD-*` is approved, or a `TU-*` probe finishes, update [ROADMAP.md](./ROADMAP.md) and the affected `docs/governance/` records in the same PR.
 5. **Persist Milestone Plans & Walkthroughs:** Store every approved implementation plan and completed walkthrough in the repository under `docs/milestones/` (`docs/milestones/M<N>_IMPLEMENTATION_PLAN.md` and `docs/milestones/M<N>_WALKTHROUGH.md`) using project-relative links, and include them in the milestone PR.
+6. **Git and github interaction** use the `permissioned-github` skill to ensure proper git and github interaction and avoid restriction due to `antigravity` environment limitation.
