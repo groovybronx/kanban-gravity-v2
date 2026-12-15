@@ -265,7 +265,10 @@ describe("M3 Phase 1 — Schemas, Migration 0003, and Storage Repositories", () 
       });
 
       // Step 2: Upgrade to M3
-      const m3Runner = new MigrationRunner(env.txManager, ALL_MIGRATIONS);
+      const m3Runner = new MigrationRunner(
+        env.txManager,
+        ALL_MIGRATIONS.slice(0, 3),
+      );
       const upgrade = await m3Runner.run({ backupDir });
       expect(upgrade.applied.map((m) => m.version)).toEqual([3]);
       expect(upgrade.backupPath).not.toBeNull();

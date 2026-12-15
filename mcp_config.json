@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "kanban-gravity-v2": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/kanban-mcp.mjs",
+        "--data_dir=${PLUGIN_DATA}"
+      ]
+    }
+  }
+}
