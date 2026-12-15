@@ -90,7 +90,7 @@ export function interpretPickerProcess(
     };
   }
 
-  const stdout = proc.stdout.trim();
+  const stdout = proc.stdout.replace(/(?:\r?\n)+$/, "");
   const stderr = proc.stderr.trim();
 
   if (platform === "darwin") {
@@ -104,7 +104,7 @@ export function interpretPickerProcess(
       };
     }
   } else if (platform === "linux") {
-    if (proc.status === 1 && stdout === "") {
+    if (proc.status === 1 && stdout === "" && stderr === "") {
       return {
         supported: true,
         cancelled: true,
@@ -153,7 +153,7 @@ export function validateWorkspaceDirectory(
   if (candidatePath.trim() === "") {
     return { valid: false, path: null, code: "EMPTY_PATH" };
   }
-  const resolved = path.resolve(candidatePath.trim());
+  const resolved = path.resolve(candidatePath);
   try {
     const stat = fs.statSync(resolved);
     if (!stat.isDirectory()) {
@@ -213,7 +213,9 @@ function escapeAppleScriptString(value: string): string {
 }
 
 function escapePowerShellSingleQuoted(value: string): string {
-  return value.replaceAll("'", "''");
+  return value
+    .replace(/[\r\n]+/g, " ")
+    .replace(/['\u2018\u2019\u201A\u201B]/g, "''");
 }
 
 /**
@@ -268,6 +270,7 @@ export async function pickWorkspaceDirectory(
   if (platform === "win32") {
     const safePrompt = escapePowerShellSingleQuoted(prompt);
     const script = [
+      "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
       "Add-Type -AssemblyName System.Windows.Forms",
       "$dialog = New-Object System.Windows.Forms.FolderBrowserDialog",
       `$dialog.Description = '${safePrompt}'`,

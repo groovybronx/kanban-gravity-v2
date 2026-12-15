@@ -778,9 +778,9 @@ export function registerModelTools(
         detail: z.enum(["index", "entry"]).optional(),
         includeRevisions: z.boolean().optional(),
         includeConflicts: z.boolean().optional(),
-        limit: z.number().int().min(1).max(100).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
         offset: z.number().int().min(0).optional(),
-        tokenBudget: z.number().int().min(200).max(64000).optional(),
+        tokenBudget: z.number().int().min(200).max(50000).optional(),
         sessionId: z.string().min(1).optional(),
         runId: z.string().min(1).optional(),
         snapshotId: z.string().min(1).optional(),
@@ -798,7 +798,6 @@ export function registerModelTools(
           reliabilities: args.reliabilities,
           includeObserved: args.includeObserved,
           taskId: args.taskId,
-          affectedPath: args.affectedPaths?.[0],
           affectedPaths: args.affectedPaths,
           tags: args.tags,
           detail: args.detail,
@@ -946,10 +945,13 @@ export function registerModelTools(
       runToolSafely(() => {
         const projectId = resolveProjectId(runtime, args.projectId);
         if (args.search !== undefined) {
+          const pageLimit = args.limit ?? 50;
+          const pageOffset = args.cursor !== undefined ? 0 : (args.offset ?? 0);
+          const fetchCap = Math.min(1000, pageOffset + pageLimit + 200);
           const matched = runtime.timelineService.searchEvents(
             projectId,
             args.search,
-            args.limit ?? 50,
+            fetchCap,
           );
           const filtered = matched.filter((event) => {
             if (
@@ -982,9 +984,28 @@ export function registerModelTools(
             ) {
               return false;
             }
+            if (args.cursor !== undefined) {
+              if (
+                event.createdAt > args.cursor.createdAt ||
+                (event.createdAt === args.cursor.createdAt &&
+                  event.id >= args.cursor.id)
+              ) {
+                return false;
+              }
+            }
             return true;
           });
-          return { items: filtered, nextCursor: null };
+          const sliced = filtered.slice(pageOffset, pageOffset + pageLimit + 1);
+          const hasMore = sliced.length > pageLimit;
+          const items = hasMore ? sliced.slice(0, pageLimit) : sliced;
+          const last = items[items.length - 1];
+          return {
+            items,
+            nextCursor:
+              hasMore && last !== undefined
+                ? { createdAt: last.createdAt, id: last.id }
+                : null,
+          };
         }
         return runtime.timelineService.listEvents(projectId, {
           category: args.category,
@@ -1291,10 +1312,13 @@ export function registerModelTools(
           offset: args.offset,
         });
         if (args.includeInstructions === true) {
+          if (readResult.conversation === null) {
+            return { ...readResult, instructions: [] };
+          }
           const instructions = runtime.conversationService.listInstructions(
             projectId,
             {
-              conversationId: readResult.conversation?.id,
+              conversationId: readResult.conversation.id,
               states: args.instructionStates,
               limit: args.limit ?? 100,
             },

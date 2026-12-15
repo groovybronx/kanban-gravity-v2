@@ -207,26 +207,51 @@ export class IdeaService {
       let nextStatus: Idea["status"] = existing.status;
       let nextArchivedAt: string | null = existing.archivedAt;
 
-      if (input.status !== undefined) {
-        if (input.status === "promoted" && existing.status !== "promoted") {
+      if (input.status !== undefined && input.archived !== undefined) {
+        if ((input.status === "archived") !== input.archived) {
           throw new ValidationError(
-            'Idea status cannot be set to "promoted" directly; use idea_promote instead.',
-            { ideaId, status: input.status },
+            `Conflicting status ("${input.status}") and archived (${String(input.archived)}) flags.`,
+            { ideaId, status: input.status, archived: input.archived },
           );
         }
-        if (input.status === "archived") {
+      }
+
+      const hasDerivedTasks = this.ideaRepo.hasDerivedTasks(
+        db,
+        projectId,
+        ideaId,
+      );
+
+      if (input.status !== undefined) {
+        if (input.status === "promoted" && existing.status !== "promoted") {
+          if (existing.status === "archived" && hasDerivedTasks) {
+            nextStatus = "promoted";
+            nextArchivedAt = null;
+          } else {
+            throw new ValidationError(
+              'Idea status cannot be set to "promoted" directly; use idea_promote instead.',
+              { ideaId, status: input.status },
+            );
+          }
+        } else if (input.status === "archived") {
           nextStatus = "archived";
           nextArchivedAt = existing.archivedAt ?? now;
         } else {
+          if (existing.status === "promoted" || hasDerivedTasks) {
+            throw new ValidationError(
+              `Promoted idea "${ideaId}" cannot be demoted to "${input.status}".`,
+              { ideaId, currentStatus: existing.status, status: input.status },
+            );
+          }
           nextStatus = input.status;
           nextArchivedAt = null;
         }
       } else if (input.archived === true) {
         nextStatus = "archived";
-        nextArchivedAt = now;
+        nextArchivedAt = existing.archivedAt ?? now;
       } else if (input.archived === false && existing.status === "archived") {
         nextArchivedAt = null;
-        if (this.ideaRepo.hasDerivedTasks(db, projectId, ideaId)) {
+        if (hasDerivedTasks) {
           nextStatus = "promoted";
         } else if (nextExplorationNotes.trim().length > 0) {
           nextStatus = "exploring";
@@ -255,16 +280,20 @@ export class IdeaService {
         archivedAt: nextArchivedAt,
       };
 
+      const archivedNow =
+        existing.status !== "archived" && nextStatus === "archived";
+      const restoredNow =
+        existing.status === "archived" && nextStatus !== "archived";
+
       this.ideaRepo.update(db, updated);
       this.timelineService.recordInTx(db, {
         projectId,
         category: "idea",
-        eventType:
-          input.archived === true
-            ? "IdeaArchived"
-            : input.archived === false
-              ? "IdeaRestored"
-              : "IdeaUpdated",
+        eventType: archivedNow
+          ? "IdeaArchived"
+          : restoredNow
+            ? "IdeaRestored"
+            : "IdeaUpdated",
         significance: "normal",
         actorType: input.actorType,
         actorId: input.actorId,

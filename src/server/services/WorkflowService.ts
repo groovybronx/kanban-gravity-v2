@@ -356,24 +356,36 @@ export class WorkflowService {
         readonly roleChanged: boolean;
       }> = [];
       const updatedMap = new Map<string, WorkflowColumn>(existingById);
+      const seenIds = new Set<string>();
 
       for (const [idx, colSpec] of rawInput.columns.entries()) {
-        if (colSpec.id !== undefined && deleteIdSet.has(colSpec.id)) {
-          throw new ValidationError(
-            `Column "${colSpec.id}" cannot be both updated and deleted in the same save.`,
-            { columnId: colSpec.id },
-          );
+        if (colSpec.id !== undefined) {
+          if (seenIds.has(colSpec.id)) {
+            throw new ValidationError(
+              `Duplicate column ID "${colSpec.id}" in saveColumns request.`,
+              { columnId: colSpec.id },
+            );
+          }
+          seenIds.add(colSpec.id);
+          if (deleteIdSet.has(colSpec.id)) {
+            throw new ValidationError(
+              `Column "${colSpec.id}" cannot be both updated and deleted in the same save.`,
+              { columnId: colSpec.id },
+            );
+          }
         }
 
-        if (colSpec.id !== undefined && existingById.has(colSpec.id)) {
-          const existing = existingById.get(colSpec.id)!;
+        if (colSpec.id !== undefined) {
+          const existing =
+            existingById.get(colSpec.id) ??
+            this.workflowRepo.requireById(db, projectId, colSpec.id);
           const validated = parseInput(
             UpdateWorkflowColumnInputSchema,
             {
               title: colSpec.title,
               role: colSpec.role,
               color: colSpec.color,
-              sortOrder: colSpec.sortOrder ?? idx,
+              sortOrder: colSpec.sortOrder,
               wipLimit: colSpec.wipLimit,
               action: colSpec.action,
               confirmRoleChange: colSpec.confirmRoleChange ?? false,

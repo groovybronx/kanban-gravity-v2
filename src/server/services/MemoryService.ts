@@ -1364,9 +1364,9 @@ export class MemoryService {
           );
         }
         const entry = this.memoryRepo.requireById(db, projectId, input.entryId);
-        if (entry.status !== "active" && entry.status !== "proposed") {
+        if (entry.status !== "active") {
           throw new InvalidMemoryStateError(
-            `Cannot deprecate memory "${entry.id}" in status "${entry.status}".`,
+            `Only active memory entries can be deprecated (current: "${entry.status}"). Use "reject" for proposed drafts.`,
             { entryId: entry.id, status: entry.status },
           );
         }
@@ -1708,6 +1708,14 @@ export class MemoryService {
   } {
     return this.txManager.runReadOnly((db) => {
       this.projectRepo.requireById(db, projectId);
+      const countRow = db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM memory_entries
+           WHERE project_id = ? AND status = 'proposed';`,
+        )
+        .get(projectId) as { cnt?: number } | undefined;
+      const proposedCount =
+        typeof countRow?.cnt === "number" ? countRow.cnt : 0;
       const proposed = this.memoryRepo.listEntries(db, projectId, {
         statuses: ["proposed"],
         limit: 100,
@@ -1718,7 +1726,7 @@ export class MemoryService {
         "open",
       );
       return {
-        proposedCount: proposed.length,
+        proposedCount,
         openConflictCount: openConflicts.length,
         proposedEntryIds: proposed.map((e) => e.id),
         openConflictIds: openConflicts.map((c) => c.id),

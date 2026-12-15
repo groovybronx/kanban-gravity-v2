@@ -79,9 +79,11 @@ export class MemoryRetrievalService {
           projectId,
           entry.id,
         );
-        const conflicts = this.memoryRepo
-          .listConflicts(db, projectId, "open")
-          .filter((c) => c.entryAId === entry.id || c.entryBId === entry.id);
+        const conflicts = input.includeConflicts
+          ? this.memoryRepo
+              .listConflicts(db, projectId, "open")
+              .filter((c) => c.entryAId === entry.id || c.entryBId === entry.id)
+          : [];
         const facets = extractPayloadFacets(entry.themeId, entry.payload);
         const latestRev = revisions[revisions.length - 1];
         const fullItem: MemoryFullItem = {
@@ -155,13 +157,14 @@ export class MemoryRetrievalService {
 
       const explicitReliabilities = input.reliabilities;
 
+      const candidateLimit = Math.max(500, input.offset + input.limit + 100);
       let scoredCandidates: Array<{ entry: MemoryEntry; score: number }>;
       if (input.query && input.query.trim().length > 0) {
         const ftsHits = this.memoryRepo.searchFts(db, projectId, input.query, {
           themes: input.themes,
           statuses,
           reliabilities: explicitReliabilities,
-          limit: 100,
+          limit: candidateLimit,
         });
         scoredCandidates = ftsHits.map((hit) => ({
           entry: hit.entry,
@@ -174,7 +177,7 @@ export class MemoryRetrievalService {
           reliabilities: explicitReliabilities,
           canonicalKey: input.canonicalKey,
           pinned: input.pinned,
-          limit: 100,
+          limit: candidateLimit,
         });
         scoredCandidates = listed.map((entry, idx) => ({
           entry,

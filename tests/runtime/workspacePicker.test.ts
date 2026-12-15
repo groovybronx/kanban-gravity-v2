@@ -184,6 +184,25 @@ describe("TU-3 Workspace Picker Adapter & Directory Validation", () => {
         reason: null,
       });
 
+      const linuxDisplayError: PickerProcessRunner = async () => ({
+        status: 1,
+        stdout: "",
+        stderr: "Gtk-WARNING **: cannot open display: :99",
+      });
+      expect(
+        await pickWorkspaceDirectory({
+          platform: "linux",
+          env: { DISPLAY: ":99" },
+          runner: linuxDisplayError,
+        }),
+      ).toEqual({
+        supported: false,
+        cancelled: false,
+        fallbackRequired: true,
+        path: null,
+        reason: "picker_failed:exit_1",
+      });
+
       const doubleMissing: PickerProcessRunner = async () => {
         const err = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
         return { status: null, stdout: "", stderr: "", error: err };
@@ -203,15 +222,22 @@ describe("TU-3 Workspace Picker Adapter & Directory Validation", () => {
       });
     });
 
-    it("handles win32 PowerShell success and empty-stdout cancel", async () => {
+    it("handles win32 PowerShell UTF-8 encoding, Unicode smart-quote escaping, and empty-stdout cancel", async () => {
       const winOk: PickerProcessRunner = async (cmd, args) => {
         expect(cmd).toBe("powershell");
         expect(args).toContain("-STA");
+        const script = args[args.length - 1] ?? "";
+        expect(script).toContain(
+          "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+        );
+        expect(script).not.toContain("\u2019");
+        expect(script).toContain("Select ''My'' Folder");
         return { status: 0, stdout: "/tmp/win-workspace\r\n", stderr: "" };
       };
       const res = await pickWorkspaceDirectory({
         platform: "win32",
         env: {},
+        prompt: "Select \u2018My\u2019 Folder",
         runner: winOk,
       });
       expect(res.supported).toBe(true);

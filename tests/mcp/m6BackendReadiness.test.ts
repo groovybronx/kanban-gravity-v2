@@ -686,4 +686,197 @@ describe("M6-0 — Backend UI-Readiness & TU-3 MCP Contracts", () => {
       }
     }
   });
+
+  it("enforces Qodo PR #24 review invariants (empty chat instructions, task thread taskId, workflow ID/sortOrder, memory deprecate/multi-path)", async () => {
+    const h = await createHarness();
+    const { project, columns } = parseResult<{
+      project: { id: string };
+      columns: Array<{
+        id: string;
+        title: string;
+        role: string;
+        sortOrder: number;
+      }>;
+    }>(
+      (await h.client.callTool({
+        name: "ui_project_create",
+        arguments: {
+          name: "Review Hardening",
+          slug: "review-hardening",
+          keyPrefix: "REV",
+        },
+      })) as CallToolResult,
+    );
+    const projectId = project.id;
+    const task1 = parseResult<{ task: { id: string } }>(
+      (await h.client.callTool({
+        name: "task_create",
+        arguments: { projectId, title: "Task One" },
+      })) as CallToolResult,
+    ).task;
+    const task2 = parseResult<{ task: { id: string } }>(
+      (await h.client.callTool({
+        name: "task_create",
+        arguments: { projectId, title: "Task Two" },
+      })) as CallToolResult,
+    ).task;
+
+    // #2: task-scoped queueInstruction derives taskId automatically
+    const queuedTaskInst = parseResult<{
+      instruction: {
+        id: string;
+        conversationId: string;
+        taskId: string | null;
+      };
+    }>(
+      (await h.client.callTool({
+        name: "ui_instruction_queue",
+        arguments: {
+          projectId,
+          scopeType: "task",
+          scopeId: task1.id,
+          content: "Focus on Task One",
+        },
+      })) as CallToolResult,
+    ).instruction;
+    expect(queuedTaskInst.taskId).toBe(task1.id);
+
+    // #1: empty scope with includeInstructions: true returns [] (not project-wide instructions)
+    const emptyThread = parseResult<{
+      conversation: null;
+      instructions: Array<{ id: string }>;
+    }>(
+      (await h.client.callTool({
+        name: "conversation_read",
+        arguments: {
+          projectId,
+          scopeType: "task",
+          scopeId: task2.id,
+          includeInstructions: true,
+        },
+      })) as CallToolResult,
+    );
+    expect(emptyThread.conversation).toBeNull();
+    expect(emptyThread.instructions).toEqual([]);
+
+    // #7: queueDispatch: false with conversationId posts into that task thread
+    const humanPost = parseResult<{
+      conversation: { id: string; scopeType: string; scopeId: string | null };
+      instruction: null;
+    }>(
+      (await h.client.callTool({
+        name: "ui_instruction_queue",
+        arguments: {
+          projectId,
+          conversationId: queuedTaskInst.conversationId,
+          content: "Human note on Task One",
+          queueDispatch: false,
+        },
+      })) as CallToolResult,
+    );
+    expect(humanPost.conversation.id).toBe(queuedTaskInst.conversationId);
+    expect(humanPost.conversation.scopeType).toBe("task");
+    expect(humanPost.instruction).toBeNull();
+
+    // #8: non-project scope without scopeId is rejected
+    const missingScopeId = (await h.client.callTool({
+      name: "ui_instruction_queue",
+      arguments: {
+        projectId,
+        scopeType: "task",
+        content: "Orphan thread attempt",
+      },
+    })) as CallToolResult;
+    expect(missingScopeId.isError).toBe(true);
+
+    // #9, #10, #11: unknown column ID rejected, duplicate ID rejected, partial update preserves sortOrder
+    const unknownCol = (await h.client.callTool({
+      name: "ui_workflow_save_columns",
+      arguments: {
+        projectId,
+        columns: [{ id: "col_nonexistent", title: "Ghost", role: "active" }],
+      },
+    })) as CallToolResult;
+    expect(unknownCol.isError).toBe(true);
+
+    const reviewCol = columns.find((c) => c.role === "review")!;
+    const dupCol = (await h.client.callTool({
+      name: "ui_workflow_save_columns",
+      arguments: {
+        projectId,
+        columns: [
+          { id: reviewCol.id, title: "Rev A", role: "review" },
+          { id: reviewCol.id, title: "Rev B", role: "review" },
+        ],
+      },
+    })) as CallToolResult;
+    expect(dupCol.isError).toBe(true);
+
+    const partialRename = parseResult<{
+      columns: Array<{ id: string; title: string; sortOrder: number }>;
+    }>(
+      (await h.client.callTool({
+        name: "ui_workflow_save_columns",
+        arguments: {
+          projectId,
+          columns: [{ id: reviewCol.id, title: "Code Review", role: "review" }],
+        },
+      })) as CallToolResult,
+    );
+    expect(
+      partialRename.columns.find((c) => c.id === reviewCol.id)?.sortOrder,
+    ).toBe(reviewCol.sortOrder);
+
+    // #14 & #17: proposed memory cannot be deprecated (must use reject), and multi-path filter matches second path
+    const prop = parseResult<{ entry: { id: string } }>(
+      (await h.client.callTool({
+        name: "memory_propose",
+        arguments: {
+          projectId,
+          themeId: "architecture",
+          canonicalKey: "multi-path-key",
+          title: "Multi-path architecture note",
+          payload: {
+            component: "ui",
+            decision: "Keep views modular",
+            alternativesConsidered: [],
+            tradeoffs: [],
+            constraints: [],
+            affectedPaths: ["src/ui/shell.tsx"],
+          },
+          provenance: {
+            sourceType: "manual",
+            sourceId: "test",
+            evidencePaths: ["src/ui/shell.tsx"],
+          },
+        },
+      })) as CallToolResult,
+    );
+    const badDeprecate = (await h.client.callTool({
+      name: "ui_memory_review",
+      arguments: {
+        projectId,
+        action: "deprecate",
+        entryId: prop.entry.id,
+      },
+    })) as CallToolResult;
+    expect(badDeprecate.isError).toBe(true);
+
+    parseResult(
+      (await h.client.callTool({
+        name: "ui_memory_review",
+        arguments: { projectId, action: "approve", entryId: prop.entry.id },
+      })) as CallToolResult,
+    );
+    const multiPathMatch = parseResult<{ items: Array<{ id: string }> }>(
+      (await h.client.callTool({
+        name: "memory_query",
+        arguments: {
+          projectId,
+          affectedPaths: ["src/unrelated.ts", "src/ui/shell.tsx"],
+        },
+      })) as CallToolResult,
+    );
+    expect(multiPathMatch.items.map((i) => i.id)).toContain(prop.entry.id);
+  });
 });

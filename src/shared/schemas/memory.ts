@@ -766,8 +766,8 @@ export const QueryMemoryInputSchema = z.object({
   includeRevisions: z.boolean().default(false),
   includeConflicts: z.boolean().default(true),
   entryId: NonEmptyStringSchema.optional(),
-  limit: z.number().int().min(1).max(100).default(15),
+  limit: z.number().int().min(1).max(50).default(15),
   offset: z.number().int().min(0).default(0),
-  tokenBudget: z.number().int().min(200).max(64000).default(6000),
+  tokenBudget: z.number().int().min(200).max(50000).default(6000),
 });
 export type QueryMemoryInput = z.input<typeof QueryMemoryInputSchema>;

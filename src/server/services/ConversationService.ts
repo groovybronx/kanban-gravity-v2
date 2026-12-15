@@ -246,6 +246,12 @@ export class ConversationService {
       } else {
         const scopeType = input.scopeType ?? "project";
         const scopeId = input.scopeId ?? null;
+        if (scopeType !== "project" && scopeId === null) {
+          throw new ValidationError(
+            `scopeId is required when scopeType is "${scopeType}".`,
+            { scopeType },
+          );
+        }
         this.assertScopeEntityExists(db, projectId, scopeType, scopeId);
         const existingConv = this.convRepo.findConversationByScope(
           db,
@@ -269,7 +275,16 @@ export class ConversationService {
           this.convRepo.insertConversation(db, resolvedConv);
         }
       }
-      const taskId = input.taskId ?? null;
+      let taskId = input.taskId ?? null;
+      if (resolvedConv.scopeType === "task" && resolvedConv.scopeId !== null) {
+        if (taskId !== null && taskId !== resolvedConv.scopeId) {
+          throw new ValidationError(
+            `taskId "${taskId}" does not match task conversation scope "${resolvedConv.scopeId}".`,
+            { taskId, conversationTaskId: resolvedConv.scopeId },
+          );
+        }
+        taskId = resolvedConv.scopeId;
+      }
       if (
         taskId !== null &&
         this.taskRepo.findById(db, projectId, taskId) === null
@@ -426,6 +441,32 @@ export class ConversationService {
     return this.txManager.runReadOnly((db) =>
       this.convRepo.listPendingInstructions(db, projectId, taskId),
     );
+  }
+
+  public getConversationById(
+    projectId: string,
+    conversationId: string,
+  ): Conversation {
+    return this.txManager.runReadOnly((db) => {
+      const project = this.projectRepo.findById(db, projectId);
+      if (project === null) {
+        throw new NotFoundError(`Project "${projectId}" not found.`, {
+          projectId,
+        });
+      }
+      const conv = this.convRepo.findConversationById(
+        db,
+        projectId,
+        conversationId,
+      );
+      if (conv === null) {
+        throw new NotFoundError(`Conversation "${conversationId}" not found.`, {
+          projectId,
+          conversationId,
+        });
+      }
+      return conv;
+    });
   }
 
   public listConversations(projectId: string): ReadonlyArray<Conversation> {

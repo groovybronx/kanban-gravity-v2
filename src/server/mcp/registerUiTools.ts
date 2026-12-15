@@ -390,11 +390,21 @@ export function registerUiTools(
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
         if (args.queueDispatch === false) {
+          let scopeType = args.scopeType ?? "project";
+          let scopeId = args.scopeId ?? null;
+          if (args.conversationId !== undefined) {
+            const conv = runtime.conversationService.getConversationById(
+              projectId,
+              args.conversationId,
+            );
+            scopeType = conv.scopeType;
+            scopeId = conv.scopeId;
+          }
           const posted = await runtime.conversationService.postMessage(
             projectId,
             {
-              scopeType: args.scopeType ?? "project",
-              scopeId: args.scopeId ?? null,
+              scopeType,
+              scopeId,
               authorType: "human",
               authorId: "human_ui",
               content: args.content,

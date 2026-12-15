@@ -111,7 +111,7 @@ BEGIN
   UPDATE projects SET project_revision = project_revision + 1 WHERE id = NEW.project_id;
 END;
 
--- Execution runs & checkpoints
+-- Execution runs & checkpoints (ignore heartbeat/lease-only updates to avoid UI refetch storms)
 CREATE TRIGGER trg_proj_rev_execution_runs_ins
 AFTER INSERT ON execution_runs
 BEGIN
@@ -119,13 +119,19 @@ BEGIN
 END;
 
 CREATE TRIGGER trg_proj_rev_execution_runs_upd
-AFTER UPDATE ON execution_runs
+AFTER UPDATE OF status, completed_at, summary, failure_reason ON execution_runs
 BEGIN
   UPDATE projects SET project_revision = project_revision + 1 WHERE id = NEW.project_id;
 END;
 
 CREATE TRIGGER trg_proj_rev_session_checkpoints_ins
 AFTER INSERT ON session_checkpoints
+BEGIN
+  UPDATE projects SET project_revision = project_revision + 1 WHERE id = NEW.project_id;
+END;
+
+CREATE TRIGGER trg_proj_rev_session_checkpoints_upd
+AFTER UPDATE OF freshness, staleness_reasons ON session_checkpoints
 BEGIN
   UPDATE projects SET project_revision = project_revision + 1 WHERE id = NEW.project_id;
 END;
