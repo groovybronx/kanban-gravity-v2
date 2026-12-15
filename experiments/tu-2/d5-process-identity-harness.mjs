@@ -287,13 +287,19 @@ function attemptTransactionalRecovery(
 }
 
 function spawnSleeper() {
+  // Workers exit when the parent's stdin pipe closes (parent death, including SIGTERM/SIGKILL)
+  // and are additionally bounded by a hard timeout.
   const child = spawn(
     process.execPath,
-    ["-e", "setInterval(() => {}, 60000);"],
+    [
+      "-e",
+      "process.stdin.resume(); process.stdin.on('end', () => process.exit(0)); setTimeout(() => process.exit(0), 60000);",
+    ],
     {
-      stdio: "ignore",
+      stdio: ["pipe", "ignore", "ignore"],
     },
   );
+  child.on("error", () => {});
   return child;
 }
 
@@ -323,6 +329,23 @@ async function main() {
   const tempDir = mkdtempSync(join(tmpdir(), "tu2-d5-"));
   const dbPath = join(tempDir, "d5-leases.sqlite");
   const children = [];
+
+  // Idempotent, bounded cleanup on parent signals so no sleeper outlives the probe.
+  let signalCleanupStarted = false;
+  const onSignal = (signal) => {
+    if (signalCleanupStarted) return;
+    signalCleanupStarted = true;
+    for (const child of children) {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
 
   const scenarios = [];
   let db = null;
