@@ -175,7 +175,8 @@ describe("M3 Phase 6 — ActionRunnerService Hardening & Security Boundary", () 
     ).toBe(true);
   });
 
-  it("enforces SAFE_ENV_KEYS, 64 KiB UTF-8 cap, timeout process-group kill, non-zero exit handling, and preserves Task.columnId on a verified human channel", async () => {
+  // POSIX-only: the runner fails closed on Windows, and these fixtures use sh/node -e.
+  it.skipIf(process.platform === "win32")("enforces SAFE_ENV_KEYS, 64 KiB UTF-8 cap, timeout process-group kill, non-zero exit handling, and preserves Task.columnId on a verified human channel", async () => {
     const env = await createTestWorkspaceEnv();
     envs.push(env);
 

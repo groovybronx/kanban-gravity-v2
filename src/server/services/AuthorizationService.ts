@@ -350,6 +350,9 @@ export class AuthorizationService {
       channel: "verified_human_channel",
       proofId: `hproof_${randomUUID()}`,
       verifiedAt: new Date(nowMs).toISOString(),
+      boundOperation: envelope.operation,
+      boundResourceId: envelope.resourceId,
+      expiresAtMs: nowMs + this.requestTtlMs,
     });
     VERIFIED_HUMAN_PRINCIPALS.add(principal);
 
@@ -410,7 +413,10 @@ export class AuthorizationService {
 
     if (
       request.caller.kind === "verified_human" &&
-      VERIFIED_HUMAN_PRINCIPALS.has(request.caller)
+      VERIFIED_HUMAN_PRINCIPALS.has(request.caller) &&
+      request.caller.boundOperation === request.operation &&
+      request.caller.boundResourceId === request.resourceId &&
+      this.nowFn().getTime() <= request.caller.expiresAtMs
     ) {
       this.recordAuditEvent(
         request,
@@ -518,6 +524,16 @@ export class AuthorizationService {
           supervisionLevel,
           resourceType: request.resourceType,
           decision: allowed ? "allow" : "deny",
+          reason,
+          callerKind: request.caller.kind,
+        },
+      });
+    } catch {
+      // Audit logging failure must never turn a denial into an allow.
+    }
+  }
+}
+    decision: allowed ? "allow" : "deny",
           reason,
           callerKind: request.caller.kind,
         },
