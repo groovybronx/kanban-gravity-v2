@@ -257,3 +257,206 @@ export interface ShellActionResult {
   readonly stdout: string;
   readonly stderr: string;
 }
+
+export type MemoryStatus =
+  "proposed" | "active" | "deprecated" | "superseded" | "rejected";
+
+export type MemoryReliability = "observed" | "verified" | "approved";
+
+export type MemoryApprovalPolicy = "approval_required" | "verify_with_evidence";
+
+export type MemoryChangeType =
+  | "create"
+  | "enrich"
+  | "correct"
+  | "approve"
+  | "reject"
+  | "deprecate"
+  | "supersede"
+  | "restore";
+
+export type MemoryConflictType =
+  "duplicate_candidate" | "semantic_contradiction" | "canonical_key_collision";
+
+export type MemoryConflictStatus = "open" | "resolved" | "dismissed";
+
+export type MemoryConflictResolution =
+  "supersede_a" | "supersede_b" | "merge" | "dismiss_false_positive";
+
+export interface MemoryThemeRecord {
+  readonly projectId: string;
+  readonly themeId: string;
+  readonly schemaVersion: number;
+  readonly displayName: string;
+  readonly description: string;
+  readonly jsonSchema: string;
+  readonly canonicalKeyFields: ReadonlyArray<string>;
+  readonly contradictionCheckFields: ReadonlyArray<string>;
+  readonly approvalPolicy: MemoryApprovalPolicy;
+  readonly isActive: boolean;
+  readonly createdAt: string;
+}
+
+export interface MemoryThemesResponse {
+  readonly themes: ReadonlyArray<MemoryThemeRecord>;
+}
+
+export interface MemoryProvenance {
+  readonly sourceType: string;
+  readonly sourceId: string;
+  readonly taskId?: string;
+  readonly sessionId?: string;
+  readonly runId?: string;
+  readonly commitSha?: string;
+  readonly evidencePaths: ReadonlyArray<string>;
+  readonly excerpt?: string;
+}
+
+export interface MemoryEntry {
+  readonly id: string;
+  readonly projectId: string;
+  readonly themeId: string;
+  readonly schemaVersion: number;
+  readonly canonicalKey: string;
+  readonly title: string;
+  readonly payload: Record<string, unknown>;
+  readonly tags: ReadonlyArray<string>;
+  readonly affectedPaths: ReadonlyArray<string>;
+  readonly status: MemoryStatus;
+  readonly reliability: MemoryReliability;
+  readonly approvedBy: string | null;
+  readonly approvedAt: string | null;
+  readonly supersededById: string | null;
+  readonly currentRevision: number;
+  readonly pinned: boolean;
+  readonly legacyId: string | null;
+  readonly createdBy: string;
+  readonly updatedBy: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface MemoryRevision {
+  readonly id: string;
+  readonly projectId: string;
+  readonly entryId: string;
+  readonly revisionNumber: number;
+  readonly schemaVersion: number;
+  readonly title: string;
+  readonly payload: Record<string, unknown>;
+  readonly previousPayload: Record<string, unknown> | null;
+  readonly statusAtRevision: MemoryStatus;
+  readonly reliabilityAtRevision: MemoryReliability;
+  readonly changeType: MemoryChangeType;
+  readonly changeReason: string;
+  readonly actorType: ActorType;
+  readonly actorId: string;
+  readonly provenance: MemoryProvenance;
+  readonly createdAt: string;
+}
+
+export interface MemoryConflict {
+  readonly id: string;
+  readonly projectId: string;
+  readonly entryAId: string;
+  readonly entryBId: string;
+  readonly conflictType: MemoryConflictType;
+  readonly reason: string;
+  readonly status: MemoryConflictStatus;
+  readonly resolutionNote: string | null;
+  readonly resolvedBy: string | null;
+  readonly createdAt: string;
+  readonly resolvedAt: string | null;
+}
+
+export interface MemoryIndexItem {
+  readonly id: string;
+  readonly themeId: string;
+  readonly canonicalKey: string;
+  readonly title: string;
+  readonly status: MemoryStatus;
+  readonly reliability: MemoryReliability;
+  readonly tags: ReadonlyArray<string>;
+  readonly affectedPaths: ReadonlyArray<string>;
+  readonly currentRevision: number;
+  readonly oneLineSummary: string;
+  readonly openConflictCount: number;
+  readonly pinned: boolean;
+  readonly score: number;
+}
+
+export interface MemoryFullItem extends MemoryIndexItem {
+  readonly entry: MemoryEntry;
+  readonly latestProvenance: MemoryProvenance | null;
+}
+
+export interface MemoryQueryResponse {
+  readonly detail: "index" | "entry";
+  readonly items: ReadonlyArray<MemoryIndexItem | MemoryFullItem>;
+  readonly revisions?: ReadonlyArray<MemoryRevision>;
+  readonly openConflicts: ReadonlyArray<MemoryConflict>;
+  readonly totalMatched: number;
+  readonly estimatedTokens: number;
+  readonly truncated: boolean;
+}
+
+export type ConversationScopeType = "project" | "task" | "idea" | "memory";
+
+export type InstructionDispatchState =
+  | "queued"
+  | "sending"
+  | "delivered"
+  | "delivery_unknown"
+  | "acknowledged"
+  | "failed";
+
+export interface Conversation {
+  readonly id: string;
+  readonly projectId: string;
+  readonly scopeType: ConversationScopeType;
+  readonly scopeId: string | null;
+  readonly title: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ConversationMessage {
+  readonly id: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly authorType: ActorType;
+  readonly authorId: string;
+  readonly content: string;
+  readonly metadataJson: string;
+  readonly idempotencyKey: string | null;
+  readonly createdAt: string;
+}
+
+export interface InstructionDispatch {
+  readonly id: string;
+  readonly projectId: string;
+  readonly conversationId: string;
+  readonly taskId: string | null;
+  readonly sessionId: string | null;
+  readonly content: string;
+  readonly state: InstructionDispatchState;
+  readonly attemptCount: number;
+  readonly lastError: string | null;
+  readonly createdBy: string;
+  readonly acknowledgedBy: string | null;
+  readonly acknowledgedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ConversationThreadsResponse {
+  readonly threads: ReadonlyArray<Conversation>;
+  readonly instructions?: ReadonlyArray<InstructionDispatch>;
+}
+
+export interface ConversationReadResponse {
+  readonly conversation: Conversation | null;
+  readonly total: number;
+  readonly messages: ReadonlyArray<ConversationMessage>;
+  readonly instructions?: ReadonlyArray<InstructionDispatch>;
+}

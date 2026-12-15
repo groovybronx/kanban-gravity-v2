@@ -4,6 +4,18 @@ import { defaultMcpClient, type McpToolCaller } from "../services/mcpClient";
 import { useProjectSync } from "../hooks/useProjectSync";
 import { OverviewView, type TaskDrawerTab } from "../components/OverviewView";
 import { WorkView } from "../components/WorkView";
+import { ProjectMemoryView } from "../components/ProjectMemoryView";
+import { ChatView } from "../components/ChatView";
+import type {
+  Idea,
+  IdeaSearchResponse,
+  MemoryIndexItem,
+  MemoryQueryResponse,
+  Task,
+  TaskSearchResponse,
+  TimelineEvent,
+  TimelineQueryResponse,
+} from "../services/domainTypes";
 
 export type AppTab = "overview" | "work" | "memory" | "chat";
 
@@ -49,7 +61,20 @@ export function AppShell({
     readonly taskId: string;
     readonly tab: TaskDrawerTab;
   } | null>(null);
+  const [pendingMemoryTarget, setPendingMemoryTarget] = useState<{
+    readonly projectId: string;
+    readonly entryId: string;
+  } | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<{
+    readonly tasks: ReadonlyArray<Task>;
+    readonly ideas: ReadonlyArray<Idea>;
+    readonly memory: ReadonlyArray<MemoryIndexItem>;
+    readonly timeline: ReadonlyArray<TimelineEvent>;
+  }>({ tasks: [], ideas: [], memory: [], timeline: [] });
+  const searchSeqRef = useRef(0);
   const [captureTitle, setCaptureTitle] = useState("");
   const [captureSubmitting, setCaptureSubmitting] = useState(false);
   const [toast, setToast] = useState<{
@@ -145,6 +170,84 @@ export function AppShell({
     };
   }, []);
 
+  useEffect(() => {
+    if (activeModal !== "search" || !activeProject) {
+      return;
+    }
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchResults({ tasks: [], ideas: [], memory: [], timeline: [] });
+      setSearchError(null);
+      setSearchLoading(false);
+      return;
+    }
+
+    const seq = ++searchSeqRef.current;
+    setSearchLoading(true);
+    setSearchError(null);
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const [tasksRes, ideasRes, memoryRes, timelineRes] =
+            await Promise.all([
+              client.callTool<TaskSearchResponse>("task_search", {
+                projectId: activeProject.id,
+                query: trimmed,
+                limit: 5,
+              }),
+              client.callTool<IdeaSearchResponse>("idea_search", {
+                projectId: activeProject.id,
+                query: trimmed,
+                limit: 5,
+              }),
+              client.callTool<MemoryQueryResponse>("memory_query", {
+                projectId: activeProject.id,
+                query: trimmed,
+                statuses: ["proposed", "active"],
+                detail: "index",
+                includeObserved: true,
+                limit: 5,
+              }),
+              client.callTool<TimelineQueryResponse>("timeline_query", {
+                projectId: activeProject.id,
+                limit: 20,
+              }),
+            ]);
+
+          if (seq !== searchSeqRef.current) return;
+
+          const lower = trimmed.toLowerCase();
+          const filteredTimeline = (timelineRes.items ?? [])
+            .filter(
+              (ev) =>
+                ev.summary.toLowerCase().includes(lower) ||
+                ev.eventType.toLowerCase().includes(lower),
+            )
+            .slice(0, 5);
+
+          setSearchResults({
+            tasks: tasksRes.tasks ?? [],
+            ideas: ideasRes.ideas ?? [],
+            memory: memoryRes.items ?? [],
+            timeline: filteredTimeline,
+          });
+        } catch (err: unknown) {
+          if (seq !== searchSeqRef.current) return;
+          setSearchError(
+            err instanceof Error ? err.message : "Global search failed.",
+          );
+        } finally {
+          if (seq === searchSeqRef.current) {
+            setSearchLoading(false);
+          }
+        }
+      })();
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [activeModal, activeProject, client, searchQuery]);
+
   const showToast = useCallback((message: string, isError = false) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -207,6 +310,9 @@ export function AppShell({
               onChange={(e) => {
                 if (e.target.value) {
                   setPendingTaskTarget((prev) =>
+                    prev && prev.projectId !== e.target.value ? null : prev,
+                  );
+                  setPendingMemoryTarget((prev) =>
                     prev && prev.projectId !== e.target.value ? null : prev,
                   );
                   void selectProject(e.target.value);
@@ -319,19 +425,28 @@ export function AppShell({
               onProjectMutated={refresh}
               onNotify={showToast}
             />
+          ) : activeTab === "memory" ? (
+            <ProjectMemoryView
+              key={activeProject.id}
+              client={client}
+              project={activeProject}
+              initialEntryId={
+                pendingMemoryTarget?.projectId === activeProject.id
+                  ? pendingMemoryTarget.entryId
+                  : null
+              }
+              onClearInitialEntry={() => setPendingMemoryTarget(null)}
+              onProjectMutated={refresh}
+              onNotify={showToast}
+            />
           ) : (
-            <div className="glass-panel">
-              <h2 style={{ margin: "0 0 8px", fontSize: 15 }}>
-                {TABS.find((t) => t.id === activeTab)?.label} —{" "}
-                {activeProject.name}
-              </h2>
-              <p style={{ margin: 0, color: "var(--text-muted)" }}>
-                {activeTab === "memory" &&
-                  "7-theme project memory, revisions, and governance."}
-                {activeTab === "chat" &&
-                  "General & scoped threads with instruction dispatch."}
-              </p>
-            </div>
+            <ChatView
+              key={activeProject.id}
+              client={client}
+              project={activeProject}
+              onProjectMutated={refresh}
+              onNotify={showToast}
+            />
           )}
         </main>
       </div>
@@ -371,6 +486,122 @@ export function AppShell({
                 borderRadius: "var(--radius-sm)",
               }}
             />
+            {searchQuery.trim() ? (
+              <div className="search-results-container">
+                {searchLoading ? (
+                  <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                    Searching...
+                  </div>
+                ) : searchError ? (
+                  <div role="alert" style={{ color: "var(--accent-red)" }}>
+                    {searchError}
+                  </div>
+                ) : (
+                  <>
+                    {searchResults.tasks.length > 0 ? (
+                      <div className="search-group">
+                        <div className="search-group-label">Tasks</div>
+                        {searchResults.tasks.map((task) => (
+                          <button
+                            key={task.id}
+                            type="button"
+                            className="search-result-item"
+                            onClick={() => {
+                              if (activeProject) {
+                                setPendingTaskTarget({
+                                  projectId: activeProject.id,
+                                  taskId: task.id,
+                                  tab: "details",
+                                });
+                                setActiveTab("work");
+                              }
+                              closeModal();
+                            }}
+                          >
+                            <span className="mono">{task.id}</span> {task.title}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {searchResults.memory.length > 0 ? (
+                      <div className="search-group">
+                        <div className="search-group-label">Project Memory</div>
+                        {searchResults.memory.map((mem) => (
+                          <button
+                            key={mem.id}
+                            type="button"
+                            className="search-result-item"
+                            onClick={() => {
+                              if (activeProject) {
+                                setPendingMemoryTarget({
+                                  projectId: activeProject.id,
+                                  entryId: mem.id,
+                                });
+                                setActiveTab("memory");
+                              }
+                              closeModal();
+                            }}
+                          >
+                            <span className="badge mono">{mem.themeId}</span>{" "}
+                            {mem.title}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {searchResults.ideas.length > 0 ? (
+                      <div className="search-group">
+                        <div className="search-group-label">Ideas</div>
+                        {searchResults.ideas.map((idea) => (
+                          <button
+                            key={idea.id}
+                            type="button"
+                            className="search-result-item"
+                            onClick={() => {
+                              setActiveTab("work");
+                              closeModal();
+                            }}
+                          >
+                            <span className="badge">{idea.status}</span>{" "}
+                            {idea.title}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {searchResults.timeline.length > 0 ? (
+                      <div className="search-group">
+                        <div className="search-group-label">Timeline</div>
+                        {searchResults.timeline.map((ev) => (
+                          <button
+                            key={ev.id}
+                            type="button"
+                            className="search-result-item"
+                            onClick={() => {
+                              setActiveTab("overview");
+                              closeModal();
+                            }}
+                          >
+                            <span className="mono">{ev.eventType}</span>{" "}
+                            {ev.summary}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {searchResults.tasks.length === 0 &&
+                    searchResults.memory.length === 0 &&
+                    searchResults.ideas.length === 0 &&
+                    searchResults.timeline.length === 0 ? (
+                      <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                        No matches for &ldquo;{searchQuery.trim()}&rdquo;.
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}
