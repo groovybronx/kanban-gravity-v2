@@ -8,8 +8,10 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json && esbuild src/server/mcp/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/kanban-mcp.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "build:ui": "vite build",
+    "build:server": "tsc -p tsconfig.build.json && esbuild src/server/mcp/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/kanban-mcp.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build": "npm run build:ui && npm run build:server",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -19,18 +21,31 @@
     "benchmark:memory": "BENCHMARK_ENFORCE_LATENCY=1 vitest run tests/benchmarks/memoryFts5Benchmark.test.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "zod": "^3.24.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^3.25.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/node": "^22.15.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
+    "jsdom": "^29.1.1",
     "prettier": "^3.10.3",
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.0.5"
   }
 }
