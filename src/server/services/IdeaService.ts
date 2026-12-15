@@ -16,8 +16,8 @@ import type { SqliteTransactionManager } from "../storage/SqliteTransactionManag
 import { IdeaRepository } from "../storage/repositories/IdeaRepository.js";
 import { LinkRepository } from "../storage/repositories/LinkRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
-import { TaskService } from "./TaskService.js";
-import { TimelineService } from "./TimelineService.js";
+import { type TaskService } from "./TaskService.js";
+import { type TimelineService } from "./TimelineService.js";
 import {
   assertProjectWritable,
   parseInput,

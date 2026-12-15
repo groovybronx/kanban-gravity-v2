@@ -368,8 +368,17 @@ export class SqliteTransactionManager {
           try {
             db.exec(`PRAGMA busy_timeout = ${this.busyTimeoutMs};`);
           } catch (restoreErr: unknown) {
-            if (!hasAttemptError) {
-              throw restoreErr;
+            if (!hasAttemptError && retryableError === null) {
+              retryableError = {
+                primaryError:
+                  restoreErr instanceof Error
+                    ? restoreErr
+                    : new Error("Failed to restore busy_timeout"),
+                message:
+                  restoreErr instanceof Error
+                    ? restoreErr.message
+                    : "Failed to restore busy_timeout",
+              };
             }
           }
         }

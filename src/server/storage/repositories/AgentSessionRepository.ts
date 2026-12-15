@@ -112,11 +112,7 @@ export class AgentSessionRepository {
            SET last_heartbeat_at = ?, active_task_id = ?
            WHERE id = ?;`,
         )
-        .run(
-          toCanonicalUtcTimestamp(lastHeartbeatAt),
-          activeTaskId,
-          sessionId,
-        );
+        .run(toCanonicalUtcTimestamp(lastHeartbeatAt), activeTaskId, sessionId);
       return Number(result.changes) === 1;
     }
 

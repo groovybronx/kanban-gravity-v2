@@ -19,7 +19,7 @@ import {
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
 import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
-import { TimelineService } from "./TimelineService.js";
+import { type TimelineService } from "./TimelineService.js";
 import { assertProjectWritable, parseInput } from "./validation.js";
 
 const REQUIRED_MIN_ROLES: ReadonlyArray<WorkflowRole> = [

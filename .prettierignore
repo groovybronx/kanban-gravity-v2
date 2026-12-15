@@ -1,0 +1,12 @@
+dist/
+node_modules/
+coverage/
+*.db
+*.db-wal
+*.db-shm
+experiments/
+.graph-it/
+RESSOURCES/
+docs/
+README.md
+package-lock.json

@@ -507,8 +507,8 @@ export class AuthorizationService {
           "task" | "idea" | "memory" | "project" | "session" | "run")
       : null;
 
-    try {
-      this.timelineService.record({
+    void this.timelineService
+      .record({
         projectId: request.projectId,
         category: "decision",
         eventType: allowed ? "authorization_approved" : "authorization_denied",
@@ -531,9 +531,9 @@ export class AuthorizationService {
           reason,
           callerKind: request.caller.kind,
         },
+      })
+      .catch(() => {
+        // Audit logging failure must never turn a denial into an allow.
       });
-    } catch {
-      // Audit logging failure must never turn a denial into an allow.
-    }
   }
 }

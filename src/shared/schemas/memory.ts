@@ -523,7 +523,7 @@ function collectStrings(value: JsonValue | undefined): string[] {
   }
   if (Array.isArray(value)) {
     const out: string[] = [];
-    for (const item of value) {
+    for (const item of value as ReadonlyArray<JsonValue>) {
       out.push(...collectStrings(item));
     }
     return out;
@@ -560,28 +560,37 @@ export function extractPayloadFacets(
   }
   const payloadText = textParts.join(" ").replace(/\s+/g, " ").trim();
 
-  let summaryCandidate = "";
+  let summaryCandidate: string;
   switch (themeId) {
     case "architecture":
-      summaryCandidate = String(payload["decision"] ?? "");
+      summaryCandidate =
+        typeof payload["decision"] === "string" ? payload["decision"] : "";
       break;
     case "domain_rule":
-      summaryCandidate = String(payload["ruleStatement"] ?? "");
+      summaryCandidate =
+        typeof payload["ruleStatement"] === "string"
+          ? payload["ruleStatement"]
+          : "";
       break;
     case "convention":
-      summaryCandidate = String(payload["standard"] ?? "");
+      summaryCandidate =
+        typeof payload["standard"] === "string" ? payload["standard"] : "";
       break;
     case "requirement":
-      summaryCandidate = String(payload["goal"] ?? "");
+      summaryCandidate =
+        typeof payload["goal"] === "string" ? payload["goal"] : "";
       break;
     case "constraint":
-      summaryCandidate = String(payload["statement"] ?? "");
+      summaryCandidate =
+        typeof payload["statement"] === "string" ? payload["statement"] : "";
       break;
     case "reference":
-      summaryCandidate = String(payload["summary"] ?? "");
+      summaryCandidate =
+        typeof payload["summary"] === "string" ? payload["summary"] : "";
       break;
     case "troubleshooting":
-      summaryCandidate = String(payload["resolution"] ?? "");
+      summaryCandidate =
+        typeof payload["resolution"] === "string" ? payload["resolution"] : "";
       break;
     default:
       summaryCandidate = payloadText;

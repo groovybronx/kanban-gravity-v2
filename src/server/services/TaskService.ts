@@ -29,7 +29,7 @@ import {
   type TaskRowRecord,
 } from "../storage/repositories/TaskRepository.js";
 import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
-import { TimelineService } from "./TimelineService.js";
+import { type TimelineService } from "./TimelineService.js";
 import {
   assertProjectWritable,
   parseInput,

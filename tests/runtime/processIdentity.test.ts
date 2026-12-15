@@ -27,8 +27,7 @@ function createMockAdapter(overrides: {
       overrides.readLinuxProcStat ??
       (() => ({ ok: false, code: "ENOENT", message: "not found" })),
     readLinuxBootId:
-      overrides.readLinuxBootId ??
-      (() => ({ ok: true, output: "boot-A\n" })),
+      overrides.readLinuxBootId ?? (() => ({ ok: true, output: "boot-A\n" })),
     runDarwinPsLstart:
       overrides.runDarwinPsLstart ??
       (() => ({ ok: false, code: "EPERM", message: "not allowed" })),
@@ -398,7 +397,8 @@ describe("ProcessIdentity — TU-2 D5 OS process-start identity & fail-closed li
         platform: "linux",
         readLinuxProcStat: () => ({
           ok: true,
-          output: "777 (node) S 1 777 777 0 -1 4194304 10 0 0 0 1 1 0 0 20 0 1 0 555555 100 10",
+          output:
+            "777 (node) S 1 777 777 0 -1 4194304 10 0 0 0 1 1 0 0 20 0 1 0 555555 100 10",
         }),
       });
 

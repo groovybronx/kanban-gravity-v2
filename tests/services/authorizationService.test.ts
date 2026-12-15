@@ -115,7 +115,7 @@ describe("M3 Phase 5 — Server-Side AuthorizationService & Negative Security Te
     });
 
     const secret = randomBytes(32);
-    let nowMs = 1_700_000_000_000;
+    const nowMs = 1_700_000_000_000;
     const enabledAuth = new AuthorizationService({
       timelineService: env.timelineService,
       now: () => new Date(nowMs),
