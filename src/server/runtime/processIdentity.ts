@@ -52,6 +52,7 @@ export interface ProcessIdentityAdapter {
   readonly platform: NodeJS.Platform;
   signalZero(pid: number): SignalZeroOutcome;
   readLinuxProcStat(pid: number): AdapterCommandResult;
+  readLinuxBootId(): AdapterCommandResult;
   runDarwinPsLstart(pid: number): AdapterCommandResult;
 }
 
@@ -59,6 +60,28 @@ const DARWIN_LSTART_PATTERN =
   /^[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4}$/;
 
 const LINUX_STARTTIME_TICKS_PATTERN = /^\d+$/;
+
+const LINUX_BOOT_ID_PATTERN = /^[A-Za-z0-9-]+$/;
+
+// Recorded identities must match one of these known, comparable formats.
+// Darwin identities are captured with TZ=UTC (tag `darwin-ps-lstart-utc`);
+// Linux identities are bound to the kernel boot id so clock ticks cannot repeat across reboots.
+const LINUX_COMPARABLE_IDENTITY_PATTERN =
+  /^linux-proc-starttime:\d+@boot:[A-Za-z0-9-]+$/;
+const DARWIN_COMPARABLE_IDENTITY_PATTERN =
+  /^darwin-ps-lstart-utc:[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/;
+
+function isComparableStartIdentity(identity: string): boolean {
+  return (
+    LINUX_COMPARABLE_IDENTITY_PATTERN.test(identity) ||
+    DARWIN_COMPARABLE_IDENTITY_PATTERN.test(identity)
+  );
+}
+
+function startIdentityFamily(identity: string): string {
+  const separator = identity.indexOf(":");
+  return separator === -1 ? identity : identity.slice(0, separator);
+}
 
 export function parseLinuxProcStatStartTime(
   statContent: string,
@@ -87,13 +110,29 @@ export function parseLinuxProcStatStartTime(
   return `linux-proc-starttime:${startTimeTicks}`;
 }
 
+// Field 3 (state) of /proc/<pid>/stat is index 0 after the closing ')' of field 2 (comm).
+export function parseLinuxProcStatState(statContent: string): string | null {
+  const closeParenIndex = statContent.lastIndexOf(")");
+  if (closeParenIndex === -1) {
+    return null;
+  }
+
+  const remainder = statContent.slice(closeParenIndex + 1).trim();
+  const state = remainder.split(/\s+/)[0];
+  if (state === undefined || !/^[A-Za-z]$/.test(state)) {
+    return null;
+  }
+
+  return state;
+}
+
 export function parseDarwinPsLstart(stdout: string): string | null {
   const normalized = stdout.trim().replace(/\s+/g, " ");
   if (normalized.length === 0 || !DARWIN_LSTART_PATTERN.test(normalized)) {
     return null;
   }
 
-  return `darwin-ps-lstart:${normalized}`;
+  return `darwin-ps-lstart-utc:${normalized}`;
 }
 
 function getNodeErrorCode(error: unknown): string {
@@ -143,6 +182,18 @@ export function createNodeProcessIdentityAdapter(): ProcessIdentityAdapter {
         };
       }
     },
+    readLinuxBootId(): AdapterCommandResult {
+      try {
+        const content = readFileSync("/proc/sys/kernel/random/boot_id", "utf8");
+        return { ok: true, output: content };
+      } catch (error) {
+        return {
+          ok: false,
+          code: getNodeErrorCode(error),
+          message: getNodeErrorMessage(error),
+        };
+      }
+    },
     runDarwinPsLstart(pid: number): AdapterCommandResult {
       try {
         const stdout = execFileSync(
@@ -152,6 +203,8 @@ export function createNodeProcessIdentityAdapter(): ProcessIdentityAdapter {
             encoding: "utf8",
             env: {
               LC_ALL: "C",
+              // Fixed zone so the rendered lstart cannot shift with system TZ/DST changes.
+              TZ: "UTC",
               PATH: "/bin:/usr/bin",
             },
             timeout: 2000,
@@ -210,8 +263,23 @@ export function probeProcessIdentity(
       };
     }
 
-    const startIdentity = parseLinuxProcStatStartTime(statResult.output);
-    if (startIdentity === null) {
+    const state = parseLinuxProcStatState(statResult.output);
+    if (state === null) {
+      return {
+        status: "unknown",
+        pid,
+        platform,
+        reason: "proc_stat_unparseable_state",
+      };
+    }
+
+    // Zombie (Z) and dead/exited (X, x) owners have exited even though a stat record still exists.
+    if (state === "Z" || state === "X" || state === "x") {
+      return { status: "dead", pid, platform };
+    }
+
+    const startTimeIdentity = parseLinuxProcStatStartTime(statResult.output);
+    if (startTimeIdentity === null) {
       return {
         status: "unknown",
         pid,
@@ -220,10 +288,30 @@ export function probeProcessIdentity(
       };
     }
 
+    // Clock ticks restart after reboot, so bind the identity to the kernel boot id.
+    const bootResult = adapter.readLinuxBootId();
+    if (!bootResult.ok) {
+      return {
+        status: "unknown",
+        pid,
+        platform,
+        reason: `linux_boot_id_unavailable:${bootResult.code}`,
+      };
+    }
+    const bootId = bootResult.output.trim();
+    if (!LINUX_BOOT_ID_PATTERN.test(bootId)) {
+      return {
+        status: "unknown",
+        pid,
+        platform,
+        reason: "linux_boot_id_unparseable",
+      };
+    }
+
     return {
       status: "alive",
       pid,
-      startIdentity,
+      startIdentity: `${startTimeIdentity}@boot:${bootId}`,
       platform,
     };
   }
@@ -320,6 +408,25 @@ export function verifyProcessOwnerLiveness(
       verdict: "indeterminate_fail_closed",
       pid: expectedPid,
       reason: probe.reason,
+    };
+  }
+
+  // A malformed, legacy (e.g. local-time), or cross-platform record is not evidence of PID reuse.
+  if (!isComparableStartIdentity(normalizedExpected)) {
+    return {
+      verdict: "indeterminate_fail_closed",
+      pid: expectedPid,
+      reason: "unrecognized_recorded_process_start_identity",
+    };
+  }
+  if (
+    startIdentityFamily(normalizedExpected) !==
+    startIdentityFamily(probe.startIdentity)
+  ) {
+    return {
+      verdict: "indeterminate_fail_closed",
+      pid: expectedPid,
+      reason: "process_start_identity_family_mismatch",
     };
   }
 
