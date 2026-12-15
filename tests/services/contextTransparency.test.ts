@@ -343,7 +343,7 @@ describe("M3 Phase 3 — ContextAssembler, ContextSnapshot & Acceptance #12", ()
       channel: "agent_tool",
     });
     // Ensure the troubleshooting entry is active + observed (not eligible for Provided)
-    env.txManager.runInTransaction((db) => {
+    await env.txManager.runInTransaction((db) => {
       db.prepare(
         "UPDATE memory_entries SET status = 'active', reliability = 'observed' WHERE id = ?;",
       ).run(observedMem.entry.id);

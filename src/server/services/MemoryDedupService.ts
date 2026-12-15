@@ -4,7 +4,7 @@ import {
   type JsonValue,
   type MemoryEntry,
 } from "../../shared/schemas/index.js";
-import { MemoryRepository } from "../storage/repositories/MemoryRepository.js";
+import { type MemoryRepository } from "../storage/repositories/MemoryRepository.js";
 
 export interface DuplicateCandidate {
   readonly entry: MemoryEntry;
@@ -89,7 +89,7 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["statement"]) !==
           normalizeText(existingPayload["statement"])
       ) {
-        return `Conflicting constraint statement for (${String(incomingPayload["kind"])}, ${String(incomingPayload["subject"])}).`;
+        return `Conflicting constraint statement for (${asDisplayText(incomingPayload["kind"])}, ${asDisplayText(incomingPayload["subject"])}).`;
       }
       return null;
     }
@@ -103,7 +103,7 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["decision"]) !==
           normalizeText(existingPayload["decision"])
       ) {
-        return `Conflicting architecture decision for component "${String(incomingPayload["component"])}".`;
+        return `Conflicting architecture decision for component "${asDisplayText(incomingPayload["component"])}".`;
       }
       return null;
     }
@@ -118,7 +118,7 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["ruleStatement"]) !==
           normalizeText(existingPayload["ruleStatement"])
       ) {
-        return `Conflicting domain_rule statement for (${String(incomingPayload["domain"])}, ${String(incomingPayload["ruleName"])}).`;
+        return `Conflicting domain_rule statement for (${asDisplayText(incomingPayload["domain"])}, ${asDisplayText(incomingPayload["ruleName"])}).`;
       }
       return null;
     }
@@ -133,7 +133,7 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["standard"]) !==
           normalizeText(existingPayload["standard"])
       ) {
-        return `Conflicting convention standard for (${String(incomingPayload["area"])}, ${String(incomingPayload["topic"])}).`;
+        return `Conflicting convention standard for (${asDisplayText(incomingPayload["area"])}, ${asDisplayText(incomingPayload["topic"])}).`;
       }
       return null;
     }
@@ -148,7 +148,7 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["goal"]) !==
           normalizeText(existingPayload["goal"])
       ) {
-        return `Conflicting requirement goal for (${String(incomingPayload["capability"])}, ${String(incomingPayload["scope"])}).`;
+        return `Conflicting requirement goal for (${asDisplayText(incomingPayload["capability"])}, ${asDisplayText(incomingPayload["scope"])}).`;
       }
       return null;
     }
@@ -163,7 +163,7 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["summary"]) !==
           normalizeText(existingPayload["summary"])
       ) {
-        return `Conflicting reference summary for topic "${String(incomingPayload["topic"])}".`;
+        return `Conflicting reference summary for topic "${asDisplayText(incomingPayload["topic"])}".`;
       }
       return null;
     }
@@ -178,13 +178,23 @@ function detectThemeContradiction(
         normalizeText(incomingPayload["resolution"]) !==
           normalizeText(existingPayload["resolution"])
       ) {
-        return `Conflicting troubleshooting resolution for (${String(incomingPayload["symptomKey"])}, ${String(incomingPayload["component"])}).`;
+        return `Conflicting troubleshooting resolution for (${asDisplayText(incomingPayload["symptomKey"])}, ${asDisplayText(incomingPayload["component"])}).`;
       }
       return null;
     }
     default:
       return null;
   }
+}
+
+function asDisplayText(value: JsonValue | undefined): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (value === undefined) {
+    return "";
+  }
+  return JSON.stringify(value) ?? "";
 }
 
 export class MemoryDedupService {

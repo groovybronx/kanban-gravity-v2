@@ -688,9 +688,7 @@ describe("M3 End-to-End Acceptance Suite (#8, #9, #11, #12)", () => {
     expect(audit.systemObservedRetrievals[0]!.returnedEntityIds).toEqual(
       queryRes.items.map((item) => item.id),
     );
-    expect(audit.systemObservedRetrievals[0]!.agentReportedUsedIds).toEqual(
-      [],
-    );
+    expect(audit.systemObservedRetrievals[0]!.agentReportedUsedIds).toEqual([]);
 
     // Agent-reported event from checkpoint: reported IDs only, no returned IDs.
     expect(audit.agentReportedReferences[0]!.agentReportedUsedIds).toEqual([

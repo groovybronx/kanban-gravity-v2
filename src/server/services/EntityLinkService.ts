@@ -8,7 +8,7 @@ import {
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { LinkRepository } from "../storage/repositories/LinkRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
-import { TimelineService } from "./TimelineService.js";
+import { type TimelineService } from "./TimelineService.js";
 import { assertProjectWritable, parseInput } from "./validation.js";
 
 export class EntityLinkService {

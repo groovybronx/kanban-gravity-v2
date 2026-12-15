@@ -32,7 +32,12 @@ function readSqliteErrorShape(err: unknown): SqliteErrorShape {
     errcode: typeof err["errcode"] === "number" ? err["errcode"] : undefined,
     code: typeof err["code"] === "string" ? err["code"] : undefined,
     errstr: typeof err["errstr"] === "string" ? err["errstr"] : undefined,
-    message: typeof err["message"] === "string" ? err["message"] : String(err),
+    message:
+      typeof err["message"] === "string"
+        ? err["message"]
+        : err instanceof Error
+          ? err.message
+          : (JSON.stringify(err) ?? "Unknown SQLite error"),
   };
 }
 

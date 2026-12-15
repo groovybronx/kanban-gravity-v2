@@ -176,147 +176,155 @@ describe("M3 Phase 6 — ActionRunnerService Hardening & Security Boundary", () 
   });
 
   // POSIX-only: the runner fails closed on Windows, and these fixtures use sh/node -e.
-  it.skipIf(process.platform === "win32")("enforces SAFE_ENV_KEYS, 64 KiB UTF-8 cap, timeout process-group kill, non-zero exit handling, and preserves Task.columnId on a verified human channel", async () => {
-    const env = await createTestWorkspaceEnv();
-    envs.push(env);
+  it.skipIf(process.platform === "win32")(
+    "enforces SAFE_ENV_KEYS, 64 KiB UTF-8 cap, timeout process-group kill, non-zero exit handling, and preserves Task.columnId on a verified human channel",
+    async () => {
+      const env = await createTestWorkspaceEnv();
+      envs.push(env);
 
-    const workspaceDir = join(env.tempDir, "ws-verified");
-    mkdirSync(workspaceDir, { recursive: true });
+      const workspaceDir = join(env.tempDir, "ws-verified");
+      mkdirSync(workspaceDir, { recursive: true });
 
-    const secret = randomBytes(32);
-    const verifiedAuth = new AuthorizationService({
-      timelineService: env.timelineService,
-      humanChannel: {
-        enabled: true,
-        expectedHost: "127.0.0.1:43123",
-        allowedOrigins: ["http://127.0.0.1:43123"],
-        secret,
-      },
-    });
-    const runner = new ActionRunnerService(
-      env.txManager,
-      verifiedAuth,
-      env.timelineService,
-      {
-        processEnv: {
-          ...process.env,
-          SECRET_TOKEN_SHOULD_NOT_LEAK: "top-secret-value",
+      const secret = randomBytes(32);
+      const verifiedAuth = new AuthorizationService({
+        timelineService: env.timelineService,
+        humanChannel: {
+          enabled: true,
+          expectedHost: "127.0.0.1:43123",
+          allowedOrigins: ["http://127.0.0.1:43123"],
+          secret,
         },
-      },
-    );
-
-    const { project, columns } = await env.projectService.createProject({
-      name: "Verified Shell Project",
-      slug: "verified-shell",
-      keyPrefix: "VSH",
-      workspacePath: workspaceDir,
-    });
-    const activeCol = columns.find((c) => c.role === "active")!;
-    const pwnedMarker = join(workspaceDir, "injected.txt");
-
-    // 1. Safe env + injection-safe template interpolation
-    await env.workflowService.updateColumn(project.id, activeCol.id, {
-      action: {
-        type: "shell_command",
-        command: `printf 'key=%s title=%s secret=%s' {{taskKey}} {{taskTitle}} "$SECRET_TOKEN_SHOULD_NOT_LEAK"`,
-        timeoutMs: 5_000,
-      },
-    });
-    const task = await env.taskService.createTask(project.id, {
-      title: `safe; touch "${pwnedMarker}"`,
-      columnId: activeCol.id,
-    });
-
-    const okResult = await runner.runTaskColumnShellAction({
-      projectId: project.id,
-      taskId: task.id,
-      caller: mintVerifiedHuman(verifiedAuth, secret, task.id, "nonce-env-1"),
-    });
-    expect(okResult.ok).toBe(true);
-    expect(okResult.exitCode).toBe(0);
-    expect(okResult.timedOut).toBe(false);
-    expect(okResult.stdout).toContain(`key=${task.id}`);
-    expect(okResult.stdout).toContain("secret=");
-    expect(okResult.stdout).not.toContain("top-secret-value");
-    expect(existsSync(pwnedMarker)).toBe(false);
-
-    // 2. UTF-8 safe 64 KiB output cap (> 70 KiB of multi-byte characters)
-    await env.workflowService.updateColumn(project.id, activeCol.id, {
-      action: {
-        type: "shell_command",
-        command: `node -e "process.stdout.write('é'.repeat(40000))"`,
-        timeoutMs: 5_000,
-      },
-    });
-    const capResult = await runner.runTaskColumnShellAction({
-      projectId: project.id,
-      taskId: task.id,
-      caller: mintVerifiedHuman(verifiedAuth, secret, task.id, "nonce-cap-2"),
-    });
-    expect(capResult.ok).toBe(true);
-    expect(capResult.stdoutTruncated).toBe(true);
-    expect(capResult.stdoutBytes).toBeLessThanOrEqual(MAX_SHELL_OUTPUT_BYTES);
-    expect(capResult.stdout.includes("\uFFFD")).toBe(false);
-
-    // 3. Non-zero exit fails loudly and leaves Task.columnId untouched
-    await env.workflowService.updateColumn(project.id, activeCol.id, {
-      action: {
-        type: "shell_command",
-        command: "echo 'boom' >&2; exit 42",
-        timeoutMs: 5_000,
-      },
-    });
-    const failResult = await runner.runTaskColumnShellAction({
-      projectId: project.id,
-      taskId: task.id,
-      caller: mintVerifiedHuman(verifiedAuth, secret, task.id, "nonce-fail-3"),
-    });
-    expect(failResult.ok).toBe(false);
-    expect(failResult.exitCode).toBe(42);
-    expect(failResult.timedOut).toBe(false);
-    expect(failResult.stderr).toContain("boom");
-    expect(env.taskService.getTask(project.id, task.id).columnId).toBe(
-      activeCol.id,
-    );
-
-    // 4. Timeout kills process group (subshell + child sleep) and reports timedOut
-    await env.workflowService.updateColumn(project.id, activeCol.id, {
-      action: {
-        type: "shell_command",
-        command: "sh -c 'sleep 30' & wait",
-        timeoutMs: 1_000,
-      },
-    });
-    const timeoutResult = await runner.runTaskColumnShellAction({
-      projectId: project.id,
-      taskId: task.id,
-      caller: mintVerifiedHuman(
+      });
+      const runner = new ActionRunnerService(
+        env.txManager,
         verifiedAuth,
-        secret,
-        task.id,
-        "nonce-timeout-4",
-      ),
-      timeoutMs: 250,
-    });
-    expect(timeoutResult.ok).toBe(false);
-    expect(timeoutResult.timedOut).toBe(true);
-    expect(env.taskService.getTask(project.id, task.id).columnId).toBe(
-      activeCol.id,
-    );
+        env.timelineService,
+        {
+          processEnv: {
+            ...process.env,
+            SECRET_TOKEN_SHOULD_NOT_LEAK: "top-secret-value",
+          },
+        },
+      );
 
-    // Verify shell timeline events were recorded for all 4 runs
-    const shellEvents = env.timelineService.listEvents(project.id, {
-      category: "shell",
-      limit: 20,
-    });
-    expect(shellEvents.items.length).toBe(4);
-    expect(shellEvents.items.map((e) => e.eventType).sort()).toEqual([
-      "shell_action_failed",
-      "shell_action_succeeded",
-      "shell_action_succeeded",
-      "shell_action_timed_out",
-    ]);
-  });
+      const { project, columns } = await env.projectService.createProject({
+        name: "Verified Shell Project",
+        slug: "verified-shell",
+        keyPrefix: "VSH",
+        workspacePath: workspaceDir,
+      });
+      const activeCol = columns.find((c) => c.role === "active")!;
+      const pwnedMarker = join(workspaceDir, "injected.txt");
+
+      // 1. Safe env + injection-safe template interpolation
+      await env.workflowService.updateColumn(project.id, activeCol.id, {
+        action: {
+          type: "shell_command",
+          command: `printf 'key=%s title=%s secret=%s' {{taskKey}} {{taskTitle}} "$SECRET_TOKEN_SHOULD_NOT_LEAK"`,
+          timeoutMs: 5_000,
+        },
+      });
+      const task = await env.taskService.createTask(project.id, {
+        title: `safe; touch "${pwnedMarker}"`,
+        columnId: activeCol.id,
+      });
+
+      const okResult = await runner.runTaskColumnShellAction({
+        projectId: project.id,
+        taskId: task.id,
+        caller: mintVerifiedHuman(verifiedAuth, secret, task.id, "nonce-env-1"),
+      });
+      expect(okResult.ok).toBe(true);
+      expect(okResult.exitCode).toBe(0);
+      expect(okResult.timedOut).toBe(false);
+      expect(okResult.stdout).toContain(`key=${task.id}`);
+      expect(okResult.stdout).toContain("secret=");
+      expect(okResult.stdout).not.toContain("top-secret-value");
+      expect(existsSync(pwnedMarker)).toBe(false);
+
+      // 2. UTF-8 safe 64 KiB output cap (> 70 KiB of multi-byte characters)
+      await env.workflowService.updateColumn(project.id, activeCol.id, {
+        action: {
+          type: "shell_command",
+          command: `node -e "process.stdout.write('é'.repeat(40000))"`,
+          timeoutMs: 5_000,
+        },
+      });
+      const capResult = await runner.runTaskColumnShellAction({
+        projectId: project.id,
+        taskId: task.id,
+        caller: mintVerifiedHuman(verifiedAuth, secret, task.id, "nonce-cap-2"),
+      });
+      expect(capResult.ok).toBe(true);
+      expect(capResult.stdoutTruncated).toBe(true);
+      expect(capResult.stdoutBytes).toBeLessThanOrEqual(MAX_SHELL_OUTPUT_BYTES);
+      expect(capResult.stdout.includes("\uFFFD")).toBe(false);
+
+      // 3. Non-zero exit fails loudly and leaves Task.columnId untouched
+      await env.workflowService.updateColumn(project.id, activeCol.id, {
+        action: {
+          type: "shell_command",
+          command: "echo 'boom' >&2; exit 42",
+          timeoutMs: 5_000,
+        },
+      });
+      const failResult = await runner.runTaskColumnShellAction({
+        projectId: project.id,
+        taskId: task.id,
+        caller: mintVerifiedHuman(
+          verifiedAuth,
+          secret,
+          task.id,
+          "nonce-fail-3",
+        ),
+      });
+      expect(failResult.ok).toBe(false);
+      expect(failResult.exitCode).toBe(42);
+      expect(failResult.timedOut).toBe(false);
+      expect(failResult.stderr).toContain("boom");
+      expect(env.taskService.getTask(project.id, task.id).columnId).toBe(
+        activeCol.id,
+      );
+
+      // 4. Timeout kills process group (subshell + child sleep) and reports timedOut
+      await env.workflowService.updateColumn(project.id, activeCol.id, {
+        action: {
+          type: "shell_command",
+          command: "sh -c 'sleep 30' & wait",
+          timeoutMs: 1_000,
+        },
+      });
+      const timeoutResult = await runner.runTaskColumnShellAction({
+        projectId: project.id,
+        taskId: task.id,
+        caller: mintVerifiedHuman(
+          verifiedAuth,
+          secret,
+          task.id,
+          "nonce-timeout-4",
+        ),
+        timeoutMs: 250,
+      });
+      expect(timeoutResult.ok).toBe(false);
+      expect(timeoutResult.timedOut).toBe(true);
+      expect(env.taskService.getTask(project.id, task.id).columnId).toBe(
+        activeCol.id,
+      );
+
+      // Verify shell timeline events were recorded for all 4 runs
+      const shellEvents = env.timelineService.listEvents(project.id, {
+        category: "shell",
+        limit: 20,
+      });
+      expect(shellEvents.items.length).toBe(4);
+      expect(shellEvents.items.map((e) => e.eventType).sort()).toEqual([
+        "shell_action_failed",
+        "shell_action_succeeded",
+        "shell_action_succeeded",
+        "shell_action_timed_out",
+      ]);
+    },
+  );
 
   it("fails loudly with ValidationError when workspacePath is missing or column has no shell_command", async () => {
     const env = await createTestWorkspaceEnv();

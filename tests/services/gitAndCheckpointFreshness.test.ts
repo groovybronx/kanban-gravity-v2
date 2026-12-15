@@ -325,7 +325,7 @@ describe("M3 Phase 4 — Read-only GitService & CheckpointFreshnessService", () 
       expect(moved.stalenessReasons).toContain("task_column_changed");
 
       // 2. Block task
-      env.txManager.runInTransaction((db) => {
+      await env.txManager.runInTransaction((db) => {
         db.prepare(
           "UPDATE tasks SET blocked = 1, blocker_reason = ? WHERE id = ?;",
         ).run("Waiting on API review", task.id);

@@ -94,13 +94,11 @@ export const SlugSchema = z
   .max(64)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be lowercase kebab-case");
 
-export const IsoTimestampSchema = z
-  .string()
-  .datetime({
-    offset: true,
-    message:
-      "Timestamp must be a valid ISO-8601 datetime with timezone offset (e.g. Z)",
-  });
+export const IsoTimestampSchema = z.string().datetime({
+  offset: true,
+  message:
+    "Timestamp must be a valid ISO-8601 datetime with timezone offset (e.g. Z)",
+});
 
 export const StageActionSchema = z.discriminatedUnion("type", [
   z

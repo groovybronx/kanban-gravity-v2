@@ -92,7 +92,7 @@ function assertCustomThemePayloadSchema(
     schema !== null &&
     typeof schema === "object" &&
     Array.isArray((schema as { required?: unknown }).required)
-      ? ((schema as { required: unknown[] }).required as unknown[])
+      ? (schema as { required: unknown[] }).required
       : [];
   const missing = required.filter(
     (key): key is string =>
@@ -110,8 +110,12 @@ function mergeStringArrays(
   existing: JsonValue | undefined,
   incoming: JsonValue | undefined,
 ): JsonValue[] {
-  const base = Array.isArray(existing) ? existing : [];
-  const added = Array.isArray(incoming) ? incoming : [];
+  const base: ReadonlyArray<JsonValue> = Array.isArray(existing)
+    ? (existing as ReadonlyArray<JsonValue>)
+    : [];
+  const added: ReadonlyArray<JsonValue> = Array.isArray(incoming)
+    ? (incoming as ReadonlyArray<JsonValue>)
+    : [];
   const seen = new Set<string>();
   const out: JsonValue[] = [];
   for (const item of [...base, ...added]) {
@@ -511,7 +515,7 @@ export class MemoryService {
                 value as JsonValue,
               );
             } else if (existingVal === undefined || existingVal === null) {
-              nextPayload[key] = value as JsonValue;
+              nextPayload[key] = value;
             } else if (existingVal !== value) {
               throw new ApprovalRequiredError(
                 `Enrich cannot overwrite non-empty field "${key}"; use correct instead.`,

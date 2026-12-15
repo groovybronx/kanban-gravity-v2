@@ -394,10 +394,10 @@ export class ActionRunnerService {
     // Shell-quoting of metadata is only validated for POSIX `sh`. Fail closed on
     // Windows until a separately validated cmd.exe execution path exists.
     if (process.platform === "win32") {
-      throw new ValidationError(
-        "Shell actions are not supported on Windows.",
-        { projectId: project.id, taskId: task.id },
-      );
+      throw new ValidationError("Shell actions are not supported on Windows.", {
+        projectId: project.id,
+        taskId: task.id,
+      });
     }
 
     const renderedCommand = renderShellCommandTemplate(column.action.command, {
@@ -557,9 +557,7 @@ export class ActionRunnerService {
         }
       };
 
-      const buildStream = (
-        capture: BoundedCapture,
-      ): TruncatedUtf8Result => {
+      const buildStream = (capture: BoundedCapture): TruncatedUtf8Result => {
         const raw = Buffer.concat(capture.chunks);
         const res = truncateUtf8ToByteLimit(raw, MAX_SHELL_OUTPUT_BYTES);
         return {
