@@ -39,3 +39,4 @@ export * from "./services/ContextAssembler.js";
 export * from "./services/GitService.js";
 export * from "./services/CheckpointFreshnessService.js";
 export * from "./services/AuthorizationService.js";
+export * from "./services/ActionRunnerService.js";

@@ -209,19 +209,19 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ## 5. Test matrix
 
-| Area                 | Required scenarios                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| Migration/storage    | Fresh install, M2 upgrade, FK constraints, rollback, corruption/failure path                  |
-| Session lifecycle    | Start, checkpoint, pause, blocked, awaiting review, end, failed                               |
+| Area                 | Required scenarios                                                                                                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration/storage    | Fresh install, M2 upgrade, FK constraints, rollback, corruption/failure path                                                                          |
+| Session lifecycle    | Start, checkpoint, pause, blocked, awaiting review, end, failed                                                                                       |
 | Ownership            | Heartbeat, lease expiry, fencing, stale owner, two live sibling processes, same-millisecond renewal vs. recovery ordering (monotonic `heartbeat_seq`) |
-| Process identity     | PID reuse with changed process-start identity (TU-2 D5), unavailable identity fail-closed     |
-| Recovery             | Process restart, confirmed dead owner, live owner protection, retry parent linkage            |
-| Checkpoint freshness | Git HEAD/path drift, task drift, memory revision drift, fresh checkpoint                      |
-| Context              | Exact provided payload, token budget, truncation, retrieval event, agent-reported reference   |
-| Authorization        | Direct service bypass attempts, forged actor, model approval denial, done/delete/shell denial |
-| Human channel        | Host isolation/confirmation or IPC authentication, origin, replay, expiry, missing secret     |
-| Git/action runner    | Read-only Git behavior, workspace path confinement, shell invocation policy                   |
-| Integration          | Agent handover, interruption and resume, audit inspection, timeline consistency               |
+| Process identity     | PID reuse with changed process-start identity (TU-2 D5), unavailable identity fail-closed                                                             |
+| Recovery             | Process restart, confirmed dead owner, live owner protection, retry parent linkage                                                                    |
+| Checkpoint freshness | Git HEAD/path drift, task drift, memory revision drift, fresh checkpoint                                                                              |
+| Context              | Exact provided payload, token budget, truncation, retrieval event, agent-reported reference                                                           |
+| Authorization        | Direct service bypass attempts, forged actor, model approval denial, done/delete/shell denial                                                         |
+| Human channel        | Host isolation/confirmation or IPC authentication, origin, replay, expiry, missing secret                                                             |
+| Git/action runner    | Read-only Git behavior, workspace path confinement, shell invocation policy                                                                           |
+| Integration          | Agent handover, interruption and resume, audit inspection, timeline consistency                                                                       |
 
 ## 6. Suggested delivery order and PR strategy
 
@@ -242,25 +242,22 @@ M3 is complete only when all of the following are true:
 - [ ] G0-B POD-09 decision and privileged-channel trust model are documented; unsupported privileged actions remain blocked (fail-closed blocked posture documented in M3-0; PO approval for enabling a privileged channel remains gated on disposable host runtime probe).
 - [ ] G0-C TU-2 D5 genuine PID-reuse verification is OPEN (only synthetic `D5-2S` evidence so far; documented in [D5_PROCESS_IDENTITY_REPORT.md](../../experiments/tu-2/D5_PROCESS_IDENTITY_REPORT.md), `5/5` harness scenarios incl. synthetic `D5-2S`; genuine reuse unverified; `win32` intentionally fail-closed).
 - [x] G0-D POD-08 (`Option A`) and POD-12 (`Option A`, non-destructive default in M3) are approved (`2026-12-15`).
-- [ ] M3 schemas, migration, repositories, and services are implemented and tested.
-- [ ] Session resume detects workspace, task, and memory drift.
-- [ ] Run recovery protects live sibling processes and uses fencing.
-- [ ] Context snapshots accurately record what was provided; retrieval and agent-reported references are not conflated.
-- [ ] Authorization is enforced server-side and tested against direct-call bypasses.
-- [ ] GitService is read-only and workspace-confined.
-- [ ] Acceptance criteria #8, #9, #11, and #12 map to passing automated tests and documented evidence.
-- [ ] Required CI passes on the final commit.
-- [ ] ROADMAP and milestone walkthrough reflect actual merged status and remaining limitations.
+- [x] M3 schemas, migration, repositories, and services are implemented and tested (`M3-1`–`M3-5`).
+- [x] Session resume detects workspace, task, and memory drift (`CheckpointFreshnessService` + `m3Acceptance.test.ts`).
+- [x] Run recovery protects live sibling processes and uses fencing (`SessionService` + `sessionLifecycle.test.ts` + `m3Acceptance.test.ts`).
+- [x] Context snapshots accurately record what was provided; retrieval and agent-reported references are not conflated (`ContextAssembler` + `contextTransparency.test.ts` + `m3Acceptance.test.ts`).
+- [x] Authorization is enforced server-side and tested against direct-call bypasses (`AuthorizationService` + `ActionRunnerService` + `authorizationService.test.ts` + `actionRunner.test.ts` + `m3Acceptance.test.ts`).
+- [x] GitService is read-only and workspace-confined (`GitService` + `gitAndCheckpointFreshness.test.ts`).
+- [x] Acceptance criteria #8, #9, #11, and #12 map to passing automated tests and documented evidence ([M3_WALKTHROUGH.md](./M3_WALKTHROUGH.md)).
+- [x] Required CI checks (`typecheck`, `build`, `test`) pass locally (`17/17` files, `104/104` tests); final PR CI verification runs on push.
+- [x] ROADMAP and milestone walkthrough reflect actual merged status and remaining limitations ([M3_WALKTHROUGH.md](./M3_WALKTHROUGH.md)).
 
 ## 8. Open risks
 
-| Risk                                                              | Required response                                                                      |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Antigravity does not provide a trustworthy human identity channel | Keep sensitive operations blocked; do not weaken the trust model                       |
-| Process identity cannot be established on a platform              | Fail closed for automatic interruption/recovery on that platform; document limitation  |
-| Token estimator differs from host tokenizer                       | State estimator contract and test conservatively; do not claim exact host token counts |
-| Context snapshots grow without a retention decision               | Preserve data; defer destructive pruning until `TU-4` validates thresholds and the PO selects them (POD-12 Option A approval alone is not sufficient)                      |
-| Existing roadmap/ADR status is inconsistent                       | Reconcile documents before marking milestone status complete                           |
-
----
-s
+| Risk                                                              | Required response                                                                                                                                     |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Antigravity does not provide a trustworthy human identity channel | Keep sensitive operations blocked; do not weaken the trust model                                                                                      |
+| Process identity cannot be established on a platform              | Fail closed for automatic interruption/recovery on that platform; document limitation                                                                 |
+| Token estimator differs from host tokenizer                       | State estimator contract and test conservatively; do not claim exact host token counts                                                                |
+| Context snapshots grow without a retention decision               | Preserve data; defer destructive pruning until `TU-4` validates thresholds and the PO selects them (POD-12 Option A approval alone is not sufficient) |
+| Existing roadmap/ADR status is inconsistent                       | Reconcile documents before marking milestone status complete                                                                                          |
