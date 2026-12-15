@@ -54,8 +54,8 @@ Expose the verified M1–M3 domain, memory, continuity, and authorization engine
 
 ## 3. Definition of Done
 
-- [ ] `@modelcontextprotocol/sdk` installed and `dist/` self-contained bundle builds cleanly (`ADR-12`).
-- [ ] All **25** model tools and **12** `["app"]`-only UI tools are registered with strict Zod input validation and structured error mapping (zero legacy aliases).
-- [ ] `InMemoryTransport` test suite passes, including full **Acceptance #1** and **Acceptance #11**.
-- [ ] `npm run typecheck`, `npm run build`, `npm test`, and bundle stdio smoke test pass in CI.
-- [ ] `docs/milestones/M5_WALKTHROUGH.md` and `ROADMAP.md` are updated and merged via PR.
+- [x] `@modelcontextprotocol/sdk` installed and `dist/` self-contained bundle builds cleanly (`ADR-12`).
+- [x] All **25** model tools and **12** `["app"]`-only UI tools are registered with strict Zod input validation and structured error mapping (zero legacy aliases).
+- [x] `InMemoryTransport` test suite passes, including full **Acceptance #1** and **Acceptance #11**.
+- [x] `npm run typecheck`, `npm run build`, `npm test`, and bundle stdio smoke test pass in CI.
+- [x] `docs/milestones/M5_WALKTHROUGH.md` and `ROADMAP.md` are updated and merged via PR.
