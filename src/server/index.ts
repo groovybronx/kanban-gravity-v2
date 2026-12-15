@@ -7,7 +7,10 @@ export * from "./storage/SqliteTransactionManager.js";
 export * from "./storage/migrations/types.js";
 export * from "./storage/migrations/0001_m1_core_work_domain.js";
 export * from "./storage/migrations/0002_m2_dynamic_memory.js";
+export * from "./storage/migrations/0003_m3_session_continuity.js";
 export * from "./storage/migrations/MigrationRunner.js";
+
+export * from "./runtime/processIdentity.js";
 
 export * from "./storage/repositories/ProjectRepository.js";
 export * from "./storage/repositories/WorkflowRepository.js";
@@ -17,6 +20,10 @@ export * from "./storage/repositories/LinkRepository.js";
 export * from "./storage/repositories/TimelineRepository.js";
 export * from "./storage/repositories/MemoryThemeRepository.js";
 export * from "./storage/repositories/MemoryRepository.js";
+export * from "./storage/repositories/AgentSessionRepository.js";
+export * from "./storage/repositories/ExecutionRunRepository.js";
+export * from "./storage/repositories/SessionCheckpointRepository.js";
+export * from "./storage/repositories/ContextSnapshotRepository.js";
 
 export * from "./services/TimelineService.js";
 export * from "./services/ProjectService.js";
