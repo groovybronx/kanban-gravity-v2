@@ -483,6 +483,148 @@ describe("M3 Phase 2 — SessionService lifecycle, checkpoints, fencing & D5 cra
     );
   });
 
+  it("fences session-only writes by owner boot and runless endings end the current run", async () => {
+    const { env, projectId, taskId } = await setup();
+    const procs = new Map([
+      [1001, { alive: true, lstart: "Tue Dec 15 01:00:00 2026" }],
+      [2002, { alive: true, lstart: "Tue Dec 15 01:00:05 2026" }],
+    ]);
+    const adapter = createControllableOsAdapter(procs);
+    const svcA = new SessionService(env.txManager, env.timelineService, {
+      bootId: "boot-A",
+      ownerPid: 1001,
+      processIdentityAdapter: adapter,
+    });
+    const svcB = new SessionService(env.txManager, env.timelineService, {
+      bootId: "boot-B",
+      ownerPid: 2002,
+      processIdentityAdapter: adapter,
+    });
+
+    const started = await svcA.startSession(projectId, {
+      agentIdentity: "agent-A",
+      taskId,
+    });
+
+    // A sibling process holding only the session ID cannot write session-only paths
+    await expect(
+      svcB.heartbeat(projectId, { sessionId: started.session.id }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(
+      svcB.checkpoint(projectId, {
+        sessionId: started.session.id,
+        objective: "hijack",
+        currentState: "hijack",
+        completedWork: [],
+        memoryRefs: [],
+        nextAction: "hijack",
+        staleIfPaths: [],
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    await expect(
+      svcB.endSession(projectId, {
+        sessionId: started.session.id,
+        outcome: "paused",
+        summary: "hijack",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    // Runless ending by the owner still ends the task's current running run
+    const paused = await svcA.endSession(projectId, {
+      sessionId: started.session.id,
+      outcome: "paused",
+      summary: "Pausing without runId",
+    });
+    expect(paused.run?.id).toBe(started.run?.id);
+    expect(paused.run?.status).toBe("interrupted");
+  });
+
+  it("rejects starting a run on a blocked task", async () => {
+    const { env, projectId, taskId } = await setup();
+    await env.txManager.runInTransaction((db) => {
+      db.prepare(
+        "UPDATE tasks SET blocked = 1, blocker_reason = ? WHERE id = ?;",
+      ).run("Waiting on dependency", taskId);
+    });
+
+    await expect(
+      env.sessionService.startSession(projectId, {
+        agentIdentity: "agent-alpha",
+        taskId,
+      }),
+    ).rejects.toBeInstanceOf(InvalidStateError);
+  });
+
+  it("rejects checkpoint idempotency key reuse across sessions", async () => {
+    const { env, projectId } = await setup();
+    const first = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-alpha",
+    });
+    const second = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-beta",
+    });
+    const checkpointInput = {
+      objective: "Shared key",
+      currentState: "State",
+      completedWork: [],
+      memoryRefs: [],
+      nextAction: "Next",
+      staleIfPaths: [],
+      idempotencyKey: "shared-key",
+    };
+
+    await env.sessionService.checkpoint(projectId, {
+      ...checkpointInput,
+      sessionId: first.session.id,
+    });
+    await expect(
+      env.sessionService.checkpoint(projectId, {
+        ...checkpointInput,
+        sessionId: second.session.id,
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("accepts checkpoint text longer than the timeline summary limit", async () => {
+    const { env, projectId, taskId } = await setup();
+    const started = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-alpha",
+      taskId,
+    });
+    const longState = "x".repeat(2000);
+
+    const result = await env.sessionService.checkpoint(projectId, {
+      sessionId: started.session.id,
+      runId: started.run!.id,
+      objective: "Long state",
+      currentState: longState,
+      completedWork: [],
+      memoryRefs: [],
+      nextAction: "Next",
+      staleIfPaths: [],
+    });
+    expect(result.checkpoint.currentState).toBe(longState);
+  });
+
+  it("refuses permanent deletion of a task with execution history", async () => {
+    const { env, projectId, taskId } = await setup();
+    const started = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-alpha",
+      taskId,
+    });
+    await env.sessionService.endSession(projectId, {
+      sessionId: started.session.id,
+      runId: started.run!.id,
+      outcome: "paused",
+      summary: "Paused",
+    });
+
+    await expect(
+      env.taskService.deleteTask(projectId, taskId),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(env.taskService.getTask(projectId, taskId).id).toBe(taskId);
+  });
+
   it("rejects starting an active run on an archived task", async () => {
     const { env, projectId, taskId } = await setup();
     await env.taskService.setArchived(projectId, taskId, true);

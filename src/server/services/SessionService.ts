@@ -168,6 +168,23 @@ export class SessionService {
     }
   }
 
+  /**
+   * Session-only writes (heartbeat, checkpoint, end) are fenced by session owner
+   * boot, independently of whether a run id is supplied.
+   */
+  private assertSessionOwner(session: AgentSession): void {
+    if (session.bootId !== this.bootId) {
+      throw new ConflictError(
+        `Stale owner boot "${this.bootId}" cannot modify session "${session.id}" owned by "${session.bootId}".`,
+        {
+          sessionId: session.id,
+          callerBootId: this.bootId,
+          ownerBootId: session.bootId,
+        },
+      );
+    }
+  }
+
   private computeLeaseExpiresAt(nowDate: Date): string {
     return new Date(nowDate.getTime() + this.leaseMs).toISOString();
   }
@@ -212,26 +229,11 @@ export class SessionService {
       this.assertActiveProject(db, projectId);
       const nowDate = this.nowFn();
       const nowIso = nowDate.toISOString();
-      const taskId = input.taskId ?? null;
 
-      if (taskId !== null) {
-        const task = this.taskRepo.findById(db, projectId, taskId);
-        if (task === null) {
-          throw new NotFoundError(
-            `Task "${taskId}" was not found in project "${projectId}".`,
-            { projectId, taskId },
-          );
-        }
-        if (task.archivedAt !== null) {
-          throw new InvalidStateError(
-            `Task "${taskId}" is archived and cannot enter an active ExecutionRun.`,
-            { projectId, taskId },
-          );
-        }
-      }
-
-      // 1. Resolve or create AgentSession
+      // 1. Resolve or create AgentSession. The effective task is the requested
+      //    task, or the session's current task when resuming without one.
       let session: AgentSession;
+      let taskId: string | null;
       if (input.resumeSessionId !== undefined) {
         const existingSession = this.sessionRepo.findById(
           db,
@@ -281,6 +283,28 @@ export class SessionService {
           endedAt: null,
         };
         this.sessionRepo.insert(db, session);
+      }
+
+      if (taskId !== null) {
+        const task = this.taskRepo.findById(db, projectId, taskId);
+        if (task === null) {
+          throw new NotFoundError(
+            `Task "${taskId}" was not found in project "${projectId}".`,
+            { projectId, taskId },
+          );
+        }
+        if (task.archivedAt !== null) {
+          throw new InvalidStateError(
+            `Task "${taskId}" is archived and cannot enter an active ExecutionRun.`,
+            { projectId, taskId },
+          );
+        }
+        if (task.blocked) {
+          throw new InvalidStateError(
+            `Task "${taskId}" is blocked${task.blockerReason ? ` (${task.blockerReason})` : ""} and cannot start an ExecutionRun until unblocked.`,
+            { projectId, taskId, blockerReason: task.blockerReason },
+          );
+        }
       }
 
       // 2. Resolve or create ExecutionRun when scoped to a task
@@ -411,8 +435,7 @@ export class SessionService {
           : null) ??
         (taskId !== null
           ? this.checkpointRepo.findLatestByTask(db, projectId, taskId)
-          : null) ??
-        this.checkpointRepo.findLatestBySession(db, session.id);
+          : this.checkpointRepo.findLatestBySession(db, session.id));
 
       const inheritedFailureSummary =
         parentRun !== null && parentRun.status === "failed"
@@ -473,6 +496,7 @@ export class SessionService {
           { projectId, sessionId: input.sessionId },
         );
       }
+      this.assertSessionOwner(session);
       if (session.status !== "active") {
         throw new InvalidStateError(
           `Cannot heartbeat session "${session.id}" in status "${session.status}".`,
@@ -559,6 +583,7 @@ export class SessionService {
           { projectId, sessionId: input.sessionId },
         );
       }
+      this.assertSessionOwner(session);
       if (session.status === "completed" || session.status === "abandoned") {
         throw new InvalidStateError(
           `Cannot save checkpoint on terminal session "${session.id}" (${session.status}).`,
@@ -573,6 +598,19 @@ export class SessionService {
           input.idempotencyKey,
         );
         if (existing !== null) {
+          if (
+            existing.sessionId !== session.id ||
+            existing.runId !== (input.runId ?? null)
+          ) {
+            throw new ConflictError(
+              `Idempotency key "${input.idempotencyKey}" was already used for a different session or run.`,
+              {
+                projectId,
+                sessionId: session.id,
+                idempotencyKey: input.idempotencyKey,
+              },
+            );
+          }
           const existingRun =
             existing.runId !== null
               ? this.runRepo.findById(db, existing.runId)
@@ -677,7 +715,9 @@ export class SessionService {
         significance: "normal",
         actorType: "agent",
         actorId: session.agentIdentity,
-        summary: `Saved checkpoint ${checkpoint.id}: ${checkpoint.currentState}`,
+        summary: truncateSummary(
+          `Saved checkpoint ${checkpoint.id}: ${checkpoint.currentState}`,
+        ),
         entityType: updatedRun !== null ? "run" : "session",
         entityId: updatedRun !== null ? updatedRun.id : session.id,
         sessionId: session.id,
@@ -710,6 +750,42 @@ export class SessionService {
           { projectId, sessionId: input.sessionId },
         );
       }
+      this.assertSessionOwner(session);
+
+      // Idempotent replay of a committed ending. A key matching a checkpoint on
+      // an active session was not written by an ending, so it cannot replay one.
+      if (input.idempotencyKey !== undefined) {
+        const existing = this.checkpointRepo.findByIdempotencyKey(
+          db,
+          projectId,
+          input.idempotencyKey,
+        );
+        if (existing !== null) {
+          if (
+            existing.sessionId !== session.id ||
+            (input.runId !== undefined && existing.runId !== input.runId) ||
+            session.status === "active"
+          ) {
+            throw new ConflictError(
+              `Idempotency key "${input.idempotencyKey}" was already used for a different operation.`,
+              {
+                projectId,
+                sessionId: session.id,
+                idempotencyKey: input.idempotencyKey,
+              },
+            );
+          }
+          return {
+            session,
+            run:
+              existing.runId !== null
+                ? this.runRepo.findById(db, existing.runId)
+                : null,
+            checkpoint: existing,
+          };
+        }
+      }
+
       if (session.status === "completed" || session.status === "abandoned") {
         throw new InvalidStateError(
           `Session "${session.id}" is already terminal (${session.status}).`,
@@ -720,28 +796,57 @@ export class SessionService {
       let updatedRun: ExecutionRun | null = null;
       let resolvedTaskId: string | null = session.activeTaskId;
 
-      if (input.runId !== undefined) {
-        const run = this.runRepo.findById(db, input.runId);
+      // A runless ending on a task-backed session still ends the session's
+      // current running execution, so its task is not left locked.
+      let effectiveRunId: string | undefined = input.runId;
+      if (effectiveRunId === undefined && session.activeTaskId !== null) {
+        const currentRun = this.runRepo.findActiveByTask(
+          db,
+          projectId,
+          session.activeTaskId,
+        );
+        if (
+          currentRun !== null &&
+          currentRun.sessionId === session.id &&
+          currentRun.status === "running"
+        ) {
+          effectiveRunId = currentRun.id;
+        }
+      }
+
+      if (effectiveRunId !== undefined) {
+        const run = this.runRepo.findById(db, effectiveRunId);
         if (
           run === null ||
           run.projectId !== projectId ||
           run.sessionId !== session.id
         ) {
           throw new NotFoundError(
-            `Run "${input.runId}" was not found for session "${session.id}".`,
-            { projectId, sessionId: session.id, runId: input.runId },
-          );
-        }
-        if (run.status === "approved" || run.status === "failed") {
-          throw new InvalidStateError(
-            `Run "${run.id}" is terminal (${run.status}) and cannot be ended again.`,
-            { runId: run.id, status: run.status },
+            `Run "${effectiveRunId}" was not found for session "${session.id}".`,
+            { projectId, sessionId: session.id, runId: effectiveRunId },
           );
         }
         if (run.ownerBootId !== this.bootId) {
           throw new ConflictError(
             `Stale owner boot "${this.bootId}" cannot end run "${run.id}" owned by "${run.ownerBootId}".`,
             { runId: run.id, callerBootId: this.bootId },
+          );
+        }
+        if (
+          input.expectedFencingToken !== undefined &&
+          input.expectedFencingToken !== run.fencingToken
+        ) {
+          throw new ConflictError(
+            `Stale fencing token (${input.expectedFencingToken}) rejected when ending run "${run.id}".`,
+            { runId: run.id, expectedFencingToken: input.expectedFencingToken },
+          );
+        }
+        // Only a running execution can be ended by its agent; terminal, blocked,
+        // or interrupted runs (e.g. after recovery) must not be rewritten.
+        if (run.status !== "running") {
+          throw new InvalidStateError(
+            `Run "${run.id}" is ${run.status} and cannot be ended; only running runs can be ended.`,
+            { runId: run.id, status: run.status },
           );
         }
 
@@ -804,10 +909,11 @@ export class SessionService {
       });
       const updatedSession = this.sessionRepo.findById(db, session.id)!;
 
-      const latestPrior = this.checkpointRepo.findLatestBySession(
-        db,
-        session.id,
-      );
+      // Objective carry-over must stay within the same task.
+      const latestPrior =
+        resolvedTaskId !== null
+          ? this.checkpointRepo.findLatestByTask(db, projectId, resolvedTaskId)
+          : this.checkpointRepo.findLatestBySession(db, session.id);
       const checkpoint: SessionCheckpoint = {
         id: `chk_${randomUUID()}`,
         projectId,
@@ -950,6 +1056,8 @@ export class SessionService {
       }
 
       const recoveredInTx = await this.txManager.runInTransaction((db) => {
+        // Archival may commit between the scan and this write; re-check here.
+        this.assertActiveProject(db, projectId);
         const fresh = this.runRepo.findById(db, candidate.id);
         if (
           fresh === null ||
@@ -973,7 +1081,11 @@ export class SessionService {
         }
 
         const ownerSession = this.sessionRepo.findById(db, fresh.sessionId);
-        if (ownerSession !== null && ownerSession.status === "active") {
+        if (
+          ownerSession !== null &&
+          ownerSession.status === "active" &&
+          ownerSession.activeTaskId === fresh.taskId
+        ) {
           this.sessionRepo.updateStatus(db, {
             sessionId: ownerSession.id,
             status: "paused",
@@ -990,6 +1102,103 @@ export class SessionService {
           actorType: "system",
           actorId: this.bootId,
           summary: `Recovered stale run ${fresh.id} as interrupted (${verdict.verdict})`,
+          entityType: "run",
+          entityId: fresh.id,
+          sessionId: fresh.sessionId,
+          runId: fresh.id,
+          payload: {
+            previousOwnerBootId: fresh.ownerBootId,
+            previousOwnerPid: fresh.ownerPid,
+            recoveryVerdict: verdict.verdict,
+          },
+        });
+
+        return true;
+      });
+
+      if (recoveredInTx) {
+        recoveredCount += 1;
+        items.push({
+          runId: candidate.id,
+          taskId: candidate.taskId,
+          action: "recovered_interrupted",
+          verdict,
+          diagnostic: null,
+        });
+      } else {
+        items.push({
+          runId: candidate.id,
+          taskId: candidate.taskId,
+          action: "skipped_fencing_race",
+          verdict,
+          diagnostic:
+            "Run state or fencing token changed before recovery commit",
+        });
+      }
+    }
+
+    return {
+      scannedCount: candidates.length,
+      recoveredCount,
+      protectedCount,
+      failClosedCount,
+      items,
+    };
+  }
+
+  public getSession(projectId: string, sessionId: string): AgentSession {
+    const session = this.txManager.runReadOnly((db) =>
+      this.sessionRepo.findById(db, sessionId),
+    );
+    if (session === null || session.projectId !== projectId) {
+      throw new NotFoundError(
+        `Session "${sessionId}" was not found in project "${projectId}".`,
+        { projectId, sessionId },
+      );
+    }
+    return session;
+  }
+
+  public listSessions(
+    projectId: string,
+    options?: { readonly status?: AgentSessionStatus; readonly limit?: number },
+  ): AgentSession[] {
+    return this.txManager.runReadOnly((db) =>
+      this.sessionRepo.listByProject(db, projectId, options),
+    );
+  }
+
+  public getRun(projectId: string, runId: string): ExecutionRun {
+    const run = this.txManager.runReadOnly((db) =>
+      this.runRepo.findById(db, runId),
+    );
+    if (run === null || run.projectId !== projectId) {
+      throw new NotFoundError(
+        `Run "${runId}" was not found in project "${projectId}".`,
+        { projectId, runId },
+      );
+    }
+    return run;
+  }
+
+  public listRunsByTask(projectId: string, taskId: string): ExecutionRun[] {
+    return this.txManager.runReadOnly((db) =>
+      this.runRepo.listByTask(db, projectId, taskId),
+    );
+  }
+
+  public listCheckpointsBySession(
+    projectId: string,
+    sessionId: string,
+    limit?: number,
+  ): SessionCheckpoint[] {
+    this.getSession(projectId, sessionId);
+    return this.txManager.runReadOnly((db) =>
+      this.checkpointRepo.listBySession(db, sessionId, limit),
+    );
+  }
+}
+   summary: `Recovered stale run ${fresh.id} as interrupted (${verdict.verdict})`,
           entityType: "run",
           entityId: fresh.id,
           sessionId: fresh.sessionId,

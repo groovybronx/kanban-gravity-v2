@@ -14,6 +14,7 @@ import {
   type WipWarning,
 } from "../../shared/schemas/index.js";
 import {
+  ConflictError,
   DoneGateViolationError,
   InvariantViolationError,
   NotFoundError,
@@ -88,6 +89,8 @@ export class TaskService {
   private readonly workflowRepo: WorkflowRepository;
   private readonly taskRepo: TaskRepository;
   private readonly linkRepo: LinkRepository;
+  private readonly runRepo = new ExecutionRunRepository();
+  private readonly checkpointRepo = new SessionCheckpointRepository();
 
   public constructor(
     txManager: SqliteTransactionManager,
@@ -605,6 +608,19 @@ export class TaskService {
       assertProjectWritable(db, this.projectRepo, projectId);
       const existing = this.taskRepo.requireById(db, projectId, taskId);
 
+      // Runs and checkpoints reference tasks with ON DELETE RESTRICT, so a task
+      // with execution history cannot be permanently deleted. Reject before any
+      // cleanup so the audit trail is preserved; callers should archive instead.
+      const runCount = this.runRepo.listByTask(db, projectId, taskId).length;
+      const hasCheckpoints =
+        this.checkpointRepo.findLatestByTask(db, projectId, taskId) !== null;
+      if (runCount > 0 || hasCheckpoints) {
+        throw new ConflictError(
+          `Task "${taskId}" has execution history (${runCount} run(s)) and cannot be permanently deleted; archive it instead.`,
+          { projectId, taskId, runCount },
+        );
+      }
+
       // Explicit link deletion + audit logging in same transaction (backed by AFTER DELETE trigger).
       const removedLinks = this.linkRepo.deleteByEntity(
         db,
@@ -626,6 +642,17 @@ export class TaskService {
         summary: `Task ${taskId} ("${existing.title}") permanently deleted (${removedLinkIds.length} link(s) removed).`,
         entityType: "task",
         entityId: taskId,
+        payload: {
+          title: existing.title,
+          removedLinkIds,
+        },
+      });
+
+      return { deletedTaskId: taskId, removedLinkIds };
+    });
+  }
+}
+askId,
         payload: {
           title: existing.title,
           removedLinkIds,
