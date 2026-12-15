@@ -34,3 +34,4 @@ export * from "./services/EntityLinkService.js";
 export * from "./services/MemoryDedupService.js";
 export * from "./services/MemoryService.js";
 export * from "./services/MemoryRetrievalService.js";
+export * from "./services/SessionService.js";
