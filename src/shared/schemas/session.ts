@@ -355,3 +355,46 @@ export const EndSessionInputSchema = z
   })
   .strict();
 export type EndSessionInput = z.input<typeof EndSessionInputSchema>;
+
+export const AssembleContextInputSchema = z
+  .object({
+    triggerType: ContextTriggerTypeSchema,
+    tokenBudget: z.number().int().positive().max(200_000).default(4_000),
+    sessionId: z.string().min(1).nullable().optional(),
+    runId: z.string().min(1).nullable().optional(),
+    taskId: z.string().min(1).nullable().optional(),
+    includeActiveTasks: z.boolean().default(true),
+    includeMemory: z.boolean().default(true),
+    includeCheckpoint: z.boolean().default(true),
+    maxActiveTasks: z.number().int().nonnegative().max(100).default(20),
+    maxMemoryEntries: z.number().int().nonnegative().max(200).default(50),
+  })
+  .strict();
+export type AssembleContextInput = z.input<typeof AssembleContextInputSchema>;
+
+export const RecordSystemRetrievalInputSchema = z
+  .object({
+    sessionId: z.string().min(1).nullable().optional(),
+    runId: z.string().min(1).nullable().optional(),
+    snapshotId: z.string().min(1).nullable().optional(),
+    toolName: z.string().trim().min(1),
+    queryParams: z.record(z.string(), z.unknown()).default({}),
+    returnedEntityIds: z.array(z.string().min(1)).default([]),
+  })
+  .strict();
+export type RecordSystemRetrievalInput = z.input<
+  typeof RecordSystemRetrievalInputSchema
+>;
+
+export const RecordAgentReportedReferencesInputSchema = z
+  .object({
+    sessionId: z.string().min(1).nullable().optional(),
+    runId: z.string().min(1).nullable().optional(),
+    snapshotId: z.string().min(1).nullable().optional(),
+    toolName: z.string().trim().min(1),
+    agentReportedUsedIds: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+export type RecordAgentReportedReferencesInput = z.input<
+  typeof RecordAgentReportedReferencesInputSchema
+>;

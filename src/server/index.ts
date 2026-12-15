@@ -35,3 +35,4 @@ export * from "./services/MemoryDedupService.js";
 export * from "./services/MemoryService.js";
 export * from "./services/MemoryRetrievalService.js";
 export * from "./services/SessionService.js";
+export * from "./services/ContextAssembler.js";
