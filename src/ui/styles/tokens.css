@@ -1,16 +1,57 @@
 :root {
-  /* Atmospheric dark-glass canvas */
-  --bg-canvas: #0b0e14;
-  --bg-canvas-elevated: #0f1420;
-  --surface-glass: rgba(17, 22, 34, 0.72);
-  --surface-glass-hover: rgba(24, 31, 48, 0.85);
-  --surface-modal: #111622;
-  --surface-pill: rgba(255, 255, 255, 0.05);
+  /* Atmospheric obsidian canvas + aurora ambient glows */
+  --bg-canvas: #080c14;
+  --bg-canvas-elevated: rgba(12, 17, 30, 0.42);
+  --bg-ambient-aurora:
+    radial-gradient(
+      680px 440px at 8% 8%,
+      rgba(37, 99, 235, 0.3),
+      transparent 68%
+    ),
+    radial-gradient(
+      640px 480px at 94% 26%,
+      rgba(16, 185, 129, 0.25),
+      transparent 66%
+    ),
+    radial-gradient(
+      760px 520px at 78% 92%,
+      rgba(124, 58, 237, 0.22),
+      transparent 70%
+    ),
+    radial-gradient(
+      620px 440px at 14% 88%,
+      rgba(79, 70, 229, 0.18),
+      transparent 68%
+    );
 
-  /* Borders & hairlines */
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
-  --border-focus: rgba(79, 139, 255, 0.55);
+  /* Translucent glass surfaces */
+  --surface-glass: rgba(18, 24, 42, 0.44);
+  --surface-glass-hover: rgba(28, 36, 62, 0.62);
+  --surface-card: rgba(24, 30, 52, 0.5);
+  --surface-card-hover: rgba(32, 41, 70, 0.68);
+  --surface-row: rgba(20, 26, 46, 0.48);
+  --surface-row-hover: rgba(30, 38, 66, 0.66);
+  --surface-control: rgba(14, 20, 36, 0.5);
+  --surface-modal: rgba(14, 19, 34, 0.86);
+  --surface-pill: rgba(255, 255, 255, 0.05);
+  --surface-telemetry: linear-gradient(
+    120deg,
+    rgba(37, 99, 235, 0.22) 0%,
+    rgba(15, 30, 52, 0.46) 48%,
+    rgba(16, 185, 129, 0.22) 100%
+  );
+
+  /* Glass blur & highlights */
+  --blur-glass: blur(18px) saturate(135%);
+  --blur-card: blur(12px) saturate(125%);
+  --blur-modal: blur(24px) saturate(140%);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Luminous hairline borders */
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.26);
+  --border-focus: rgba(79, 139, 255, 0.6);
+  --border-telemetry: rgba(56, 189, 248, 0.28);
 
   /* Typography */
   --text-primary: #f1f5f9;
@@ -21,24 +62,43 @@
   /* Semantic accents */
   --accent-blue: #4f8bff;
   --accent-blue-solid: #3b82f6;
+  --accent-blue-bg: rgba(59, 130, 246, 0.16);
+  --accent-blue-border: rgba(96, 165, 250, 0.4);
+
   --accent-teal: #2dd4bf;
   --accent-teal-solid: #14b8a6;
+  --accent-teal-bg: rgba(20, 184, 166, 0.16);
+  --accent-teal-border: rgba(45, 212, 191, 0.38);
+
   --accent-amber: #f59e0b;
-  --accent-amber-soft: #fbbf24;
+  --accent-amber-soft: #fcd34d;
+  --accent-amber-bg: rgba(245, 158, 11, 0.16);
+  --accent-amber-border: rgba(251, 191, 36, 0.4);
+
   --accent-red: #f87171;
   --accent-red-solid: #ef4444;
+  --accent-red-bg: rgba(239, 68, 68, 0.16);
+  --accent-red-border: rgba(248, 113, 113, 0.42);
+
   --accent-indigo: #818cf8;
-  --accent-indigo-soft: #a78bfa;
+  --accent-indigo-soft: #c7d2fe;
+  --accent-indigo-bg: rgba(129, 140, 248, 0.18);
+  --accent-indigo-border: rgba(165, 180, 252, 0.4);
 
   /* Typography scale */
   --font-sans:
     "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono:
+    "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Radii & Shadows */
-  --radius-sm: 6px;
+  --radius-sm: 8px;
   --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
   --radius-pill: 9999px;
-  --shadow-glass: 0 8px 32px rgba(0, 0, 0, 0.45);
+  --shadow-glass:
+    0 8px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card:
+    0 4px 18px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
