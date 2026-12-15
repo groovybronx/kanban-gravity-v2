@@ -14,6 +14,7 @@ import {
   type WipWarning,
 } from "../../shared/schemas/index.js";
 import {
+  ConflictError,
   DoneGateViolationError,
   InvariantViolationError,
   NotFoundError,
@@ -22,6 +23,7 @@ import {
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { LinkRepository } from "../storage/repositories/LinkRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
+import { asRow, requireNumber } from "../storage/repositories/rowHelpers.js";
 import {
   TaskRepository,
   type TaskRowRecord,
@@ -604,6 +606,41 @@ export class TaskService {
     return this.txManager.runInTransaction((db) => {
       assertProjectWritable(db, this.projectRepo, projectId);
       const existing = this.taskRepo.requireById(db, projectId, taskId);
+
+      // Continuity records (sessions, runs, checkpoints, snapshots) reference
+      // tasks with ON DELETE RESTRICT and are append-only, so a task with that
+      // history cannot be hard-deleted. Reject before any link cleanup so the
+      // whole operation fails cleanly; callers should archive instead.
+      const continuityRaw = db
+        .prepare(
+          `SELECT (
+            (SELECT COUNT(*) FROM agent_sessions WHERE project_id = ? AND active_task_id = ?) +
+            (SELECT COUNT(*) FROM execution_runs WHERE project_id = ? AND task_id = ?) +
+            (SELECT COUNT(*) FROM session_checkpoints WHERE project_id = ? AND task_id = ?) +
+            (SELECT COUNT(*) FROM context_snapshots WHERE project_id = ? AND task_id = ?)
+          ) AS cnt;`,
+        )
+        .get(
+          projectId,
+          taskId,
+          projectId,
+          taskId,
+          projectId,
+          taskId,
+          projectId,
+          taskId,
+        );
+      const continuityCount = requireNumber(
+        asRow(continuityRaw, "tasks.deleteContinuityCount"),
+        "cnt",
+        "tasks.deleteContinuityCount",
+      );
+      if (continuityCount > 0) {
+        throw new ConflictError(
+          `Task ${taskId} has ${continuityCount} session continuity record(s) and cannot be permanently deleted. Archive the task instead.`,
+          { taskId, continuityRecordCount: continuityCount },
+        );
+      }
 
       // Explicit link deletion + audit logging in same transaction (backed by AFTER DELETE trigger).
       const removedLinks = this.linkRepo.deleteByEntity(

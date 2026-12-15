@@ -1,0 +1,165 @@
+{
+  "runId": "6c5eed3c-082c-4a70-8158-03c6452d9848",
+  "startedAt": "2026-12-15T00:06:39.625Z",
+  "completedAt": "2026-12-15T00:06:41.201Z",
+  "gitHead": "4b5f34678a78084bc85451be40fd7f0aa78d10a6",
+  "platform": "darwin",
+  "arch": "arm64",
+  "nodeVersion": "v26.14.0",
+  "verdict": "PASS",
+  "passedCount": 5,
+  "totalCount": 5,
+  "sqliteIntegrity": {
+    "quickCheck": [
+      {
+        "quick_check": "ok"
+      }
+    ],
+    "foreignKeyCheck": []
+  },
+  "platformLimitations": [
+    "macOS `ps -o lstart=` has 1-second timestamp resolution; same-second PID reuse is not distinguishable via lstart alone (mitigated in practice by sequential PID_MAX=99999 allocation).",
+    "Linux `/proc/<pid>/stat` field 22 uses monotonic clock ticks since boot (verified via parser/adapter unit tests; native Linux runtime execution runs in GitHub Actions Linux CI).",
+    "Windows process-start identity is not yet verified on a Windows runner and intentionally fails closed (`indeterminate_fail_closed`).",
+    "Restricted macOS sandboxes that block `/bin/ps` fail closed (`darwin_ps_failed:EPERM`) rather than falsely declaring live owners dead."
+  ],
+  "scenarios": [
+    {
+      "id": "D5-1",
+      "name": "Live matching owner with expired lease is protected",
+      "passed": true,
+      "evidence": {
+        "pid": 54119,
+        "expectedStartIdentity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026",
+        "outcome": {
+          "recovered": false,
+          "reason": "alive_matching_owner",
+          "verdict": {
+            "verdict": "alive_matching_owner",
+            "pid": 54119,
+            "observedStartIdentity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026"
+          }
+        },
+        "finalRow": {
+          "id": "run-d5-1",
+          "status": "running",
+          "owner_boot_id": "boot-owner-a",
+          "owner_pid": 54119,
+          "owner_process_start_identity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026",
+          "lease_expires_at": 1797293141191,
+          "fencing_token": 1,
+          "interruption_reason": null
+        }
+      }
+    },
+    {
+      "id": "D5-2",
+      "name": "PID reuse with differing real OS process-start identity is detected and recovered without touching live sibling",
+      "passed": true,
+      "evidence": {
+        "liveSiblingPid": 54128,
+        "naiveSignalZeroOnReusedPid": "alive",
+        "recordedStartIdentity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026",
+        "observedLiveOsStartIdentity": "darwin-ps-lstart:Tue Dec 15 01:06:41 2026",
+        "childBStillAliveAfterRecovery": true,
+        "outcome": {
+          "recovered": true,
+          "reason": "dead_pid_reused",
+          "verdict": {
+            "verdict": "dead_pid_reused",
+            "pid": 54128,
+            "expectedStartIdentity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026",
+            "observedStartIdentity": "darwin-ps-lstart:Tue Dec 15 01:06:41 2026"
+          }
+        },
+        "finalRow": {
+          "id": "run-d5-2",
+          "status": "interrupted",
+          "owner_boot_id": "boot-owner-a",
+          "owner_pid": 54128,
+          "owner_process_start_identity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026",
+          "lease_expires_at": 1797293141191,
+          "fencing_token": 2,
+          "interruption_reason": "dead_pid_reused"
+        }
+      }
+    },
+    {
+      "id": "D5-3",
+      "name": "Exited owner PID (ESRCH) is confirmed dead and recovered",
+      "passed": true,
+      "evidence": {
+        "exitedPid": 54119,
+        "outcome": {
+          "recovered": true,
+          "reason": "dead_process_exited",
+          "verdict": {
+            "verdict": "dead_process_exited",
+            "pid": 54119
+          }
+        },
+        "finalRow": {
+          "id": "run-d5-3",
+          "status": "interrupted",
+          "owner_boot_id": "boot-owner-a",
+          "owner_pid": 54119,
+          "owner_process_start_identity": "darwin-ps-lstart:Tue Dec 15 01:06:39 2026",
+          "lease_expires_at": 1797293141191,
+          "fencing_token": 2,
+          "interruption_reason": "dead_process_exited"
+        }
+      }
+    },
+    {
+      "id": "D5-4",
+      "name": "Unavailable OS identity or missing recorded start identity fails closed",
+      "passed": true,
+      "evidence": {
+        "probeFailureOutcome": {
+          "recovered": false,
+          "reason": "indeterminate_fail_closed",
+          "verdict": {
+            "verdict": "indeterminate_fail_closed",
+            "pid": 54128,
+            "reason": "darwin_ps_failed:EPERM"
+          }
+        },
+        "missingIdentityOutcome": {
+          "recovered": false,
+          "reason": "indeterminate_fail_closed",
+          "verdict": {
+            "verdict": "indeterminate_fail_closed",
+            "pid": 54128,
+            "reason": "missing_expected_process_start_identity"
+          }
+        }
+      }
+    },
+    {
+      "id": "D5-5",
+      "name": "Unsupported platform (win32) fails closed without interrupting run",
+      "passed": true,
+      "evidence": {
+        "outcome": {
+          "recovered": false,
+          "reason": "indeterminate_fail_closed",
+          "verdict": {
+            "verdict": "indeterminate_fail_closed",
+            "pid": 54128,
+            "reason": "unsupported_platform_process_start_identity:win32"
+          }
+        },
+        "finalRow": {
+          "id": "run-d5-5",
+          "status": "running",
+          "owner_boot_id": "boot-owner-b",
+          "owner_pid": 54128,
+          "owner_process_start_identity": "darwin-ps-lstart:Tue Dec 15 01:06:41 2026",
+          "lease_expires_at": 1797293141191,
+          "fencing_token": 1,
+          "interruption_reason": null
+        }
+      }
+    }
+  ]
+}

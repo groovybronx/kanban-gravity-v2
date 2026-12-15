@@ -19,7 +19,7 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
     }
   });
 
-  it("applies M1 + M2 schemas cleanly, is idempotent on re-run, and passes PRAGMA integrity/FK checks", async () => {
+  it("applies M1 + M2 + M3 schemas cleanly, is idempotent on re-run, and passes PRAGMA integrity/FK checks", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kbg-mig-init-"));
     const dbPath = join(dir, "kanban.db");
     const tx = await SqliteTransactionManager.open({ dbPath });
@@ -30,14 +30,14 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
 
     const runner = new MigrationRunner(tx);
     const first = await runner.run();
-    expect(first.applied).toHaveLength(2);
-    expect(first.applied.map((m) => m.version)).toEqual([1, 2]);
+    expect(first.applied).toHaveLength(3);
+    expect(first.applied.map((m) => m.version)).toEqual([1, 2, 3]);
     expect(first.alreadyAppliedCount).toBe(0);
     expect(first.backupPath).toBeNull();
 
     const second = await runner.run();
     expect(second.applied).toHaveLength(0);
-    expect(second.alreadyAppliedCount).toBe(2);
+    expect(second.alreadyAppliedCount).toBe(3);
     expect(second.backupPath).toBeNull();
 
     const integrity = tx.checkIntegrity();
@@ -84,16 +84,16 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
     const runnerV1 = new MigrationRunner(tx, ALL_MIGRATIONS);
     await runnerV1.run({ backupDir });
 
-    const migrationV3: SqlMigration = {
-      version: 3,
-      name: "0003_test_noop_table",
-      sql: "CREATE TABLE test_v3_probe (id TEXT PRIMARY KEY);",
+    const migrationV4: SqlMigration = {
+      version: 4,
+      name: "0004_test_noop_table",
+      sql: "CREATE TABLE test_v4_probe (id TEXT PRIMARY KEY);",
     };
-    const runnerV3 = new MigrationRunner(tx, [...ALL_MIGRATIONS, migrationV3]);
-    const upgrade = await runnerV3.run({ backupDir });
+    const runnerV4 = new MigrationRunner(tx, [...ALL_MIGRATIONS, migrationV4]);
+    const upgrade = await runnerV4.run({ backupDir });
 
     expect(upgrade.applied).toHaveLength(1);
-    expect(upgrade.applied[0]?.version).toBe(3);
+    expect(upgrade.applied[0]?.version).toBe(4);
     expect(upgrade.backupPath).not.toBeNull();
     expect(existsSync(upgrade.backupPath ?? "")).toBe(true);
 
@@ -120,7 +120,7 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
     const [res1, res2] = await Promise.all([runner1.run(), runner2.run()]);
 
     const totalApplied = res1.applied.length + res2.applied.length;
-    expect(totalApplied).toBe(2);
+    expect(totalApplied).toBe(ALL_MIGRATIONS.length);
     expect(tx1.checkIntegrity().quickCheckOk).toBe(true);
   });
 });
