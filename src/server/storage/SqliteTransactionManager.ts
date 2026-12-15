@@ -265,6 +265,21 @@ export class SqliteTransactionManager {
   }
 
   /**
+   * Executes fn inside a deferred read transaction so that every read it performs
+   * observes the same SQLite snapshot. Does not acquire a writer lock.
+   * fn must be synchronous and must not write.
+   */
+  public runReadSnapshot<T>(fn: (db: DatabaseSync) => T): T {
+    const db = this.requireDb();
+    db.exec("BEGIN DEFERRED;");
+    try {
+      return fn(db);
+    } finally {
+      db.exec("COMMIT;");
+    }
+  }
+
+  /**
    * Executes fn synchronously inside BEGIN IMMEDIATE ... COMMIT.
    * Retries the full transaction on retryable SQLITE_BUSY up to maxAttempts and retryDeadlineMs,
    * clamping PRAGMA busy_timeout per attempt to the remaining deadline.

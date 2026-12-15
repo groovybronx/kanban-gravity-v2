@@ -13,6 +13,7 @@ import {
   asRow,
   optionalString,
   parseJsonColumn,
+  requireNumber,
   requireString,
 } from "./rowHelpers.js";
 
@@ -144,6 +145,19 @@ export class SessionCheckpointRepository {
       )
       .get(projectId, idempotencyKey);
     return row === undefined ? null : mapCheckpointRow(row);
+  }
+
+  public countByProject(db: DatabaseSync, projectId: string): number {
+    const row = db
+      .prepare(
+        "SELECT COUNT(*) AS count FROM session_checkpoints WHERE project_id = ?;",
+      )
+      .get(projectId);
+    return requireNumber(
+      asRow(row, "session_checkpoints"),
+      "count",
+      "session_checkpoints",
+    );
   }
 
   public findLatestBySession(
