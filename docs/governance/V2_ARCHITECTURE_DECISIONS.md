@@ -93,7 +93,7 @@
 - **Recommended Option:** Target unconditional service-layer `AuthorizationService` invariants (blocking model-tool endpoints from approving memory, approving runs, moving to `done`, or running shell commands) **without** relying on UI metadata or HTML-embedded temporary tokens (since `ui://` MCP resources are readable via `resources/read`). For privileged `ui_*` operations, gate on verified Antigravity host isolation + confirmation (`TU-1`) or, if `stdio` cannot isolate callers, design an authenticated localhost IPC endpoint whose secret delivery never passes through `resources/read` (and block sensitive operations if `TU-1` proves neither is trustworthy).
 - **Alternatives:** Rely exclusively on Antigravity client-side `_meta.ui.visibility` filtering (V1 approach—**not** proof of server-side authorization) or HTML-embedded tokens (unsafe against `resources/read`).
 - **Trade-offs:** Slightly more IPC complexity if `TU-1` fails host isolation, but prevents fabricated security guarantees.
-- **Reversibility:** Medium. **PO / Tech Gate Required:** Verify Antigravity host behavior (`TU-1`) + approve `POD-09`.
+- **Reversibility:** Medium. **PO / Tech Gate Status:** **`TU-1` ✅ (`2026-12-15`) & `POD-09` Option A ✅ (`2026-12-15`)** — Antigravity host-router isolation of `["app"]` tools confirmed experimentally; separate localhost HTTP IPC server not required while `AuthorizationService` guards remain unconditional on all model tools.
 
 ### ADR-09: Target V2 MCP Contract (37 Planned Tools) vs. V1 Compatibility Shim
 
