@@ -238,7 +238,7 @@ Keep each PR narrow and independently testable. Do not merge a PR that weakens a
 
 M3 is complete only when all of the following are true:
 
-- [x] G0-A TU-1 evidence is recorded ([TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md); runtime host probe remains pending, so unverified privileged capabilities stay blocked).
+- [ ] G0-A TU-1 runtime host probe is recorded (documentation assessment completed in [TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md); runtime host probe evidence is still pending, so unverified privileged capabilities stay blocked).
 - [ ] G0-B POD-09 decision and privileged-channel trust model are documented; unsupported privileged actions remain blocked (fail-closed blocked posture documented in M3-0; PO approval for enabling a privileged channel remains gated on disposable host runtime probe).
 - [ ] G0-C TU-2 D5 genuine PID-reuse verification is OPEN (only synthetic `D5-2S` evidence so far; documented in [D5_PROCESS_IDENTITY_REPORT.md](../../experiments/tu-2/D5_PROCESS_IDENTITY_REPORT.md), `5/5` harness scenarios incl. synthetic `D5-2S`; genuine reuse unverified; `win32` intentionally fail-closed).
 - [x] G0-D POD-08 (`Option A`) and POD-12 (`Option A`, non-destructive default in M3) are approved (`2026-12-15`).
