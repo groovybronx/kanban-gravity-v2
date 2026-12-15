@@ -24,12 +24,14 @@ export class KanbanUiError extends Error {
 
 export interface ProjectSummary {
   readonly id: string;
-  readonly name: string;
   readonly slug: string;
-  readonly rootPath: string;
-  readonly archived: boolean;
-  readonly supervisionMode: "manual" | "assisted" | "autonomous";
+  readonly name: string;
+  readonly description?: string;
+  readonly status: "active" | "archived";
+  readonly workspacePath: string | null;
+  readonly keyPrefix: string;
   readonly projectRevision: number;
+  readonly archivedAt: string | null;
 }
 
 export interface McpToolCaller {
@@ -38,9 +40,11 @@ export interface McpToolCaller {
     args?: Record<string, unknown>,
   ): Promise<TResult>;
   getHostMode(): "aux_pane" | "global" | "standalone";
+  getInitialProjectId?(): string | null;
+  subscribeInitialProjectId?(listener: (projectId: string) => void): () => void;
 }
 
-interface ToolCallEnvelope {
+export interface ToolCallEnvelope {
   readonly isError?: boolean;
   readonly structuredContent?: unknown;
   readonly content?: ReadonlyArray<{
@@ -49,16 +53,31 @@ interface ToolCallEnvelope {
   }>;
 }
 
-function parseEnvelope<TResult>(envelope: ToolCallEnvelope): TResult {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function extractErrorData(payload: unknown): Partial<KanbanUiErrorData> | null {
+  if (!isRecord(payload)) return null;
+  const source = isRecord(payload.error) ? payload.error : payload;
+  const code = typeof source.code === "string" ? source.code : undefined;
+  const message =
+    typeof source.message === "string" ? source.message : undefined;
+  const details = isRecord(source.details) ? source.details : undefined;
+  if (code === undefined && message === undefined && details === undefined) {
+    return null;
+  }
+  return { code, message, details };
+}
+
+export function parseEnvelope<TResult>(envelope: ToolCallEnvelope): TResult {
   if (envelope.structuredContent !== undefined) {
     if (envelope.isError) {
-      const errObj = envelope.structuredContent as Partial<KanbanUiErrorData>;
+      const errObj = extractErrorData(envelope.structuredContent);
       throw new KanbanUiError(
-        typeof errObj.code === "string" ? errObj.code : "MCP_TOOL_ERROR",
-        typeof errObj.message === "string"
-          ? errObj.message
-          : "Tool call failed",
-        errObj.details,
+        errObj?.code ?? "MCP_TOOL_ERROR",
+        errObj?.message ?? "Tool call failed",
+        errObj?.details,
       );
     }
     return envelope.structuredContent as TResult;
@@ -69,11 +88,13 @@ function parseEnvelope<TResult>(envelope: ToolCallEnvelope): TResult {
   );
   if (textPart?.text) {
     try {
-      const parsed = JSON.parse(textPart.text) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(textPart.text);
       if (envelope.isError) {
+        const errObj = extractErrorData(parsed);
         throw new KanbanUiError(
-          typeof parsed.code === "string" ? parsed.code : "MCP_TOOL_ERROR",
-          typeof parsed.message === "string" ? parsed.message : textPart.text,
+          errObj?.code ?? "MCP_TOOL_ERROR",
+          errObj?.message ?? textPart.text,
+          errObj?.details,
         );
       }
       return parsed as TResult;
@@ -94,21 +115,91 @@ function parseEnvelope<TResult>(envelope: ToolCallEnvelope): TResult {
   return {} as TResult;
 }
 
+function extractProjectIdFromArgs(args: unknown): string | null {
+  if (!isRecord(args)) return null;
+  const projectId = args.projectId;
+  if (typeof projectId === "string" && projectId.trim().length > 0) {
+    return projectId.trim();
+  }
+  return null;
+}
+
+function extractProjectIdFromResult(envelope: ToolCallEnvelope): string | null {
+  if (envelope.isError) return null;
+  try {
+    const parsed = parseEnvelope<unknown>(envelope);
+    if (!isRecord(parsed)) return null;
+    if (isRecord(parsed.project) && typeof parsed.project.id === "string") {
+      const id = parsed.project.id.trim();
+      return id.length > 0 ? id : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export class ExtAppsMcpClient implements McpToolCaller {
   private readonly app: App;
   private connected = false;
   private connectPromise: Promise<void> | null = null;
+  private initialProjectId: string | null = null;
+  private readonly initialProjectListeners = new Set<
+    (projectId: string) => void
+  >();
 
   constructor(app?: App) {
     this.app = app ?? new App({ name: "kanban-gravity-v2", version: "0.1.0" });
+    this.registerLaunchHandlers();
+  }
+
+  private registerLaunchHandlers(): void {
+    this.app.ontoolinput = (params) => {
+      const projectId = extractProjectIdFromArgs(params.arguments);
+      if (projectId !== null) {
+        this.recordInitialProjectId(projectId);
+      }
+    };
+
+    this.app.ontoolresult = (params) => {
+      const projectId = extractProjectIdFromResult(params);
+      if (projectId !== null) {
+        this.recordInitialProjectId(projectId);
+      }
+    };
+  }
+
+  private recordInitialProjectId(projectId: string): void {
+    if (this.initialProjectId === projectId) return;
+    this.initialProjectId = projectId;
+    for (const listener of this.initialProjectListeners) {
+      listener(projectId);
+    }
+  }
+
+  getInitialProjectId(): string | null {
+    return this.initialProjectId;
+  }
+
+  subscribeInitialProjectId(listener: (projectId: string) => void): () => void {
+    this.initialProjectListeners.add(listener);
+    return () => {
+      this.initialProjectListeners.delete(listener);
+    };
   }
 
   private async ensureConnected(): Promise<void> {
     if (this.connected) return;
     if (!this.connectPromise) {
-      this.connectPromise = this.app.connect().then(() => {
-        this.connected = true;
-      });
+      this.connectPromise = this.app
+        .connect()
+        .then(() => {
+          this.connected = true;
+        })
+        .catch((err: unknown) => {
+          this.connectPromise = null;
+          throw err;
+        });
     }
     await this.connectPromise;
   }
