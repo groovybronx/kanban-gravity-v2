@@ -58,7 +58,30 @@ function createMockClient(
         };
       }
       if (name === "project_open") {
-        return { project: SAMPLE_PROJECT };
+        return {
+          project: SAMPLE_PROJECT,
+          columns: [],
+          gitSnapshot: null,
+          counts: { tasks: 0, ideas: 0, blockedTasks: 0 },
+          attention: {
+            blockedTasks: [],
+            awaitingReviewRuns: [],
+            proposedMemoryCount: 0,
+            proposedMemoryIds: [],
+            openConflictCount: 0,
+            openConflictIds: [],
+            attentionInstructions: [],
+          },
+        };
+      }
+      if (name === "task_search") {
+        return { total: 0, tasks: [] };
+      }
+      if (name === "idea_search") {
+        return { total: 0, ideas: [] };
+      }
+      if (name === "timeline_query") {
+        return { items: [], nextCursor: null };
       }
       if (name === "task_create") {
         return { task: { id: "task-1", title: args?.title ?? "New Task" } };
@@ -89,7 +112,9 @@ describe("AppShell", () => {
     expect(view.getByText("KB · rev 3")).toBeInTheDocument();
 
     await user.click(view.getByRole("tab", { name: "Work" }));
-    expect(view.getByText(/Work — Kanban V2/)).toBeInTheDocument();
+    expect(
+      await view.findByRole("button", { name: "Manage Columns" }),
+    ).toBeInTheDocument();
 
     await user.click(view.getByRole("tab", { name: "Project Memory" }));
     expect(view.getByText(/Project Memory — Kanban V2/)).toBeInTheDocument();

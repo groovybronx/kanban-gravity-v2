@@ -9,6 +9,7 @@ export default tseslint.config(
       "node_modules/**",
       "experiments/**",
       "coverage/**",
+      ".agents/**",
       "eslint.config.mjs",
     ],
   },

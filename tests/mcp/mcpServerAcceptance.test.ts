@@ -730,4 +730,75 @@ describe("M5 MCP Server Acceptance Suite (InMemoryTransport & Stdio Bundle)", ()
     expect(res.contents).toHaveLength(1);
     expect(res.contents[0]?.mimeType).toBe("text/html;profile=mcp-app");
   });
+
+  it("idea_promote normalizes targetColumnId/columnId and task_update rejects blank blockerReason before mutating fields", async () => {
+    const harness = await setupInMemoryMcpHarness();
+    cleanups.push(harness.cleanup);
+
+    const openRes = await harness.client.callTool({
+      name: "ui_project_create",
+      arguments: {
+        name: "Qodo Tool Fixes",
+        keyPrefix: "QOD",
+      },
+    });
+    const opened = parseOkToolJson<ProjectCreateResult>(
+      openRes as CallToolResult,
+    );
+    const activeCol = opened.columns.find((c) => c.role === "active");
+    expect(activeCol).toBeDefined();
+
+    const ideaRes = await harness.client.callTool({
+      name: "idea_capture",
+      arguments: {
+        projectId: opened.project.id,
+        title: "Promote target column check",
+      },
+    });
+    const captured = parseOkToolJson<{
+      readonly idea: { readonly id: string };
+    }>(ideaRes as CallToolResult);
+
+    const promoteRes = await harness.client.callTool({
+      name: "idea_promote",
+      arguments: {
+        projectId: opened.project.id,
+        ideaId: captured.idea.id,
+        targetColumnId: activeCol!.id,
+        tasks: [{ title: "Promoted into active" }],
+      },
+    });
+    const promoted = parseOkToolJson<{
+      readonly tasks: ReadonlyArray<{
+        readonly id: string;
+        readonly columnId: string;
+        readonly title: string;
+      }>;
+    }>(promoteRes as CallToolResult);
+    expect(promoted.tasks[0]?.columnId).toBe(activeCol!.id);
+
+    const taskId = promoted.tasks[0]!.id;
+    const failedUpdate = await harness.client.callTool({
+      name: "task_update",
+      arguments: {
+        projectId: opened.project.id,
+        taskId,
+        title: "Should Not Persist",
+        blocked: true,
+        blockerReason: "   ",
+      },
+    });
+    expect((failedUpdate as CallToolResult).isError).toBe(true);
+
+    const fetched = parseOkToolJson<{
+      readonly task: { readonly title: string; readonly blocked: boolean };
+    }>(
+      (await harness.client.callTool({
+        name: "task_get",
+        arguments: { projectId: opened.project.id, taskId },
+      })) as CallToolResult,
+    );
+    expect(fetched.task.title).toBe("Promoted into active");
+    expect(fetched.task.blocked).toBe(false);
+  });
 });

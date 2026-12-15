@@ -1,0 +1,16 @@
+{
+  "auto-format": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .agents/hooks/auto-format.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
