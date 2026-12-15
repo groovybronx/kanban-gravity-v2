@@ -85,6 +85,7 @@
   - **Native Host Picker Check:** Verify whether Antigravity `ext-apps` exposes a host folder-picker RPC; if so, prefer it across all OSes.
   - **Platform-Specific Alternatives:** macOS (`osascript` folder dialog), Linux (`zenity` / `kdialog`), Windows (PowerShell `FolderBrowserDialog`).
   - **Validation, Cancellation & Headless Environments:** Cancellation returns `{ cancelled: true, path: null }` without error; server validates selected paths exist and are directories; headless / remote SSH / CI / missing-GUI-tool setups fall back deterministically to validated manual path input in UI/settings (`{ fallbackRequired: true, reason }`).
+- **Status (`2026-12-15` — Gate Met on `darwin`, Linux/Windows Contract-Verified):** Probe completed via [tu3_picker_probe.mjs](../../experiments/tu-3/tu3_picker_probe.mjs) (`5/5 PASS`; [TU-3_WORKSPACE_PICKER_REPORT.md](../../experiments/tu-3/TU-3_WORKSPACE_PICKER_REPORT.md)). Confirmed no native host folder-picker RPC in Antigravity `ext-apps`; empirically verified `darwin` `osascript` execution, locale-independent `(-128)` cancellation detection (tested on French macOS), server-side directory validation, and headless/SSH/CI/`ENOENT` manual fallback (`{ fallbackRequired: true, path: null, reason }`). Linux (`zenity`/`kdialog`) and Windows (PowerShell `FolderBrowserDialog`) cancellation/fallback contracts are mocked/contract-verified only (not executed on Linux/Windows desktop hosts).
 
 ### TU-4: `ContextSnapshot` Retention Policy
 
