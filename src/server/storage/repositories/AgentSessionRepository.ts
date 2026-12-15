@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   AgentSessionStatusSchema,
+  toCanonicalUtcTimestamp,
   type AgentSession,
   type AgentSessionStatus,
 } from "../../../shared/schemas/index.js";
@@ -57,9 +58,11 @@ export class AgentSessionRepository {
       session.bootId,
       session.ownerPid,
       session.ownerProcessStartIdentity,
-      session.startedAt,
-      session.lastHeartbeatAt,
-      session.endedAt,
+      toCanonicalUtcTimestamp(session.startedAt),
+      toCanonicalUtcTimestamp(session.lastHeartbeatAt),
+      session.endedAt === null
+        ? null
+        : toCanonicalUtcTimestamp(session.endedAt),
     );
   }
 
@@ -109,7 +112,11 @@ export class AgentSessionRepository {
            SET last_heartbeat_at = ?, active_task_id = ?
            WHERE id = ?;`,
         )
-        .run(lastHeartbeatAt, activeTaskId, sessionId);
+        .run(
+          toCanonicalUtcTimestamp(lastHeartbeatAt),
+          activeTaskId,
+          sessionId,
+        );
       return Number(result.changes) === 1;
     }
 
@@ -119,7 +126,7 @@ export class AgentSessionRepository {
          SET last_heartbeat_at = ?
          WHERE id = ?;`,
       )
-      .run(lastHeartbeatAt, sessionId);
+      .run(toCanonicalUtcTimestamp(lastHeartbeatAt), sessionId);
     return Number(result.changes) === 1;
   }
 
@@ -142,8 +149,10 @@ export class AgentSessionRepository {
         )
         .run(
           params.status,
-          params.endedAt,
-          params.lastHeartbeatAt,
+          params.endedAt === null
+            ? null
+            : toCanonicalUtcTimestamp(params.endedAt),
+          toCanonicalUtcTimestamp(params.lastHeartbeatAt),
           params.activeTaskId,
           params.sessionId,
         );
@@ -158,8 +167,10 @@ export class AgentSessionRepository {
       )
       .run(
         params.status,
-        params.endedAt,
-        params.lastHeartbeatAt,
+        params.endedAt === null
+          ? null
+          : toCanonicalUtcTimestamp(params.endedAt),
+        toCanonicalUtcTimestamp(params.lastHeartbeatAt),
         params.sessionId,
       );
     return Number(result.changes) === 1;

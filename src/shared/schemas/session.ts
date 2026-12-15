@@ -83,6 +83,32 @@ export const CheckpointStalePathSchema = z.object({
 });
 export type CheckpointStalePath = z.infer<typeof CheckpointStalePathSchema>;
 
+export const CheckpointActionSchema = z.object({
+  action: z.string().min(1),
+  outcome: z.string(),
+  timestamp: IsoTimestampSchema,
+});
+export type CheckpointAction = z.infer<typeof CheckpointActionSchema>;
+
+export const CheckpointDecisionSchema = z.object({
+  summary: z.string().min(1),
+  memoryEntryId: z.string().min(1).optional(),
+});
+export type CheckpointDecision = z.infer<typeof CheckpointDecisionSchema>;
+
+/**
+ * Normalizes an ISO-8601 timestamp to fixed-width UTC with millisecond
+ * precision (e.g. 2026-12-15T01:00:00.000Z). Stored M3 timestamps must use
+ * this form so that TEXT ordering matches chronological ordering.
+ */
+export function toCanonicalUtcTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError(`Invalid timestamp: ${value}`);
+  }
+  return date.toISOString();
+}
+
 export const ContextAvailableCountsSchema = z.object({
   activeTasks: z.number().int().nonnegative(),
   memoryEntriesByTheme: z.record(z.string(), z.number().int().nonnegative()),
@@ -191,8 +217,8 @@ export const SessionCheckpointSchema = z.object({
   objective: z.string(),
   currentState: z.string(),
   completedWork: z.array(z.string()),
-  recentActions: z.array(z.string()),
-  decisions: z.array(z.string()),
+  recentActions: z.array(CheckpointActionSchema),
+  decisions: z.array(CheckpointDecisionSchema),
   assumptions: z.array(z.string()),
   blockers: z.array(z.string()),
   memoryRefs: z.array(CheckpointMemoryRefSchema),

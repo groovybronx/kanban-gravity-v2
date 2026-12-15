@@ -89,8 +89,19 @@ function makeCheckpoint(
     objective: "Implement M3 schema and repositories",
     currentState: "Migration 0003 written",
     completedWork: ["Created session.ts schemas"],
-    recentActions: ["Wrote 0003_m3_session_continuity.ts"],
-    decisions: ["Use fencing_token + monotonic heartbeat_seq"],
+    recentActions: [
+      {
+        action: "Wrote 0003_m3_session_continuity.ts",
+        outcome: "success",
+        timestamp: T1,
+      },
+    ],
+    decisions: [
+      {
+        summary: "Use fencing_token + monotonic heartbeat_seq",
+        memoryEntryId: "mem-1",
+      },
+    ],
     assumptions: ["SQLite WAL enabled"],
     blockers: [],
     memoryRefs: [{ entryId: "mem-1", revisionNumber: 1 }],
@@ -713,6 +724,253 @@ describe("M3 Phase 1 — Schemas, Migration 0003, and Storage Repositories", () 
           sessionRepo.findById(db, "sess-rolled-back"),
         ),
       ).toBeNull();
+    });
+
+    it("keeps run lineage and checkpoint references consistent and orders mixed-offset timestamps by instant", async () => {
+      const env = await createTestWorkspaceEnv();
+      cleanups.push(env.cleanup);
+
+      const { project: projA } = await env.projectService.createProject({
+        name: "Mixed A",
+        slug: "mixed-a",
+        keyPrefix: "MXA",
+      });
+      const { project: projB } = await env.projectService.createProject({
+        name: "Mixed B",
+        slug: "mixed-b",
+        keyPrefix: "MXB",
+      });
+      const taskA = await env.taskService.createTask(projA.id, {
+        title: "Task A",
+      });
+      const taskA2 = await env.taskService.createTask(projA.id, {
+        title: "Task A2",
+      });
+      const taskB = await env.taskService.createTask(projB.id, {
+        title: "Task B",
+      });
+
+      const sessionRepo = new AgentSessionRepository();
+      const runRepo = new ExecutionRunRepository();
+      const checkpointRepo = new SessionCheckpointRepository();
+
+      const sessA = makeSession({
+        id: "sess-a",
+        projectId: projA.id,
+        activeTaskId: null,
+      });
+      const sessA2 = makeSession({
+        id: "sess-a2",
+        projectId: projA.id,
+        activeTaskId: null,
+      });
+      const sessB = makeSession({
+        id: "sess-b",
+        projectId: projB.id,
+        activeTaskId: null,
+      });
+      // Lease expires at 01:20Z, expressed with a +09:00 offset.
+      const runA = makeRun({
+        id: "run-a",
+        projectId: projA.id,
+        sessionId: sessA.id,
+        taskId: taskA.id,
+        leaseExpiresAt: "2026-12-15T10:20:00.000+09:00",
+      });
+      const runB = makeRun({
+        id: "run-b",
+        projectId: projB.id,
+        sessionId: sessB.id,
+        taskId: taskB.id,
+      });
+
+      await env.txManager.runInTransaction((db) => {
+        sessionRepo.insert(db, sessA);
+        sessionRepo.insert(db, sessA2);
+        sessionRepo.insert(db, sessB);
+        runRepo.insert(db, runA);
+        runRepo.insert(db, runB);
+      });
+
+      // Parent run must belong to the same project.
+      await expect(
+        env.txManager.runInTransaction((db) => {
+          runRepo.insert(
+            db,
+            makeRun({
+              id: "run-cross",
+              projectId: projA.id,
+              sessionId: sessA.id,
+              taskId: taskA.id,
+              parentRunId: runB.id,
+              status: "interrupted",
+            }),
+          );
+        }),
+      ).rejects.toThrow(/EXECUTION_RUN_PARENT_PROJECT_MISMATCH/);
+
+      // Same-project retry lineage is allowed.
+      await env.txManager.runInTransaction((db) => {
+        runRepo.insert(
+          db,
+          makeRun({
+            id: "run-a-retry",
+            projectId: projA.id,
+            sessionId: sessA.id,
+            taskId: taskA.id,
+            parentRunId: runA.id,
+            status: "interrupted",
+          }),
+        );
+      });
+
+      // A checkpoint naming a run must match that run's session and task.
+      await expect(
+        env.txManager.runInTransaction((db) => {
+          checkpointRepo.insert(
+            db,
+            makeCheckpoint({
+              id: "chk-wrong-session",
+              projectId: projA.id,
+              sessionId: sessA2.id,
+              taskId: taskA.id,
+              runId: runA.id,
+              idempotencyKey: null,
+            }),
+          );
+        }),
+      ).rejects.toThrow(/SESSION_CHECKPOINT_RUN_MISMATCH/);
+      await expect(
+        env.txManager.runInTransaction((db) => {
+          checkpointRepo.insert(
+            db,
+            makeCheckpoint({
+              id: "chk-wrong-task",
+              projectId: projA.id,
+              sessionId: sessA.id,
+              taskId: taskA2.id,
+              runId: runA.id,
+              idempotencyKey: null,
+            }),
+          );
+        }),
+      ).rejects.toThrow(/SESSION_CHECKPOINT_RUN_MISMATCH/);
+
+      // Mixed offsets: +09:00 00:00 (01:00Z) is earlier than 01:01Z even though
+      // its raw text sorts later.
+      await env.txManager.runInTransaction((db) => {
+        checkpointRepo.insert(
+          db,
+          makeCheckpoint({
+            id: "chk-early",
+            projectId: projA.id,
+            sessionId: sessA.id,
+            taskId: null,
+            runId: null,
+            idempotencyKey: null,
+            createdAt: "2026-12-15T10:00:00.000+09:00",
+          }),
+        );
+        checkpointRepo.insert(
+          db,
+          makeCheckpoint({
+            id: "chk-late",
+            projectId: projA.id,
+            sessionId: sessA.id,
+            taskId: null,
+            runId: null,
+            idempotencyKey: null,
+            createdAt: T1,
+          }),
+        );
+      });
+
+      env.txManager.runReadOnly((db) => {
+        expect(checkpointRepo.findLatestBySession(db, sessA.id)?.id).toBe(
+          "chk-late",
+        );
+        // Expired at 01:30Z: lease 01:20Z (written with +09:00) must be included.
+        expect(
+          runRepo
+            .listRunningWithExpiredLease(
+              db,
+              projA.id,
+              "2026-12-15T01:30:00.000Z",
+            )
+            .map((r) => r.id),
+        ).toEqual(["run-a"]);
+      });
+    });
+
+    it("loads a snapshot inserted with the default available_counts_json", async () => {
+      const env = await createTestWorkspaceEnv();
+      cleanups.push(env.cleanup);
+
+      const { project } = await env.projectService.createProject({
+        name: "Snapshot Default",
+        slug: "snapshot-default",
+        keyPrefix: "SND",
+      });
+      const contextRepo = new ContextSnapshotRepository();
+
+      await env.txManager.runInTransaction((db) => {
+        db.prepare(
+          `INSERT INTO context_snapshots (
+            id, project_id, trigger_type, token_budget, token_estimate, created_at
+          ) VALUES (?, ?, 'session_start', 100, 10, ?);`,
+        ).run("ctx-default", project.id, T1);
+      });
+
+      env.txManager.runReadOnly((db) => {
+        const snapshot = contextRepo.findSnapshotById(db, "ctx-default");
+        expect(snapshot?.availableCounts).toEqual({
+          activeTasks: 0,
+          memoryEntriesByTheme: {},
+          checkpoints: 0,
+        });
+      });
+    });
+
+    it("blocks hard delete of a task with continuity history and keeps it intact", async () => {
+      const env = await createTestWorkspaceEnv();
+      cleanups.push(env.cleanup);
+
+      const { project } = await env.projectService.createProject({
+        name: "Delete Guard",
+        slug: "delete-guard",
+        keyPrefix: "DGD",
+      });
+      const task = await env.taskService.createTask(project.id, {
+        title: "Task with history",
+      });
+
+      const sessionRepo = new AgentSessionRepository();
+      const runRepo = new ExecutionRunRepository();
+      await env.txManager.runInTransaction((db) => {
+        sessionRepo.insert(
+          db,
+          makeSession({
+            id: "sess-del",
+            projectId: project.id,
+            activeTaskId: null,
+          }),
+        );
+        runRepo.insert(
+          db,
+          makeRun({
+            id: "run-del",
+            projectId: project.id,
+            sessionId: "sess-del",
+            taskId: task.id,
+            status: "interrupted",
+          }),
+        );
+      });
+
+      await expect(
+        env.taskService.deleteTask(project.id, task.id),
+      ).rejects.toThrow(/Archive the task instead/);
+      expect(env.taskService.getTask(project.id, task.id).id).toBe(task.id);
     });
   });
 });

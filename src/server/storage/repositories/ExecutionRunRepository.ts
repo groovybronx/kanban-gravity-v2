@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
   ExecutionRunStatusSchema,
+  toCanonicalUtcTimestamp,
   type ExecutionRun,
   type ExecutionRunStatus,
 } from "../../../shared/schemas/index.js";
@@ -105,12 +106,14 @@ export class ExecutionRunRepository {
       run.ownerBootId,
       run.ownerPid,
       run.ownerProcessStartIdentity,
-      run.leaseExpiresAt,
+      toCanonicalUtcTimestamp(run.leaseExpiresAt),
       run.heartbeatSeq,
       run.fencingToken,
-      run.startedAt,
-      run.lastActivityAt,
-      run.completedAt,
+      toCanonicalUtcTimestamp(run.startedAt),
+      toCanonicalUtcTimestamp(run.lastActivityAt),
+      run.completedAt === null
+        ? null
+        : toCanonicalUtcTimestamp(run.completedAt),
       run.summary,
       run.result,
       run.error,
@@ -198,8 +201,8 @@ export class ExecutionRunRepository {
         )
         .run(
           params.nextHeartbeatSeq,
-          params.leaseExpiresAt,
-          params.lastActivityAt,
+          toCanonicalUtcTimestamp(params.leaseExpiresAt),
+          toCanonicalUtcTimestamp(params.lastActivityAt),
           JSON.stringify(params.touchedFiles),
           params.runId,
           params.expectedFencingToken,
@@ -216,8 +219,8 @@ export class ExecutionRunRepository {
       )
       .run(
         params.nextHeartbeatSeq,
-        params.leaseExpiresAt,
-        params.lastActivityAt,
+        toCanonicalUtcTimestamp(params.leaseExpiresAt),
+        toCanonicalUtcTimestamp(params.lastActivityAt),
         params.runId,
         params.expectedFencingToken,
         params.nextHeartbeatSeq,
@@ -232,7 +235,7 @@ export class ExecutionRunRepository {
     const sets: string[] = ["status = ?", "last_activity_at = ?"];
     const values: Array<string | number | null> = [
       params.nextStatus,
-      params.lastActivityAt,
+      toCanonicalUtcTimestamp(params.lastActivityAt),
     ];
 
     if (params.bumpFencingToken === true) {
@@ -240,7 +243,11 @@ export class ExecutionRunRepository {
     }
     if (params.completedAt !== undefined) {
       sets.push("completed_at = ?");
-      values.push(params.completedAt);
+      values.push(
+        params.completedAt === null
+          ? null
+          : toCanonicalUtcTimestamp(params.completedAt),
+      );
     }
     if (params.summary !== undefined) {
       sets.push("summary = ?");

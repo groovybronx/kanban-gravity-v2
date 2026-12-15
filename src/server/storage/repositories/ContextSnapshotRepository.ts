@@ -5,6 +5,7 @@ import {
   ContextAvailableCountsSchema,
   ContextProvidedItemSchema,
   ContextTriggerTypeSchema,
+  toCanonicalUtcTimestamp,
   type ContextAttributionConfidence,
   type ContextRetrievalEvent,
   type ContextSnapshot,
@@ -108,7 +109,7 @@ export class ContextSnapshotRepository {
       snapshot.truncated ? 1 : 0,
       JSON.stringify(snapshot.availableCounts),
       JSON.stringify(snapshot.providedItems),
-      snapshot.createdAt,
+      toCanonicalUtcTimestamp(snapshot.createdAt),
     );
   }
 
@@ -179,7 +180,7 @@ export class ContextSnapshotRepository {
       JSON.stringify(event.returnedEntityIds),
       JSON.stringify(event.agentReportedUsedIds),
       event.attributionConfidence,
-      event.createdAt,
+      toCanonicalUtcTimestamp(event.createdAt),
     );
   }
 

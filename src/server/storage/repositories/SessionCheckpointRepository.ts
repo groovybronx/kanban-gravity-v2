@@ -1,10 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import {
+  CheckpointActionSchema,
+  CheckpointDecisionSchema,
   CheckpointFreshnessSchema,
   CheckpointMemoryRefSchema,
   CheckpointStalePathSchema,
   CheckpointStalenessReasonSchema,
+  toCanonicalUtcTimestamp,
   type CheckpointFreshness,
   type CheckpointStalenessReason,
   type SessionCheckpoint,
@@ -17,6 +20,8 @@ import {
 } from "./rowHelpers.js";
 
 const StringArraySchema = z.array(z.string());
+const ActionsArraySchema = z.array(CheckpointActionSchema);
+const DecisionsArraySchema = z.array(CheckpointDecisionSchema);
 const MemoryRefsArraySchema = z.array(CheckpointMemoryRefSchema);
 const StalePathsArraySchema = z.array(CheckpointStalePathSchema);
 const StalenessReasonsArraySchema = z.array(CheckpointStalenessReasonSchema);
@@ -38,12 +43,12 @@ function mapCheckpointRow(raw: unknown): SessionCheckpoint {
     ),
     recentActions: parseJsonColumn(
       requireString(row, "recent_actions_json", "session_checkpoints"),
-      StringArraySchema,
+      ActionsArraySchema,
       "session_checkpoints.recent_actions_json",
     ),
     decisions: parseJsonColumn(
       requireString(row, "decisions_json", "session_checkpoints"),
-      StringArraySchema,
+      DecisionsArraySchema,
       "session_checkpoints.decisions_json",
     ),
     assumptions: parseJsonColumn(
@@ -86,6 +91,7 @@ function mapCheckpointRow(raw: unknown): SessionCheckpoint {
   };
 }
 
+
 export class SessionCheckpointRepository {
   public insert(db: DatabaseSync, checkpoint: SessionCheckpoint): void {
     db.prepare(
@@ -117,7 +123,7 @@ export class SessionCheckpointRepository {
       checkpoint.freshness,
       JSON.stringify(checkpoint.stalenessReasons),
       checkpoint.idempotencyKey,
-      checkpoint.createdAt,
+      toCanonicalUtcTimestamp(checkpoint.createdAt),
     );
   }
 

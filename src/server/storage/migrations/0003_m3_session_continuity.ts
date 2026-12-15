@@ -97,6 +97,30 @@ CREATE INDEX idx_execution_runs_task_started
 CREATE INDEX idx_execution_runs_parent
   ON execution_runs(parent_run_id);
 
+-- Retry lineage must stay within the same project. A composite FK cannot be
+-- used here because ON DELETE SET NULL would also null the required project_id.
+CREATE TRIGGER trg_execution_runs_parent_same_project_insert
+BEFORE INSERT ON execution_runs
+WHEN NEW.parent_run_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM execution_runs p
+    WHERE p.id = NEW.parent_run_id AND p.project_id = NEW.project_id
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'EXECUTION_RUN_PARENT_PROJECT_MISMATCH');
+END;
+
+CREATE TRIGGER trg_execution_runs_parent_same_project_update
+BEFORE UPDATE OF parent_run_id, project_id ON execution_runs
+WHEN NEW.parent_run_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM execution_runs p
+    WHERE p.id = NEW.parent_run_id AND p.project_id = NEW.project_id
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'EXECUTION_RUN_PARENT_PROJECT_MISMATCH');
+END;
+
 -- ============================================================================
 -- 3. SESSION CHECKPOINTS (append-only payload; freshness metadata updatable)
 -- ============================================================================
@@ -132,13 +156,29 @@ CREATE UNIQUE INDEX idx_session_checkpoints_idempotency
   WHERE idempotency_key IS NOT NULL;
 
 CREATE INDEX idx_session_checkpoints_session_created
-  ON session_checkpoints(project_id, session_id, created_at DESC, id DESC);
+  ON session_checkpoints(session_id, created_at DESC, id DESC);
 
 CREATE INDEX idx_session_checkpoints_task_created
   ON session_checkpoints(project_id, task_id, created_at DESC, id DESC);
 
 CREATE INDEX idx_session_checkpoints_run_created
   ON session_checkpoints(run_id, created_at DESC, id DESC);
+
+-- A checkpoint that names a run must belong to the same session and task as
+-- that run, so task- and session-scoped resume lookups cannot return foreign work.
+CREATE TRIGGER trg_session_checkpoints_run_consistency_insert
+BEFORE INSERT ON session_checkpoints
+WHEN NEW.run_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM execution_runs r
+    WHERE r.project_id = NEW.project_id
+      AND r.id = NEW.run_id
+      AND r.session_id = NEW.session_id
+      AND r.task_id = NEW.task_id
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'SESSION_CHECKPOINT_RUN_MISMATCH');
+END;
 
 CREATE TRIGGER trg_session_checkpoints_immutable_payload
 BEFORE UPDATE ON session_checkpoints
@@ -180,7 +220,7 @@ CREATE TABLE context_snapshots (
   token_budget INTEGER NOT NULL CHECK (token_budget > 0),
   token_estimate INTEGER NOT NULL CHECK (token_estimate >= 0),
   truncated INTEGER NOT NULL DEFAULT 0 CHECK (truncated IN (0, 1)),
-  available_counts_json TEXT NOT NULL DEFAULT '{}',
+  available_counts_json TEXT NOT NULL DEFAULT '{"activeTasks":0,"memoryEntriesByTheme":{},"checkpoints":0}',
   provided_items_json TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   UNIQUE (project_id, id),
