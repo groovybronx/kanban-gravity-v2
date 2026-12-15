@@ -265,6 +265,61 @@ export class SessionService {
           );
         }
 
+        // Switching tasks must not strand a live run on the previous task.
+        if (
+          input.taskId !== undefined &&
+          existingSession.activeTaskId !== null &&
+          input.taskId !== existingSession.activeTaskId
+        ) {
+          const previousActive = this.runRepo.findActiveByTask(
+            db,
+            projectId,
+            existingSession.activeTaskId,
+          );
+          if (
+            previousActive !== null &&
+            previousActive.sessionId === existingSession.id
+          ) {
+            throw new ConflictError(
+              `Session "${existingSession.id}" still owns ExecutionRun "${previousActive.id}" on task "${existingSession.activeTaskId}"; end or pause it before switching tasks.`,
+              {
+                sessionId: existingSession.id,
+                previousTaskId: existingSession.activeTaskId,
+                activeRunId: previousActive.id,
+              },
+            );
+          }
+        }
+
+        // A session paused after its owner boot died is taken over by this boot,
+        // but only when the recorded owner is verifiably dead.
+        if (existingSession.bootId !== this.bootId) {
+          const previousOwnerVerdict = verifyProcessOwnerLiveness(
+            existingSession.ownerPid,
+            existingSession.ownerProcessStartIdentity,
+            this.processIdentityAdapter,
+          );
+          if (!canRecoverOwnedRun(previousOwnerVerdict)) {
+            throw new ConflictError(
+              `Session "${existingSession.id}" is still owned by boot "${existingSession.bootId}" and cannot be taken over.`,
+              {
+                sessionId: existingSession.id,
+                callerBootId: this.bootId,
+                ownerBootId: existingSession.bootId,
+                verdict: previousOwnerVerdict.verdict,
+              },
+            );
+          }
+          this.sessionRepo.transferOwnership(db, {
+            sessionId: existingSession.id,
+            agentIdentity: existingSession.agentIdentity,
+            bootId: this.bootId,
+            ownerPid: this.ownerPid,
+            ownerProcessStartIdentity: this.cachedOwnerStartIdentity,
+            lastHeartbeatAt: nowIso,
+          });
+        }
+
         taskId = input.taskId ?? existingSession.activeTaskId;
         this.sessionRepo.updateStatus(db, {
           sessionId: existingSession.id,
@@ -974,7 +1029,9 @@ export class SessionService {
             : "normal",
         actorType: "agent",
         actorId: session.agentIdentity,
-        summary: `Session ${session.id} ended (${input.outcome}): ${input.summary}`,
+        summary: truncateSummary(
+          `Session ${session.id} ended (${input.outcome}): ${input.summary}`,
+        ),
         entityType: updatedRun !== null ? "run" : "session",
         entityId: updatedRun !== null ? updatedRun.id : session.id,
         sessionId: session.id,
