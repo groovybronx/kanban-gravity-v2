@@ -71,7 +71,3 @@ Development follows a strict bottom-up dependency order so every upper layer bui
 | **`TU-3`**                    | Cross-Platform Workspace Picker (`osascript` / PowerShell / `zenity` / headless fallback)                       | **Open (Not Run)** — Gates M6.                                                                                                                                                                                                                                                             |
 | **`TU-4`**                    | `ContextSnapshot` Retention & Cold-Archival Policy (`ADR-07`, `POD-12`)                                         | **Open (Not Run)** — Post-M3 operational pruning (does not block M1–M3).                                                                                                                                                                                                                   |
 | **`ADR-05`**                  | Lexical `FTS5` vs. Semantic Search 6-Metric Benchmark                                                           | **Baseline recorded; gate sign-off pending ADR-05 threshold ratification** — 210-entry 7-theme corpus (`recall@5 = 1.0`, `recall@10 = 1.0`, `dup = 1.0`, `contradiction = 1.0`, `FP = 0.0`, `P50 = 0.63 ms`, `P95 = 1.28 ms`, `paraphraseRecall = 0.50` logged as V2.1 semantic baseline). |
-| off / V2.1 vector evaluation. |
-ms`, `paraphraseRecall = 0.50` logged as V2.1 semantic baseline). |
-| off / V2.1 vector evaluation. |
- / V2.1 vector evaluation. |
