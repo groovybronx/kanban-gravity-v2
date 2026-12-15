@@ -83,6 +83,30 @@ function createMockClient(
       if (name === "timeline_query") {
         return { items: [], nextCursor: null };
       }
+      if (name === "memory_list_themes") {
+        return { themes: [] };
+      }
+      if (name === "memory_query") {
+        return {
+          detail: "index",
+          items: [],
+          openConflicts: [],
+          totalMatched: 0,
+          estimatedTokens: 0,
+          truncated: false,
+        };
+      }
+      if (name === "conversation_read") {
+        if (args?.listThreads === true) {
+          return { threads: [], instructions: [] };
+        }
+        return {
+          conversation: null,
+          total: 0,
+          messages: [],
+          instructions: [],
+        };
+      }
       if (name === "task_create") {
         return { task: { id: "task-1", title: args?.title ?? "New Task" } };
       }
@@ -117,10 +141,14 @@ describe("AppShell", () => {
     ).toBeInTheDocument();
 
     await user.click(view.getByRole("tab", { name: "Project Memory" }));
-    expect(view.getByText(/Project Memory — Kanban V2/)).toBeInTheDocument();
+    expect(
+      await view.findByRole("tab", { name: /Theme Explorer/i }),
+    ).toBeInTheDocument();
 
     await user.click(view.getByRole("tab", { name: "Chat" }));
-    expect(view.getByText(/Chat — Kanban V2/)).toBeInTheDocument();
+    expect(
+      await view.findByRole("button", { name: "Project General" }),
+    ).toBeInTheDocument();
   });
 
   it("opens Global Search and Quick Capture modals and calls registered task_create", async () => {

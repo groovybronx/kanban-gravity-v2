@@ -40,6 +40,7 @@ export interface McpToolCaller {
     args?: Record<string, unknown>,
   ): Promise<TResult>;
   getHostMode(): "aux_pane" | "global" | "standalone";
+  sendMessage?(text: string): Promise<{ readonly isError?: boolean }>;
   getInitialProjectId?(): string | null;
   subscribeInitialProjectId?(listener: (projectId: string) => void): () => void;
 }
@@ -217,6 +218,21 @@ export class ExtAppsMcpClient implements McpToolCaller {
     await this.ensureConnected();
     const result = await this.app.callServerTool({ name, arguments: args });
     return parseEnvelope<TResult>(result);
+  }
+
+  async sendMessage(text: string): Promise<{ readonly isError?: boolean }> {
+    await this.ensureConnected();
+    if (this.getHostMode() !== "aux_pane") {
+      throw new KanbanUiError(
+        "HOST_MESSAGE_UNAVAILABLE",
+        "Host chat bridge is unavailable in global or standalone mode.",
+      );
+    }
+    const result = await this.app.sendMessage({
+      role: "user",
+      content: [{ type: "text", text }],
+    });
+    return { isError: result.isError };
   }
 }
 
