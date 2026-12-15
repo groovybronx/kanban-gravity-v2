@@ -144,6 +144,7 @@ CREATE TABLE session_checkpoints (
   stale_if_paths_json TEXT NOT NULL DEFAULT '[]',
   freshness TEXT NOT NULL DEFAULT 'unverified' CHECK (freshness IN ('valid', 'stale', 'unverified')),
   staleness_reasons_json TEXT NOT NULL DEFAULT '[]',
+  operation_kind TEXT NOT NULL DEFAULT 'checkpoint' CHECK (operation_kind IN ('checkpoint', 'end_session')),
   idempotency_key TEXT,
   created_at TEXT NOT NULL,
   FOREIGN KEY (project_id, session_id) REFERENCES agent_sessions(project_id, id) ON DELETE CASCADE,
@@ -259,6 +260,20 @@ BEGIN
   SELECT RAISE(ABORT, 'CONTEXT_SNAPSHOT_APPEND_ONLY');
 END;
 
+CREATE TRIGGER trg_context_snapshots_run_consistency_insert
+BEFORE INSERT ON context_snapshots
+WHEN NEW.run_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM execution_runs r
+    WHERE r.project_id = NEW.project_id
+      AND r.id = NEW.run_id
+      AND (NEW.session_id IS NULL OR r.session_id = NEW.session_id)
+      AND (NEW.task_id IS NULL OR r.task_id = NEW.task_id)
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'CONTEXT_SNAPSHOT_RUN_SCOPE_MISMATCH');
+END;
+
 -- ============================================================================
 -- 5. CONTEXT RETRIEVAL EVENTS
 -- ============================================================================
@@ -297,6 +312,34 @@ CREATE TRIGGER trg_context_retrieval_events_append_only_update
 BEFORE UPDATE ON context_retrieval_events
 BEGIN
   SELECT RAISE(ABORT, 'CONTEXT_RETRIEVAL_EVENT_APPEND_ONLY');
+END;
+
+CREATE TRIGGER trg_context_retrieval_events_run_consistency_insert
+BEFORE INSERT ON context_retrieval_events
+WHEN NEW.run_id IS NOT NULL
+  AND NEW.session_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM execution_runs r
+    WHERE r.project_id = NEW.project_id
+      AND r.id = NEW.run_id
+      AND r.session_id = NEW.session_id
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'CONTEXT_RETRIEVAL_RUN_SESSION_MISMATCH');
+END;
+
+CREATE TRIGGER trg_context_retrieval_events_snapshot_consistency_insert
+BEFORE INSERT ON context_retrieval_events
+WHEN NEW.snapshot_id IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM context_snapshots cs
+    WHERE cs.project_id = NEW.project_id
+      AND cs.id = NEW.snapshot_id
+      AND (cs.session_id IS NULL OR NEW.session_id IS NULL OR cs.session_id = NEW.session_id)
+      AND (cs.run_id IS NULL OR NEW.run_id IS NULL OR cs.run_id = NEW.run_id)
+  )
+BEGIN
+  SELECT RAISE(ABORT, 'CONTEXT_RETRIEVAL_SNAPSHOT_SCOPE_MISMATCH');
 END;
 `,
 };

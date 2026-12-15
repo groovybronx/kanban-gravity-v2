@@ -25,6 +25,16 @@ const DecisionsArraySchema = z.array(CheckpointDecisionSchema);
 const MemoryRefsArraySchema = z.array(CheckpointMemoryRefSchema);
 const StalePathsArraySchema = z.array(CheckpointStalePathSchema);
 const StalenessReasonsArraySchema = z.array(CheckpointStalenessReasonSchema);
+const CheckpointOperationKindSchema = z.enum(["checkpoint", "end_session"]);
+
+export type CheckpointOperationKind = z.infer<
+  typeof CheckpointOperationKindSchema
+>;
+
+export interface CheckpointIdempotencyMatch {
+  readonly checkpoint: SessionCheckpoint;
+  readonly operationKind: CheckpointOperationKind;
+}
 
 function mapCheckpointRow(raw: unknown): SessionCheckpoint {
   const row = asRow(raw, "session_checkpoints");
@@ -91,17 +101,20 @@ function mapCheckpointRow(raw: unknown): SessionCheckpoint {
   };
 }
 
-
 export class SessionCheckpointRepository {
-  public insert(db: DatabaseSync, checkpoint: SessionCheckpoint): void {
+  public insert(
+    db: DatabaseSync,
+    checkpoint: SessionCheckpoint,
+    operationKind: CheckpointOperationKind = "checkpoint",
+  ): void {
     db.prepare(
       `INSERT INTO session_checkpoints (
         id, project_id, session_id, task_id, run_id,
         objective, current_state, completed_work_json, recent_actions_json,
         decisions_json, assumptions_json, blockers_json, memory_refs_json,
         next_action, git_branch, git_head_sha, stale_if_paths_json,
-        freshness, staleness_reasons_json, idempotency_key, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+        freshness, staleness_reasons_json, operation_kind, idempotency_key, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
     ).run(
       checkpoint.id,
       checkpoint.projectId,
@@ -122,6 +135,7 @@ export class SessionCheckpointRepository {
       JSON.stringify(checkpoint.staleIfPaths),
       checkpoint.freshness,
       JSON.stringify(checkpoint.stalenessReasons),
+      operationKind,
       checkpoint.idempotencyKey,
       toCanonicalUtcTimestamp(checkpoint.createdAt),
     );
@@ -142,6 +156,19 @@ export class SessionCheckpointRepository {
     projectId: string,
     idempotencyKey: string,
   ): SessionCheckpoint | null {
+    const match = this.findByIdempotencyKeyWithOperation(
+      db,
+      projectId,
+      idempotencyKey,
+    );
+    return match?.checkpoint ?? null;
+  }
+
+  public findByIdempotencyKeyWithOperation(
+    db: DatabaseSync,
+    projectId: string,
+    idempotencyKey: string,
+  ): CheckpointIdempotencyMatch | null {
     const row = db
       .prepare(
         `SELECT * FROM session_checkpoints
@@ -149,7 +176,32 @@ export class SessionCheckpointRepository {
          LIMIT 1;`,
       )
       .get(projectId, idempotencyKey);
-    return row === undefined ? null : mapCheckpointRow(row);
+    if (row === undefined) {
+      return null;
+    }
+    const parsedRow = asRow(row, "session_checkpoints");
+    const operationKind = CheckpointOperationKindSchema.parse(
+      requireString(parsedRow, "operation_kind", "session_checkpoints"),
+    );
+    return {
+      checkpoint: mapCheckpointRow(parsedRow),
+      operationKind,
+    };
+  }
+
+  public countByProject(db: DatabaseSync, projectId: string): number {
+    const row = db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM session_checkpoints
+         WHERE project_id = ?;`,
+      )
+      .get(projectId);
+    if (row === undefined) {
+      return 0;
+    }
+    const parsedRow = asRow(row, "session_checkpoints");
+    const total = parsedRow["total"];
+    return typeof total === "number" ? total : Number(total ?? 0);
   }
 
   public findLatestBySession(

@@ -670,6 +670,9 @@ describe("M3 Phase 1 — Schemas, Migration 0003, and Storage Repositories", () 
             makeSnapshot({
               id: "ctx-over",
               projectId: project.id,
+              sessionId: null,
+              runId: null,
+              taskId: null,
               tokenBudget: 100,
               tokenEstimate: 101,
             }),

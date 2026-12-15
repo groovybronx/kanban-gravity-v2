@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { NotFoundError, ValidationError } from "../../src/shared/errors.js";
 import {
   CONTEXT_TOKEN_ESTIMATOR_CONTRACT,
   estimateContextTokens,
@@ -298,5 +299,166 @@ describe("M3 Phase 3 — ContextAssembler, ContextSnapshot & Acceptance #12", ()
     expect(audit.agentReportedReferences[0]?.agentReportedUsedIds).toEqual([
       mem.entry.id,
     ]);
+  });
+
+  it("counts project-wide active observed memory and multi-session checkpoints in availableCounts without leaking observed memory into providedItems", async () => {
+    const { env, projectId } = await setupProject();
+
+    const approvedMem = await env.memoryService.propose(projectId, {
+      themeId: "reference",
+      title: "Verified API contract",
+      payload: {
+        topic: "api-contract",
+        summary: "Approved reference entry eligible for Provided context.",
+        references: ["src/server/index.ts"],
+      },
+      provenance: {
+        sourceType: "session",
+        sourceId: "sess-ref-avail",
+        evidencePaths: ["src/server/index.ts"],
+      },
+      actorType: "agent",
+      actorId: "agent-a",
+      channel: "agent_tool",
+    });
+
+    const observedMem = await env.memoryService.propose(projectId, {
+      themeId: "troubleshooting",
+      title: "Unverified symptom note",
+      payload: {
+        symptomKey: "wal-lock-retry",
+        symptom: "Intermittent lock retry",
+        component: "sqlite-tx",
+        rootCause: "Contended WAL writer",
+        resolution: "Investigating",
+        prevention: "Keep write transactions short",
+      },
+      provenance: {
+        sourceType: "session",
+        sourceId: "sess-obs-avail",
+        evidencePaths: [],
+      },
+      actorType: "agent",
+      actorId: "agent-a",
+      channel: "agent_tool",
+    });
+    // Ensure the troubleshooting entry is active + observed (not eligible for Provided)
+    env.txManager.runInTransaction((db) => {
+      db.prepare(
+        "UPDATE memory_entries SET status = 'active', reliability = 'observed' WHERE id = ?;",
+      ).run(observedMem.entry.id);
+    });
+
+    const session1 = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-a",
+    });
+    const session2 = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-b",
+    });
+
+    await env.sessionService.checkpoint(projectId, {
+      sessionId: session1.session.id,
+      objective: "Session 1 work",
+      currentState: "Checkpoint 1",
+      nextAction: "Next 1",
+    });
+    await env.sessionService.checkpoint(projectId, {
+      sessionId: session2.session.id,
+      objective: "Session 2 work",
+      currentState: "Checkpoint 2",
+      nextAction: "Next 2",
+    });
+
+    const { snapshot } = await env.contextAssembler.assembleContext(projectId, {
+      triggerType: "context_request",
+      tokenBudget: 4_000,
+      sessionId: session1.session.id,
+    });
+
+    // Available counts are project-wide: both active memories (approved + observed) and both checkpoints
+    expect(snapshot.availableCounts.totalMemoryEntries).toBe(2);
+    expect(snapshot.availableCounts.memoryEntriesByTheme["reference"]).toBe(1);
+    expect(
+      snapshot.availableCounts.memoryEntriesByTheme["troubleshooting"],
+    ).toBe(1);
+    expect(snapshot.availableCounts.checkpoints).toBe(2);
+
+    // Provided items remain strictly filtered to approved/verified eligibility
+    const providedIds = snapshot.providedItems.map((item) => item.entityId);
+    expect(providedIds).toContain(approvedMem.entry.id);
+    expect(providedIds).not.toContain(observedMem.entry.id);
+  });
+
+  it("rejects contradictory same-project and foreign cross-project context references", async () => {
+    const { env, projectId } = await setupProject();
+    const otherProject = await env.projectService.createProject({
+      name: "Other Project",
+      slug: "other-project",
+      keyPrefix: "OTH",
+    });
+
+    const taskA = await env.taskService.createTask(projectId, {
+      title: "Task A",
+    });
+    const taskB = await env.taskService.createTask(projectId, {
+      title: "Task B",
+    });
+    const sessionA = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-a",
+      taskId: taskA.id,
+    });
+    const sessionB = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-b",
+      taskId: taskB.id,
+    });
+
+    // Contradictory runId + sessionId within the same project
+    await expect(
+      env.contextAssembler.assembleContext(projectId, {
+        triggerType: "context_request",
+        tokenBudget: 2_000,
+        runId: sessionA.run!.id,
+        sessionId: sessionB.session.id,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Contradictory runId + taskId within the same project
+    await expect(
+      env.contextAssembler.assembleContext(projectId, {
+        triggerType: "context_request",
+        tokenBudget: 2_000,
+        runId: sessionA.run!.id,
+        taskId: taskB.id,
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Valid snapshot inferred from runId alone
+    const { snapshot } = await env.contextAssembler.assembleContext(projectId, {
+      triggerType: "context_request",
+      tokenBudget: 2_000,
+      runId: sessionA.run!.id,
+    });
+    expect(snapshot.sessionId).toBe(sessionA.session.id);
+    expect(snapshot.taskId).toBe(taskA.id);
+
+    // Contradictory retrieval referencing snapshotA under sessionB
+    await expect(
+      env.contextAssembler.recordSystemRetrieval(projectId, {
+        sessionId: sessionB.session.id,
+        snapshotId: snapshot.id,
+        toolName: "memory_query",
+        queryParams: {},
+        returnedEntityIds: [],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    // Cross-project reference fails cleanly with NotFoundError
+    await expect(
+      env.contextAssembler.assembleContext(otherProject.project.id, {
+        triggerType: "context_request",
+        tokenBudget: 2_000,
+        sessionId: sessionA.session.id,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 });

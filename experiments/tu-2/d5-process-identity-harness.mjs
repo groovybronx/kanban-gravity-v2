@@ -8,218 +8,71 @@
  *
  * Scope & Honesty Note:
  * On macOS (`PID_MAX = 99999`), forcing kernel PID wraparound in a test suite is
- * disruptive and non-deterministic. Scenario D5-2 therefore reproduces the exact
- * post-wraparound kernel state using two real OS processes (`childA` exited, `childB`
+ * disruptive and non-deterministic. Scenario D5-2S therefore reproduces a supplemental
+ * synthetic identity mismatch using two real OS processes (`childA` exited, `childB`
  * live) with distinct kernel-reported start identities, verifying that:
  *   1. naive `process.kill(pid, 0)` reports `alive` (confirming PID-only is insufficient),
- *   2. the real OS identity oracle detects `dead_pid_reused`, and
+ *   2. the shipped production OS identity oracle detects `dead_pid_reused`, and
  *   3. SQLite transactional recovery interrupts the stale run without touching `childB`.
+ * Genuine OS PID wraparound remains unverified (`NOT_TESTED`).
  */
 
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import {
+  canRecoverOwnedRun,
+  createNodeProcessIdentityAdapter,
+  probeProcessIdentity,
+  verifyProcessOwnerLiveness,
+} from "../../dist/server/runtime/processIdentity.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPORTS_DIR = resolve(__dirname, "reports");
-
-const DARWIN_LSTART_PATTERN =
-  /^[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d{2}:\d{2}:\d{2}\s+\d{4}$/;
-const LINUX_STARTTIME_TICKS_PATTERN = /^\d+$/;
+const DEFAULT_ADAPTER = createNodeProcessIdentityAdapter();
 
 function sleep(ms) {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
 function signalZero(pid) {
-  try {
-    process.kill(pid, 0);
-    return "alive";
-  } catch (error) {
-    if (error && typeof error === "object" && error.code === "ESRCH") {
-      return "esrch";
-    }
-    return "eperm";
-  }
+  return DEFAULT_ADAPTER.signalZero(pid);
 }
 
-function parseLinuxProcStatStartTime(statContent) {
-  const closeParenIndex = statContent.lastIndexOf(")");
-  if (closeParenIndex === -1) return null;
-  const remainder = statContent.slice(closeParenIndex + 1).trim();
-  if (!remainder) return null;
-  const fields = remainder.split(/\s+/);
-  const ticks = fields[19];
-  if (!ticks || !LINUX_STARTTIME_TICKS_PATTERN.test(ticks)) return null;
-  return `linux-proc-starttime:${ticks}`;
-}
-
-function parseDarwinPsLstart(stdout) {
-  const normalized = stdout.trim().replace(/\s+/g, " ");
-  if (!normalized || !DARWIN_LSTART_PATTERN.test(normalized)) return null;
-  return `darwin-ps-lstart:${normalized}`;
-}
-
-function probeOsProcessIdentity(
-  pid,
-  platformOverride = process.platform,
-  forceError = null,
-) {
-  const platform = platformOverride;
-  if (!Number.isInteger(pid) || pid <= 0) {
-    return { status: "unknown", pid, platform, reason: "invalid_pid" };
+function buildScenarioAdapter(options = {}) {
+  const base = DEFAULT_ADAPTER;
+  const platform = options.platformOverride ?? base.platform;
+  if (!options.forceError && platform === base.platform) {
+    return base;
   }
-
-  if (forceError) {
-    return { status: "unknown", pid, platform, reason: forceError };
-  }
-
-  if (platform === "linux") {
-    try {
-      const content = readFileSync(`/proc/${pid}/stat`, "utf8");
-      const startIdentity = parseLinuxProcStatStartTime(content);
-      if (!startIdentity) {
-        return {
-          status: "unknown",
-          pid,
-          platform,
-          reason: "proc_stat_unparseable_starttime",
-        };
-      }
-      return { status: "alive", pid, startIdentity, platform };
-    } catch (error) {
-      const code =
-        error && typeof error === "object" && error.code
-          ? String(error.code)
-          : "UNKNOWN";
-      if (
-        (code === "ENOENT" || code === "ESRCH") &&
-        signalZero(pid) === "esrch"
-      ) {
-        return { status: "dead", pid, platform };
-      }
-      return {
-        status: "unknown",
-        pid,
-        platform,
-        reason: `proc_stat_read_failed:${code}`,
-      };
-    }
-  }
-
-  if (platform === "darwin") {
-    if (signalZero(pid) === "esrch") {
-      return { status: "dead", pid, platform };
-    }
-
-    try {
-      const stdout = execFileSync(
-        "/bin/ps",
-        ["-o", "lstart=", "-p", String(pid)],
-        {
-          encoding: "utf8",
-          env: { LC_ALL: "C", PATH: "/bin:/usr/bin" },
-          timeout: 2000,
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
-      const startIdentity = parseDarwinPsLstart(stdout);
-      if (!startIdentity) {
-        if (signalZero(pid) === "esrch") {
-          return { status: "dead", pid, platform };
-        }
-        return {
-          status: "unknown",
-          pid,
-          platform,
-          reason: "darwin_ps_unparseable_lstart",
-        };
-      }
-      return { status: "alive", pid, startIdentity, platform };
-    } catch (error) {
-      if (signalZero(pid) === "esrch") {
-        return { status: "dead", pid, platform };
-      }
-      const code =
-        error && typeof error === "object" && error.code
-          ? String(error.code)
-          : "UNKNOWN";
-      return {
-        status: "unknown",
-        pid,
-        platform,
-        reason: `darwin_ps_failed:${code}`,
-      };
-    }
-  }
-
   return {
-    status: "unknown",
-    pid,
+    ...base,
     platform,
-    reason: `unsupported_platform_process_start_identity:${platform}`,
+    runDarwinPsLstart: (pid) =>
+      options.forceError
+        ? { ok: false, code: options.forceError }
+        : base.runDarwinPsLstart(pid),
+    readLinuxProcStat: (pid) =>
+      options.forceError
+        ? { ok: false, code: options.forceError }
+        : base.readLinuxProcStat(pid),
   };
 }
 
 function verifyOwnerLiveness(expectedPid, expectedStartIdentity, options = {}) {
-  const expected =
-    typeof expectedStartIdentity === "string"
-      ? expectedStartIdentity.trim()
-      : "";
-  if (!expected) {
-    return {
-      verdict: "indeterminate_fail_closed",
-      pid: expectedPid,
-      reason: "missing_expected_process_start_identity",
-    };
-  }
-
-  const probe = probeOsProcessIdentity(
+  return verifyProcessOwnerLiveness(
     expectedPid,
-    options.platformOverride ?? process.platform,
-    options.forceError ?? null,
+    expectedStartIdentity,
+    buildScenarioAdapter(options),
   );
-
-  if (probe.status === "dead") {
-    return { verdict: "dead_process_exited", pid: expectedPid };
-  }
-  if (probe.status === "unknown") {
-    return {
-      verdict: "indeterminate_fail_closed",
-      pid: expectedPid,
-      reason: probe.reason,
-    };
-  }
-  if (probe.startIdentity === expected) {
-    return {
-      verdict: "alive_matching_owner",
-      pid: expectedPid,
-      observedStartIdentity: probe.startIdentity,
-    };
-  }
-  return {
-    verdict: "dead_pid_reused",
-    pid: expectedPid,
-    expectedStartIdentity: expected,
-    observedStartIdentity: probe.startIdentity,
-  };
 }
 
 function canRecover(verdict) {
-  return (
-    verdict.verdict === "dead_process_exited" ||
-    verdict.verdict === "dead_pid_reused"
-  );
+  return canRecoverOwnedRun(verdict);
 }
 
 function attemptTransactionalRecovery(
@@ -373,7 +226,7 @@ async function main() {
     children.push(childA);
     await sleep(150);
 
-    const probeA = probeOsProcessIdentity(childA.pid);
+    const probeA = probeProcessIdentity(childA.pid, DEFAULT_ADAPTER);
     if (probeA.status !== "alive") {
       throw new Error(
         `Unable to establish real OS start identity for childA (pid=${childA.pid}): ${JSON.stringify(probeA)}`,
@@ -388,7 +241,7 @@ async function main() {
     children.push(childB);
     await sleep(150);
 
-    const probeB = probeOsProcessIdentity(childB.pid);
+    const probeB = probeProcessIdentity(childB.pid, DEFAULT_ADAPTER);
     if (probeB.status !== "alive") {
       throw new Error(
         `Unable to establish real OS start identity for childB (pid=${childB.pid}): ${JSON.stringify(probeB)}`,
@@ -465,8 +318,8 @@ async function main() {
     const row2 = selectRun.get("run-d5-2");
     const childBStillAlive = signalZero(childB.pid) === "alive";
     scenarios.push({
-      id: "D5-2",
-      name: "PID reuse with differing real OS process-start identity is detected and recovered without touching live sibling",
+      id: "D5-2S",
+      name: "Supplemental synthetic identity mismatch (live sibling PID paired with exited owner start identity) is detected and recovered without touching live sibling",
       passed:
         naivePidCheck === "alive" &&
         res2.recovered === true &&
@@ -530,7 +383,7 @@ async function main() {
       scannerBootId,
       nowMs,
       {
-        forceError: "darwin_ps_failed:EPERM",
+        forceError: "EPERM",
       },
     );
     const row4a = selectRun.get("run-d5-4a");

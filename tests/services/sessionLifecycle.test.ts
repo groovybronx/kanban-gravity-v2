@@ -639,4 +639,78 @@ describe("M3 Phase 2 — SessionService lifecycle, checkpoints, fencing & D5 cra
       }),
     ).rejects.toBeInstanceOf(InvalidStateError);
   });
+
+  it("distinguishes checkpoint vs endSession idempotency keys across pause and resume", async () => {
+    const { env, projectId, taskId } = await setup();
+    const started = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-alpha",
+      taskId,
+    });
+
+    // Save a regular checkpoint with a key, then pause the session with a distinct end key
+    await env.sessionService.checkpoint(projectId, {
+      sessionId: started.session.id,
+      runId: started.run!.id,
+      objective: "Track idempotency",
+      currentState: "Mid-run checkpoint",
+      completedWork: [],
+      memoryRefs: [],
+      nextAction: "Continue",
+      staleIfPaths: [],
+      idempotencyKey: "regular-chk-key",
+    });
+
+    const firstEnd = await env.sessionService.endSession(projectId, {
+      sessionId: started.session.id,
+      runId: started.run!.id,
+      outcome: "paused",
+      summary: "Paused cleanly",
+      idempotencyKey: "end-pause-key",
+    });
+    expect(firstEnd.session.status).toBe("paused");
+
+    // 1. A regular checkpoint key MUST NOT masquerade as an endSession replay on a paused session
+    await expect(
+      env.sessionService.endSession(projectId, {
+        sessionId: started.session.id,
+        runId: started.run!.id,
+        outcome: "awaiting_review",
+        summary: "Should fail",
+        idempotencyKey: "regular-chk-key",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    // 2. Resume the paused session -> session.status is now "active" again
+    const resumed = await env.sessionService.startSession(projectId, {
+      agentIdentity: "agent-alpha",
+      resumeSessionId: started.session.id,
+      taskId,
+    });
+    expect(resumed.session.status).toBe("active");
+
+    // 3. Retrying the genuine paused endSession key after resume MUST still replay cleanly
+    const replayedEnd = await env.sessionService.endSession(projectId, {
+      sessionId: started.session.id,
+      runId: started.run!.id,
+      outcome: "paused",
+      summary: "Paused cleanly",
+      idempotencyKey: "end-pause-key",
+    });
+    expect(replayedEnd.checkpoint.id).toBe(firstEnd.checkpoint.id);
+
+    // 4. An endSession key MUST NOT replay as a regular checkpoint
+    await expect(
+      env.sessionService.checkpoint(projectId, {
+        sessionId: started.session.id,
+        runId: resumed.run!.id,
+        objective: "Should fail",
+        currentState: "Should fail",
+        completedWork: [],
+        memoryRefs: [],
+        nextAction: "None",
+        staleIfPaths: [],
+        idempotencyKey: "end-pause-key",
+      }),
+    ).rejects.toBeInstanceOf(ConflictError);
+  });
 });

@@ -1,5 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { ArchivedProjectError, NotFoundError } from "../../shared/errors.js";
+import {
+  ArchivedProjectError,
+  NotFoundError,
+  ValidationError,
+} from "../../shared/errors.js";
 import {
   AssembleContextInputSchema,
   RecordAgentReportedReferencesInputSchema,
@@ -19,7 +23,9 @@ import {
   type Task,
 } from "../../shared/schemas/index.js";
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
+import { AgentSessionRepository } from "../storage/repositories/AgentSessionRepository.js";
 import { ContextSnapshotRepository } from "../storage/repositories/ContextSnapshotRepository.js";
+import { ExecutionRunRepository } from "../storage/repositories/ExecutionRunRepository.js";
 import { MemoryRepository } from "../storage/repositories/MemoryRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
 import { SessionCheckpointRepository } from "../storage/repositories/SessionCheckpointRepository.js";
@@ -145,6 +151,8 @@ export class ContextAssembler {
   private readonly projectRepo: ProjectRepository;
   private readonly taskRepo: TaskRepository;
   private readonly memoryRepo: MemoryRepository;
+  private readonly sessionRepo: AgentSessionRepository;
+  private readonly runRepo: ExecutionRunRepository;
   private readonly checkpointRepo: SessionCheckpointRepository;
   private readonly contextRepo: ContextSnapshotRepository;
   private readonly nowFn: () => Date;
@@ -155,6 +163,8 @@ export class ContextAssembler {
       readonly projectRepo?: ProjectRepository;
       readonly taskRepo?: TaskRepository;
       readonly memoryRepo?: MemoryRepository;
+      readonly sessionRepo?: AgentSessionRepository;
+      readonly runRepo?: ExecutionRunRepository;
       readonly checkpointRepo?: SessionCheckpointRepository;
       readonly contextRepo?: ContextSnapshotRepository;
     },
@@ -164,6 +174,8 @@ export class ContextAssembler {
     this.projectRepo = repos?.projectRepo ?? new ProjectRepository();
     this.taskRepo = repos?.taskRepo ?? new TaskRepository();
     this.memoryRepo = repos?.memoryRepo ?? new MemoryRepository();
+    this.sessionRepo = repos?.sessionRepo ?? new AgentSessionRepository();
+    this.runRepo = repos?.runRepo ?? new ExecutionRunRepository();
     this.checkpointRepo =
       repos?.checkpointRepo ?? new SessionCheckpointRepository();
     this.contextRepo = repos?.contextRepo ?? new ContextSnapshotRepository();
@@ -184,31 +196,42 @@ export class ContextAssembler {
       this.assertWritableProject(db, projectId);
       const project = this.projectRepo.findById(db, projectId)!;
 
-      const sessionId = input.sessionId ?? null;
-      const runId = input.runId ?? null;
-      const taskId = input.taskId ?? null;
+      const scope = this.resolveContextScope(db, projectId, {
+        sessionId: input.sessionId ?? null,
+        runId: input.runId ?? null,
+        taskId: input.taskId ?? null,
+        snapshotId: null,
+      });
+      const { sessionId, runId, taskId } = scope;
       const nowIso = this.nowFn().toISOString();
 
-      // 1. Gather available sources deterministically
+      // 1. Gather project-wide available inventory independently of eligibility
+      // filters so audits accurately reflect all active project records.
       const allActiveTasks = this.taskRepo.listByProject(db, projectId, {
         includeArchived: false,
       });
 
-      const eligibleMemory = [
-        ...this.memoryRepo.listEntries(db, projectId, {
-          statuses: ["active"],
-          reliabilities: ["approved", "verified"],
-        }),
-      ].sort(compareMemoryEntriesDeterministically);
+      const allActiveMemory = this.memoryRepo.listEntries(db, projectId, {
+        statuses: ["active"],
+      });
 
       // Null-prototype accumulator so custom theme ids (e.g. "constructor") are counted as own keys.
       const memoryEntriesByTheme: Record<string, number> = Object.create(
         null,
       ) as Record<string, number>;
-      for (const entry of eligibleMemory) {
+      for (const entry of allActiveMemory) {
         memoryEntriesByTheme[entry.themeId] =
           (memoryEntriesByTheme[entry.themeId] ?? 0) + 1;
       }
+
+      // Only approved/verified active memory entries are eligible for the Provided pool.
+      const eligibleMemory = allActiveMemory
+        .filter(
+          (entry) =>
+            entry.reliability === "approved" ||
+            entry.reliability === "verified",
+        )
+        .sort(compareMemoryEntriesDeterministically);
 
       let latestCheckpoint: SessionCheckpoint | null = null;
       if (runId !== null) {
@@ -228,18 +251,13 @@ export class ContextAssembler {
         );
       }
 
-      const checkpointCount =
-        sessionId !== null
-          ? this.checkpointRepo.listBySession(db, sessionId).length
-          : latestCheckpoint !== null
-            ? 1
-            : 0;
+      const checkpointCount = this.checkpointRepo.countByProject(db, projectId);
 
       const availableCounts: ContextAvailableCounts = {
         activeTasks: allActiveTasks.length,
         memoryEntriesByTheme,
         checkpoints: checkpointCount,
-        totalMemoryEntries: eligibleMemory.length,
+        totalMemoryEntries: allActiveMemory.length,
       };
 
       // 2. Build deterministic ranked candidate list
@@ -432,13 +450,19 @@ export class ContextAssembler {
 
     return this.txManager.runInTransaction((db) => {
       this.assertWritableProject(db, projectId);
+      const scope = this.resolveContextScope(db, projectId, {
+        sessionId: input.sessionId ?? null,
+        runId: input.runId ?? null,
+        taskId: null,
+        snapshotId: input.snapshotId ?? null,
+      });
 
       const event: ContextRetrievalEvent = {
         id: `cre_${randomUUID()}`,
         projectId,
-        sessionId: input.sessionId ?? null,
-        runId: input.runId ?? null,
-        snapshotId: input.snapshotId ?? null,
+        sessionId: scope.sessionId,
+        runId: scope.runId,
+        snapshotId: scope.snapshotId,
         toolName: input.toolName,
         queryParamsJson: JSON.stringify(input.queryParams),
         returnedEntityIds: [...input.returnedEntityIds],
@@ -463,13 +487,19 @@ export class ContextAssembler {
 
     return this.txManager.runInTransaction((db) => {
       this.assertWritableProject(db, projectId);
+      const scope = this.resolveContextScope(db, projectId, {
+        sessionId: input.sessionId ?? null,
+        runId: input.runId ?? null,
+        taskId: null,
+        snapshotId: input.snapshotId ?? null,
+      });
 
       const event: ContextRetrievalEvent = {
         id: `cre_${randomUUID()}`,
         projectId,
-        sessionId: input.sessionId ?? null,
-        runId: input.runId ?? null,
-        snapshotId: input.snapshotId ?? null,
+        sessionId: scope.sessionId,
+        runId: scope.runId,
+        snapshotId: scope.snapshotId,
         toolName: input.toolName,
         queryParamsJson: "{}",
         returnedEntityIds: [],
@@ -480,6 +510,141 @@ export class ContextAssembler {
       this.contextRepo.insertRetrievalEvent(db, event);
       return event;
     });
+  }
+
+  /**
+   * Resolves and validates project-scoped context references before reading
+   * checkpoints or inserting audit rows so contradictory or foreign IDs are
+   * rejected cleanly at the service boundary.
+   */
+  private resolveContextScope(
+    db: Parameters<ProjectRepository["findById"]>[0],
+    projectId: string,
+    refs: {
+      readonly sessionId: string | null;
+      readonly runId: string | null;
+      readonly taskId: string | null;
+      readonly snapshotId: string | null;
+    },
+  ): {
+    readonly sessionId: string | null;
+    readonly runId: string | null;
+    readonly taskId: string | null;
+    readonly snapshotId: string | null;
+  } {
+    let resolvedSessionId = refs.sessionId;
+    let resolvedRunId = refs.runId;
+    let resolvedTaskId = refs.taskId;
+    let snapshot: ContextSnapshot | null = null;
+
+    if (refs.snapshotId !== null) {
+      snapshot = this.contextRepo.findSnapshotById(db, refs.snapshotId);
+      if (snapshot === null || snapshot.projectId !== projectId) {
+        throw new NotFoundError(
+          `ContextSnapshot "${refs.snapshotId}" was not found in project "${projectId}".`,
+          { projectId, snapshotId: refs.snapshotId },
+        );
+      }
+    }
+
+    if (resolvedRunId !== null) {
+      const run = this.runRepo.findById(db, resolvedRunId);
+      if (run === null || run.projectId !== projectId) {
+        throw new NotFoundError(
+          `ExecutionRun "${resolvedRunId}" was not found in project "${projectId}".`,
+          { projectId, runId: resolvedRunId },
+        );
+      }
+      if (resolvedSessionId !== null && resolvedSessionId !== run.sessionId) {
+        throw new ValidationError(
+          `ExecutionRun "${run.id}" belongs to session "${run.sessionId}", not "${resolvedSessionId}".`,
+          {
+            projectId,
+            runId: run.id,
+            sessionId: resolvedSessionId,
+            runSessionId: run.sessionId,
+          },
+        );
+      }
+      if (resolvedTaskId !== null && resolvedTaskId !== run.taskId) {
+        throw new ValidationError(
+          `ExecutionRun "${run.id}" belongs to task "${run.taskId}", not "${resolvedTaskId}".`,
+          {
+            projectId,
+            runId: run.id,
+            taskId: resolvedTaskId,
+            runTaskId: run.taskId,
+          },
+        );
+      }
+      resolvedSessionId = run.sessionId;
+      resolvedTaskId = run.taskId;
+    } else {
+      if (resolvedSessionId !== null) {
+        const session = this.sessionRepo.findById(db, resolvedSessionId);
+        if (session === null || session.projectId !== projectId) {
+          throw new NotFoundError(
+            `AgentSession "${resolvedSessionId}" was not found in project "${projectId}".`,
+            { projectId, sessionId: resolvedSessionId },
+          );
+        }
+      }
+      if (resolvedTaskId !== null) {
+        const task = this.taskRepo.findById(db, projectId, resolvedTaskId);
+        if (task === null || task.projectId !== projectId) {
+          throw new NotFoundError(
+            `Task "${resolvedTaskId}" was not found in project "${projectId}".`,
+            { projectId, taskId: resolvedTaskId },
+          );
+        }
+      }
+    }
+
+    if (snapshot !== null) {
+      if (
+        snapshot.runId !== null &&
+        resolvedRunId !== null &&
+        snapshot.runId !== resolvedRunId
+      ) {
+        throw new ValidationError(
+          `ContextSnapshot "${snapshot.id}" belongs to run "${snapshot.runId}", not "${resolvedRunId}".`,
+          {
+            projectId,
+            snapshotId: snapshot.id,
+            runId: resolvedRunId,
+            snapshotRunId: snapshot.runId,
+          },
+        );
+      }
+      if (
+        snapshot.sessionId !== null &&
+        resolvedSessionId !== null &&
+        snapshot.sessionId !== resolvedSessionId
+      ) {
+        throw new ValidationError(
+          `ContextSnapshot "${snapshot.id}" belongs to session "${snapshot.sessionId}", not "${resolvedSessionId}".`,
+          {
+            projectId,
+            snapshotId: snapshot.id,
+            sessionId: resolvedSessionId,
+            snapshotSessionId: snapshot.sessionId,
+          },
+        );
+      }
+      if (resolvedSessionId === null && snapshot.sessionId !== null) {
+        resolvedSessionId = snapshot.sessionId;
+      }
+      if (resolvedRunId === null && snapshot.runId !== null) {
+        resolvedRunId = snapshot.runId;
+      }
+    }
+
+    return {
+      sessionId: resolvedSessionId,
+      runId: resolvedRunId,
+      taskId: resolvedTaskId,
+      snapshotId: refs.snapshotId,
+    };
   }
 
   /** Context writes are read-only for archived projects; audit reads stay available. */

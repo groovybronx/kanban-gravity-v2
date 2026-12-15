@@ -294,6 +294,20 @@ export class SessionService {
         // A session paused after its owner boot died is taken over by this boot,
         // but only when the recorded owner is verifiably dead.
         if (existingSession.bootId !== this.bootId) {
+          if (
+            existingSession.ownerPid === null ||
+            existingSession.ownerProcessStartIdentity === null
+          ) {
+            throw new ConflictError(
+              `Session "${existingSession.id}" belongs to boot "${existingSession.bootId}" without verifiable owner process identity and cannot be taken over.`,
+              {
+                sessionId: existingSession.id,
+                callerBootId: this.bootId,
+                ownerBootId: existingSession.bootId,
+                verdict: "unverifiable_owner",
+              },
+            );
+          }
           const previousOwnerVerdict = verifyProcessOwnerLiveness(
             existingSession.ownerPid,
             existingSession.ownerProcessStartIdentity,
@@ -654,18 +668,21 @@ export class SessionService {
       }
 
       if (input.idempotencyKey !== undefined) {
-        const existing = this.checkpointRepo.findByIdempotencyKey(
-          db,
-          projectId,
-          input.idempotencyKey,
-        );
-        if (existing !== null) {
+        const existingMatch =
+          this.checkpointRepo.findByIdempotencyKeyWithOperation(
+            db,
+            projectId,
+            input.idempotencyKey,
+          );
+        if (existingMatch !== null) {
+          const { checkpoint: existing, operationKind } = existingMatch;
           if (
+            operationKind !== "checkpoint" ||
             existing.sessionId !== session.id ||
             existing.runId !== (input.runId ?? null)
           ) {
             throw new ConflictError(
-              `Idempotency key "${input.idempotencyKey}" was already used for a different session or run.`,
+              `Idempotency key "${input.idempotencyKey}" was already used for a different operation, session, or run.`,
               {
                 projectId,
                 sessionId: session.id,
@@ -758,7 +775,7 @@ export class SessionService {
         createdAt: nowIso,
       };
 
-      this.checkpointRepo.insert(db, checkpoint);
+      this.checkpointRepo.insert(db, checkpoint, "checkpoint");
       this.sessionRepo.updateHeartbeat(db, session.id, nowIso);
 
       this.recordAgentReportedRefs(db, {
@@ -814,19 +831,22 @@ export class SessionService {
       }
       this.assertSessionOwner(session);
 
-      // Idempotent replay of a committed ending. A key matching a checkpoint on
-      // an active session was not written by an ending, so it cannot replay one.
+      // Idempotent replay of a committed ending. Operation kind is persisted on
+      // the checkpoint row so a regular checkpoint key cannot masquerade as an
+      // ending and a genuine paused ending still replays after the session resumes.
       if (input.idempotencyKey !== undefined) {
-        const existing = this.checkpointRepo.findByIdempotencyKey(
-          db,
-          projectId,
-          input.idempotencyKey,
-        );
-        if (existing !== null) {
+        const existingMatch =
+          this.checkpointRepo.findByIdempotencyKeyWithOperation(
+            db,
+            projectId,
+            input.idempotencyKey,
+          );
+        if (existingMatch !== null) {
+          const { checkpoint: existing, operationKind } = existingMatch;
           if (
+            operationKind !== "end_session" ||
             existing.sessionId !== session.id ||
-            (input.runId !== undefined && existing.runId !== input.runId) ||
-            session.status === "active"
+            (input.runId !== undefined && existing.runId !== input.runId)
           ) {
             throw new ConflictError(
               `Idempotency key "${input.idempotencyKey}" was already used for a different operation.`,
@@ -1008,7 +1028,7 @@ export class SessionService {
         idempotencyKey: input.idempotencyKey ?? null,
         createdAt: nowIso,
       };
-      this.checkpointRepo.insert(db, checkpoint);
+      this.checkpointRepo.insert(db, checkpoint, "end_session");
 
       this.recordAgentReportedRefs(db, {
         projectId,
