@@ -676,3 +676,14 @@ export class TaskService {
     });
   }
 }
+askId,
+        payload: {
+          title: existing.title,
+          removedLinkIds,
+        },
+      });
+
+      return { deletedTaskId: taskId, removedLinkIds };
+    });
+  }
+}

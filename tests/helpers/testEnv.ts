@@ -13,6 +13,7 @@ import {
   MigrationRunner,
   ProjectRepository,
   ProjectService,
+  SessionService,
   SqliteTransactionManager,
   TaskRepository,
   TaskService,
@@ -35,6 +36,7 @@ export interface TestWorkspaceEnv {
   readonly memoryRepo: MemoryRepository;
   readonly memoryService: MemoryService;
   readonly memoryRetrievalService: MemoryRetrievalService;
+  readonly sessionService: SessionService;
   readonly cleanup: () => void;
 }
 
@@ -79,6 +81,7 @@ export async function createTestWorkspaceEnv(options?: {
     linkRepo,
     taskRepo,
   );
+  const sessionService = new SessionService(txManager, timelineService);
 
   return {
     tempDir,
@@ -95,6 +98,7 @@ export async function createTestWorkspaceEnv(options?: {
     memoryRepo,
     memoryService,
     memoryRetrievalService,
+    sessionService,
     cleanup: () => {
       txManager.close();
       rmSync(tempDir, { recursive: true, force: true });

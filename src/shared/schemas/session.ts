@@ -273,3 +273,85 @@ export const ContextRetrievalEventSchema = z.object({
   createdAt: IsoTimestampSchema,
 });
 export type ContextRetrievalEvent = z.infer<typeof ContextRetrievalEventSchema>;
+
+export const SessionEndOutcomeSchema = z.enum([
+  "awaiting_review",
+  "paused",
+  "blocked",
+  "failed",
+]);
+export type SessionEndOutcome = z.infer<typeof SessionEndOutcomeSchema>;
+
+export const StartSessionInputSchema = z
+  .object({
+    agentIdentity: z.string().trim().min(1).max(200),
+    externalConversationId: z.string().min(1).nullable().optional(),
+    taskId: z.string().min(1).nullable().optional(),
+    resumeSessionId: z.string().min(1).optional(),
+    parentRunId: z.string().min(1).optional(),
+    unblockExistingRun: z.boolean().optional(),
+    gitBranch: z.string().nullable().optional(),
+    gitCommitSha: z.string().nullable().optional(),
+  })
+  .strict();
+export type StartSessionInput = z.infer<typeof StartSessionInputSchema>;
+
+export const SessionHeartbeatInputSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    runId: z.string().min(1).optional(),
+    expectedFencingToken: z.number().int().positive().optional(),
+    touchedFiles: z.array(z.string().min(1)).optional(),
+  })
+  .strict();
+export type SessionHeartbeatInput = z.infer<typeof SessionHeartbeatInputSchema>;
+
+export const CreateCheckpointInputSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    runId: z.string().min(1).optional(),
+    expectedFencingToken: z.number().int().positive().optional(),
+    objective: z.string().trim().min(1),
+    currentState: z.string().trim().min(1),
+    completedWork: z.array(z.string()).default([]),
+    recentActions: z.array(z.string()).default([]),
+    decisions: z.array(z.string()).default([]),
+    assumptions: z.array(z.string()).default([]),
+    blockers: z.array(z.string()).default([]),
+    memoryRefs: z.array(CheckpointMemoryRefSchema).default([]),
+    nextAction: z.string().trim().min(1),
+    gitBranch: z.string().nullable().optional(),
+    gitHeadSha: z.string().nullable().optional(),
+    staleIfPaths: z.array(CheckpointStalePathSchema).default([]),
+    touchedFiles: z.array(z.string().min(1)).optional(),
+    idempotencyKey: z.string().trim().min(1).optional(),
+  })
+  .strict();
+export type CreateCheckpointInput = z.input<typeof CreateCheckpointInputSchema>;
+
+export const EndSessionInputSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    runId: z.string().min(1).optional(),
+    expectedFencingToken: z.number().int().positive().optional(),
+    outcome: SessionEndOutcomeSchema,
+    summary: z.string().trim().min(1),
+    result: z.string().nullable().optional(),
+    error: z.string().nullable().optional(),
+    blockerReason: z.string().nullable().optional(),
+    objective: z.string().trim().min(1).optional(),
+    completedWork: z.array(z.string()).default([]),
+    recentActions: z.array(z.string()).default([]),
+    decisions: z.array(z.string()).default([]),
+    assumptions: z.array(z.string()).default([]),
+    blockers: z.array(z.string()).default([]),
+    memoryRefs: z.array(CheckpointMemoryRefSchema).default([]),
+    nextAction: z.string().trim().min(1).optional(),
+    gitBranch: z.string().nullable().optional(),
+    gitHeadSha: z.string().nullable().optional(),
+    staleIfPaths: z.array(CheckpointStalePathSchema).default([]),
+    touchedFiles: z.array(z.string().min(1)).optional(),
+    idempotencyKey: z.string().trim().min(1).optional(),
+  })
+  .strict();
+export type EndSessionInput = z.input<typeof EndSessionInputSchema>;

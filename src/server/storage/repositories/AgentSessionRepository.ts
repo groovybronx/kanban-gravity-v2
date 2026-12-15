@@ -130,6 +130,35 @@ export class AgentSessionRepository {
     return Number(result.changes) === 1;
   }
 
+  public transferOwnership(
+    db: DatabaseSync,
+    params: {
+      readonly sessionId: string;
+      readonly agentIdentity: string;
+      readonly bootId: string;
+      readonly ownerPid: number;
+      readonly ownerProcessStartIdentity: string | null;
+      readonly lastHeartbeatAt: string;
+    },
+  ): boolean {
+    const result = db
+      .prepare(
+        `UPDATE agent_sessions
+         SET agent_identity = ?, boot_id = ?, owner_pid = ?,
+             owner_process_start_identity = ?, last_heartbeat_at = ?
+         WHERE id = ?;`,
+      )
+      .run(
+        params.agentIdentity,
+        params.bootId,
+        params.ownerPid,
+        params.ownerProcessStartIdentity,
+        params.lastHeartbeatAt,
+        params.sessionId,
+      );
+    return Number(result.changes) === 1;
+  }
+
   public updateStatus(
     db: DatabaseSync,
     params: {

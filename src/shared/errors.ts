@@ -232,3 +232,9 @@ export class InvalidMemoryStateError extends KanbanError {
     super("INVALID_STATE", message, details);
   }
 }
+
+export class InvalidStateError extends KanbanError {
+  public constructor(message: string, details?: ErrorDetails) {
+    super("INVALID_STATE", message, details);
+  }
+}
