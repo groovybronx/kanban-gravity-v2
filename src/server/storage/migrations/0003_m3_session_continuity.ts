@@ -207,6 +207,20 @@ BEGIN
   SELECT RAISE(ABORT, 'SESSION_CHECKPOINT_PAYLOAD_IMMUTABLE');
 END;
 
+-- Checkpoints are append-only history: direct deletes are rejected while the
+-- owning session exists. Parent-session cascades still run because the session
+-- row is already gone by the time the cascaded delete fires.
+CREATE TRIGGER trg_session_checkpoints_no_direct_delete
+BEFORE DELETE ON session_checkpoints
+WHEN EXISTS (
+  SELECT 1 FROM agent_sessions s
+  WHERE s.project_id = OLD.project_id
+    AND s.id = OLD.session_id
+)
+BEGIN
+  SELECT RAISE(ABORT, 'SESSION_CHECKPOINT_DELETE_FORBIDDEN');
+END;
+
 -- ============================================================================
 -- 4. CONTEXT SNAPSHOTS
 -- ============================================================================
