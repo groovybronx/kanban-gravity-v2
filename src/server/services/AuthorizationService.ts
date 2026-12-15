@@ -80,6 +80,9 @@ export interface VerifiedHumanPrincipal {
   readonly channel: "verified_human_channel";
   readonly proofId: string;
   readonly verifiedAt: string;
+  readonly boundOperation?: AuthorizedOperation;
+  readonly boundResourceId?: string;
+  readonly expiresAtMs?: number;
 }
 
 export type CallerPrincipal = UntrustedAgentPrincipal | VerifiedHumanPrincipal;
@@ -350,6 +353,9 @@ export class AuthorizationService {
       channel: "verified_human_channel",
       proofId: `hproof_${randomUUID()}`,
       verifiedAt: new Date(nowMs).toISOString(),
+      boundOperation: envelope.operation,
+      boundResourceId: envelope.resourceId,
+      expiresAtMs: nowMs + this.requestTtlMs,
     });
     VERIFIED_HUMAN_PRINCIPALS.add(principal);
 
@@ -410,7 +416,11 @@ export class AuthorizationService {
 
     if (
       request.caller.kind === "verified_human" &&
-      VERIFIED_HUMAN_PRINCIPALS.has(request.caller)
+      VERIFIED_HUMAN_PRINCIPALS.has(request.caller) &&
+      request.caller.boundOperation === request.operation &&
+      request.caller.boundResourceId === request.resourceId &&
+      request.caller.expiresAtMs !== undefined &&
+      this.nowFn().getTime() <= request.caller.expiresAtMs
     ) {
       this.recordAuditEvent(
         request,

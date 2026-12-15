@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  ActionRunnerService,
   AuthorizationService,
   CheckpointFreshnessService,
   ContextAssembler,
@@ -45,6 +46,7 @@ export interface TestWorkspaceEnv {
   readonly gitService: GitService;
   readonly checkpointFreshnessService: CheckpointFreshnessService;
   readonly authorizationService: AuthorizationService;
+  readonly actionRunnerService: ActionRunnerService;
   readonly cleanup: () => void;
 }
 
@@ -101,6 +103,11 @@ export async function createTestWorkspaceEnv(options?: {
   const authorizationService = new AuthorizationService({
     timelineService,
   });
+  const actionRunnerService = new ActionRunnerService(
+    txManager,
+    authorizationService,
+    timelineService,
+  );
 
   return {
     tempDir,
@@ -122,6 +129,7 @@ export async function createTestWorkspaceEnv(options?: {
     gitService,
     checkpointFreshnessService,
     authorizationService,
+    actionRunnerService,
     cleanup: () => {
       txManager.close();
       rmSync(tempDir, { recursive: true, force: true });
