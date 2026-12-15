@@ -82,6 +82,14 @@ export class TimelineRepository {
       conditions.push("category = ?");
       params.push(query.category);
     }
+    if (query.significance !== undefined) {
+      conditions.push("significance = ?");
+      params.push(query.significance);
+    }
+    if (query.actorType !== undefined) {
+      conditions.push("actor_type = ?");
+      params.push(query.actorType);
+    }
     if (query.entityType !== undefined) {
       conditions.push("entity_type = ?");
       params.push(query.entityType);

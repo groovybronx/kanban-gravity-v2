@@ -2,10 +2,14 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { NotFoundError, ValidationError } from "../../shared/errors.js";
 import {
+  ConversationScopeTypeSchema,
+  JsonObjectSchema,
   MemoryConflictResolutionSchema,
+  ProjectSettingsSchema,
   StageActionSchema,
   WorkflowRoleSchema,
 } from "../../shared/schemas/index.js";
+import { pickWorkspaceDirectory } from "../runtime/workspacePicker.js";
 import type { KanbanServerRuntime } from "./runtime.js";
 import { resolveProjectId, runToolSafely } from "./toolHelpers.js";
 
@@ -70,12 +74,14 @@ export function registerUiTools(
     "ui_project_update",
     {
       title: "UI Update Project",
-      description: "Update project name, description, or workspacePath.",
+      description:
+        "Update project name, description, workspacePath, or settings.",
       inputSchema: z.object({
         projectId: z.string().min(1),
         name: z.string().trim().min(1).max(120).optional(),
         description: z.string().max(4000).optional(),
         workspacePath: z.string().min(1).nullable().optional(),
+        settings: ProjectSettingsSchema.partial().strict().optional(),
       }),
       _meta: APP_ONLY_META,
     },
@@ -87,6 +93,7 @@ export function registerUiTools(
             name: args.name,
             description: args.description,
             workspacePath: args.workspacePath,
+            settings: args.settings,
             actorType: "human",
             actorId: "human_ui",
           },
@@ -108,18 +115,15 @@ export function registerUiTools(
     },
     (args) =>
       runToolSafely(async () => {
-        if (!args.archived) {
-          throw new ValidationError(
-            "Restoring archived projects is not supported via ui_project_archive.",
-          );
-        }
-        const project = await runtime.projectService.archiveProject(
-          args.projectId,
-          {
-            actorType: "human",
-            actorId: "human_ui",
-          },
-        );
+        const project = args.archived
+          ? await runtime.projectService.archiveProject(args.projectId, {
+              actorType: "human",
+              actorId: "human_ui",
+            })
+          : await runtime.projectService.restoreProject(args.projectId, {
+              actorType: "human",
+              actorId: "human_ui",
+            });
         return { project };
       }),
   );
@@ -153,45 +157,15 @@ export function registerUiTools(
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        for (const col of args.columns) {
-          if (col.id !== undefined) {
-            await runtime.workflowService.updateColumn(projectId, col.id, {
-              title: col.title,
-              role: col.role,
-              color: col.color,
-              sortOrder: col.sortOrder,
-              wipLimit: col.wipLimit,
-              action: col.action,
-              confirmRoleChange: col.confirmRoleChange,
-              actorType: "human",
-              actorId: "human_ui",
-            });
-          } else {
-            await runtime.workflowService.addColumn(projectId, {
-              title: col.title,
-              role: col.role,
-              color: col.color,
-              sortOrder: col.sortOrder,
-              wipLimit: col.wipLimit,
-              action: col.action,
-              actorType: "human",
-              actorId: "human_ui",
-            });
-          }
-        }
-        if (args.deleteColumnIds !== undefined) {
-          for (const colId of args.deleteColumnIds) {
-            await runtime.workflowService.deleteColumn(projectId, colId, {
-              reassignToColumnId: args.reassignToColumnId,
-              reassignArchivedToColumnId: args.reassignArchivedToColumnId,
-              actorType: "human",
-              actorId: "human_ui",
-            });
-          }
-        }
-        return {
-          columns: runtime.workflowService.listColumns(projectId),
-        };
+        const columns = await runtime.workflowService.saveColumns(projectId, {
+          columns: args.columns,
+          deleteColumnIds: args.deleteColumnIds,
+          reassignToColumnId: args.reassignToColumnId,
+          reassignArchivedToColumnId: args.reassignArchivedToColumnId,
+          actorType: "human",
+          actorId: "human_ui",
+        });
+        return { columns };
       }),
   );
 
@@ -200,16 +174,14 @@ export function registerUiTools(
     {
       title: "UI Pick Workspace",
       description:
-        "Invoke native workspace directory picker (pending TU-3 cross-platform UI probe in M6).",
-      inputSchema: z.object({}),
+        "Invoke cross-platform native workspace directory picker with deterministic headless fallback (TU-3).",
+      inputSchema: z.object({
+        prompt: z.string().trim().min(1).max(200).optional(),
+      }),
       _meta: APP_ONLY_META,
     },
-    () =>
-      runToolSafely(() => ({
-        supported: false,
-        path: null,
-        reason: "pending_tu3_m6_picker",
-      })),
+    (args) =>
+      runToolSafely(() => pickWorkspaceDirectory({ prompt: args.prompt })),
   );
 
   server.registerTool(
@@ -246,10 +218,12 @@ export function registerUiTools(
         "Approve, reject, deprecate a memory entry or resolve an open memory conflict.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
-        action: z.enum(["approve", "reject", "resolve_conflict"]),
+        action: z.enum(["approve", "reject", "deprecate", "resolve_conflict"]),
         entryId: z.string().min(1).optional(),
+        replacesEntryId: z.string().min(1).optional(),
         conflictId: z.string().min(1).optional(),
         resolution: MemoryConflictResolutionSchema.optional(),
+        mergedPayload: JsonObjectSchema.optional(),
         reason: z.string().max(1000).optional(),
       }),
       _meta: APP_ONLY_META,
@@ -267,6 +241,7 @@ export function registerUiTools(
             action: "resolve_conflict",
             conflictId: args.conflictId,
             resolution: args.resolution,
+            mergedPayload: args.mergedPayload,
             reason: args.reason,
             actorId: "human_ui",
             channel: "human_ui",
@@ -280,6 +255,7 @@ export function registerUiTools(
         return runtime.memoryService.review(projectId, {
           action: args.action,
           entryId: args.entryId,
+          replacesEntryId: args.replacesEntryId,
           reason: args.reason,
           actorId: "human_ui",
           channel: "human_ui",
@@ -396,25 +372,61 @@ export function registerUiTools(
     "ui_instruction_queue",
     {
       title: "UI Queue Instruction",
-      description: "Queue a human instruction from the Chat UI.",
+      description:
+        "Queue a human instruction and/or post a human message from the Chat UI.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
-        conversationId: z.string().min(1),
+        conversationId: z.string().min(1).optional(),
+        scopeType: ConversationScopeTypeSchema.optional(),
+        scopeId: z.string().min(1).nullable().optional(),
         taskId: z.string().min(1).nullable().optional(),
         content: z.string().trim().min(1).max(16000),
+        postHumanMessage: z.boolean().optional(),
+        queueDispatch: z.boolean().optional(),
       }),
       _meta: APP_ONLY_META,
     },
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        if (args.queueDispatch === false) {
+          let scopeType = args.scopeType ?? "project";
+          let scopeId = args.scopeId ?? null;
+          if (args.conversationId !== undefined) {
+            const conv = runtime.conversationService.getConversationById(
+              projectId,
+              args.conversationId,
+            );
+            scopeType = conv.scopeType;
+            scopeId = conv.scopeId;
+          }
+          const posted = await runtime.conversationService.postMessage(
+            projectId,
+            {
+              scopeType,
+              scopeId,
+              authorType: "human",
+              authorId: "human_ui",
+              content: args.content,
+              metadata: args.taskId ? { taskId: args.taskId } : {},
+            },
+          );
+          return {
+            conversation: posted.conversation,
+            message: posted.message,
+            instruction: null,
+          };
+        }
         const instruction = await runtime.conversationService.queueInstruction(
           projectId,
           {
             conversationId: args.conversationId,
+            scopeType: args.scopeType,
+            scopeId: args.scopeId,
             taskId: args.taskId,
             content: args.content,
             createdBy: "human_ui",
+            postHumanMessage: args.postHumanMessage ?? false,
           },
         );
         return { instruction };
@@ -426,11 +438,17 @@ export function registerUiTools(
     {
       title: "UI Transition Instruction Dispatch",
       description:
-        "Transition InstructionDispatch bridge state (sending, delivered, delivery_unknown, failed).",
+        "Transition InstructionDispatch bridge state (sending, delivered, delivery_unknown, acknowledged, failed).",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         instructionId: z.string().min(1),
-        state: z.enum(["sending", "delivered", "delivery_unknown", "failed"]),
+        state: z.enum([
+          "sending",
+          "delivered",
+          "delivery_unknown",
+          "acknowledged",
+          "failed",
+        ]),
         error: z.string().max(2000).optional(),
         allowResendUnknown: z.boolean().optional(),
       }),
@@ -445,6 +463,7 @@ export function registerUiTools(
             state: args.state,
             error: args.error,
             allowResendUnknown: args.allowResendUnknown,
+            actorId: "human_ui",
           });
         return { instruction };
       }),

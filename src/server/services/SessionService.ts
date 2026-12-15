@@ -32,6 +32,7 @@ import {
 } from "../runtime/processIdentity.js";
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { AgentSessionRepository } from "../storage/repositories/AgentSessionRepository.js";
+import { asRow, requireString } from "../storage/repositories/rowHelpers.js";
 import { ContextSnapshotRepository } from "../storage/repositories/ContextSnapshotRepository.js";
 import { ExecutionRunRepository } from "../storage/repositories/ExecutionRunRepository.js";
 import { ProjectRepository } from "../storage/repositories/ProjectRepository.js";
@@ -1361,6 +1362,44 @@ export class SessionService {
         });
       }
       return refreshed;
+    });
+  }
+
+  public getLatestCheckpointForTask(
+    projectId: string,
+    taskId: string,
+  ): SessionCheckpoint | null {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      return this.checkpointRepo.findLatestByTask(db, projectId, taskId);
+    });
+  }
+
+  public listAwaitingReviewRunSummaries(projectId: string): ReadonlyArray<{
+    readonly id: string;
+    readonly taskId: string;
+    readonly sessionId: string;
+    readonly updatedAt: string;
+  }> {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      const rows = db
+        .prepare(
+          `SELECT id, task_id, session_id, last_activity_at
+           FROM execution_runs
+           WHERE project_id = ? AND status = 'awaiting_review'
+           ORDER BY last_activity_at DESC;`,
+        )
+        .all(projectId);
+      return rows.map((raw) => {
+        const row = asRow(raw, "execution_runs");
+        return {
+          id: requireString(row, "id", "execution_runs"),
+          taskId: requireString(row, "task_id", "execution_runs"),
+          sessionId: requireString(row, "session_id", "execution_runs"),
+          updatedAt: requireString(row, "last_activity_at", "execution_runs"),
+        };
+      });
     });
   }
 }

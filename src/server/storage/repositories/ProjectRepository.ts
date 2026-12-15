@@ -29,6 +29,10 @@ function mapProjectRow(raw: unknown): Project {
     keyPrefix: requireString(row, "key_prefix", "projects"),
     nextTaskNumber: requireNumber(row, "next_task_number", "projects"),
     nextIdeaNumber: requireNumber(row, "next_idea_number", "projects"),
+    projectRevision:
+      row["project_revision"] !== undefined
+        ? requireNumber(row, "project_revision", "projects")
+        : 1,
     settings: parseJsonColumn(
       settingsRaw,
       ProjectSettingsSchema,
@@ -128,7 +132,8 @@ export class ProjectRepository {
       .prepare(
         `UPDATE projects
          SET name = ?, description = ?, status = ?, workspace_path = ?,
-             settings_json = ?, updated_at = ?, archived_at = ?
+             settings_json = ?, updated_at = ?, archived_at = ?,
+             project_revision = project_revision + 1
          WHERE id = ?;`,
       )
       .run(

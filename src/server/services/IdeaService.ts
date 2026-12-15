@@ -11,7 +11,10 @@ import {
   type Task,
   type UpdateIdeaInput,
 } from "../../shared/schemas/index.js";
-import { InvariantViolationError } from "../../shared/errors.js";
+import {
+  InvariantViolationError,
+  ValidationError,
+} from "../../shared/errors.js";
 import type { SqliteTransactionManager } from "../storage/SqliteTransactionManager.js";
 import { IdeaRepository } from "../storage/repositories/IdeaRepository.js";
 import { LinkRepository } from "../storage/repositories/LinkRepository.js";
@@ -120,6 +123,66 @@ export class IdeaService {
     });
   }
 
+  public searchIdeas(
+    projectId: string,
+    options?: {
+      readonly query?: string;
+      readonly status?: Idea["status"];
+      readonly tag?: string;
+      readonly pinnedOnly?: boolean;
+      readonly includeArchived?: boolean;
+      readonly limit?: number;
+      readonly offset?: number;
+    },
+  ): { readonly total: number; readonly ideas: ReadonlyArray<Idea> } {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      const all = this.ideaRepo.listByProject(db, projectId, {
+        includeArchived:
+          options?.includeArchived ?? options?.status === "archived",
+        status: options?.status,
+      });
+
+      const q = options?.query?.trim().toLowerCase();
+      const tagNeedle = options?.tag?.trim().toLowerCase();
+
+      const filtered = all.filter((idea) => {
+        if (options?.pinnedOnly === true && !idea.pinned) {
+          return false;
+        }
+        if (
+          tagNeedle !== undefined &&
+          tagNeedle.length > 0 &&
+          !idea.tags.some((t) => t.toLowerCase() === tagNeedle)
+        ) {
+          return false;
+        }
+        if (q !== undefined && q.length > 0) {
+          const haystack = [
+            idea.id,
+            idea.title,
+            idea.summary,
+            idea.explorationNotes,
+            ...idea.tags,
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(q)) {
+            return false;
+          }
+        }
+        return true;
+      });
+
+      const offset = options?.offset ?? 0;
+      const limit = options?.limit ?? filtered.length;
+      return {
+        total: filtered.length,
+        ideas: filtered.slice(offset, offset + limit),
+      };
+    });
+  }
+
   public async updateIdea(
     projectId: string,
     ideaId: string,
@@ -144,12 +207,51 @@ export class IdeaService {
       let nextStatus: Idea["status"] = existing.status;
       let nextArchivedAt: string | null = existing.archivedAt;
 
-      if (input.archived === true) {
+      if (input.status !== undefined && input.archived !== undefined) {
+        if ((input.status === "archived") !== input.archived) {
+          throw new ValidationError(
+            `Conflicting status ("${input.status}") and archived (${String(input.archived)}) flags.`,
+            { ideaId, status: input.status, archived: input.archived },
+          );
+        }
+      }
+
+      const hasDerivedTasks = this.ideaRepo.hasDerivedTasks(
+        db,
+        projectId,
+        ideaId,
+      );
+
+      if (input.status !== undefined) {
+        if (input.status === "promoted" && existing.status !== "promoted") {
+          if (existing.status === "archived" && hasDerivedTasks) {
+            nextStatus = "promoted";
+            nextArchivedAt = null;
+          } else {
+            throw new ValidationError(
+              'Idea status cannot be set to "promoted" directly; use idea_promote instead.',
+              { ideaId, status: input.status },
+            );
+          }
+        } else if (input.status === "archived") {
+          nextStatus = "archived";
+          nextArchivedAt = existing.archivedAt ?? now;
+        } else {
+          if (existing.status === "promoted" || hasDerivedTasks) {
+            throw new ValidationError(
+              `Promoted idea "${ideaId}" cannot be demoted to "${input.status}".`,
+              { ideaId, currentStatus: existing.status, status: input.status },
+            );
+          }
+          nextStatus = input.status;
+          nextArchivedAt = null;
+        }
+      } else if (input.archived === true) {
         nextStatus = "archived";
-        nextArchivedAt = now;
+        nextArchivedAt = existing.archivedAt ?? now;
       } else if (input.archived === false && existing.status === "archived") {
         nextArchivedAt = null;
-        if (this.ideaRepo.hasDerivedTasks(db, projectId, ideaId)) {
+        if (hasDerivedTasks) {
           nextStatus = "promoted";
         } else if (nextExplorationNotes.trim().length > 0) {
           nextStatus = "exploring";
@@ -178,16 +280,20 @@ export class IdeaService {
         archivedAt: nextArchivedAt,
       };
 
+      const archivedNow =
+        existing.status !== "archived" && nextStatus === "archived";
+      const restoredNow =
+        existing.status === "archived" && nextStatus !== "archived";
+
       this.ideaRepo.update(db, updated);
       this.timelineService.recordInTx(db, {
         projectId,
         category: "idea",
-        eventType:
-          input.archived === true
-            ? "IdeaArchived"
-            : input.archived === false
-              ? "IdeaRestored"
-              : "IdeaUpdated",
+        eventType: archivedNow
+          ? "IdeaArchived"
+          : restoredNow
+            ? "IdeaRestored"
+            : "IdeaUpdated",
         significance: "normal",
         actorType: input.actorType,
         actorId: input.actorId,

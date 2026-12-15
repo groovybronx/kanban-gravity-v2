@@ -30,14 +30,14 @@ describe("MigrationRunner (schema_migrations, idempotency, checksum & backup)", 
 
     const runner = new MigrationRunner(tx);
     const first = await runner.run();
-    expect(first.applied).toHaveLength(4);
-    expect(first.applied.map((m) => m.version)).toEqual([1, 2, 3, 4]);
+    expect(first.applied).toHaveLength(5);
+    expect(first.applied.map((m) => m.version)).toEqual([1, 2, 3, 4, 5]);
     expect(first.alreadyAppliedCount).toBe(0);
     expect(first.backupPath).toBeNull();
 
     const second = await runner.run();
     expect(second.applied).toHaveLength(0);
-    expect(second.alreadyAppliedCount).toBe(4);
+    expect(second.alreadyAppliedCount).toBe(5);
     expect(second.backupPath).toBeNull();
 
     const integrity = tx.checkIntegrity();

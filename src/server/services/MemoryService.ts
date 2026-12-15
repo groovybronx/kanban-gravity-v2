@@ -62,7 +62,7 @@ export interface MutateMemoryResult {
 }
 
 export interface ReviewMemoryResult {
-  readonly action: "approve" | "reject" | "resolve_conflict";
+  readonly action: "approve" | "reject" | "deprecate" | "resolve_conflict";
   readonly entry?: MemoryEntry;
   readonly supersededEntry?: MemoryEntry;
   readonly conflict?: MemoryConflict;
@@ -1357,6 +1357,69 @@ export class MemoryService {
         return { action: "reject", entry: rejected };
       }
 
+      if (input.action === "deprecate") {
+        if (!input.entryId) {
+          throw new ValidationError(
+            "entryId is required for deprecate action.",
+          );
+        }
+        const entry = this.memoryRepo.requireById(db, projectId, input.entryId);
+        if (entry.status !== "active") {
+          throw new InvalidMemoryStateError(
+            `Only active memory entries can be deprecated (current: "${entry.status}"). Use "reject" for proposed drafts.`,
+            { entryId: entry.id, status: entry.status },
+          );
+        }
+
+        const nextRevNum = entry.currentRevision + 1;
+        const facets = extractPayloadFacets(entry.themeId, entry.payload);
+        const deprecated = this.memoryRepo.updateEntry(
+          db,
+          {
+            ...entry,
+            status: "deprecated",
+            currentRevision: nextRevNum,
+            updatedBy: input.actorId,
+            updatedAt: now,
+          },
+          facets.payloadText,
+        );
+
+        this.memoryRepo.insertRevision(db, {
+          id: `mrev_${randomUUID()}`,
+          projectId,
+          entryId: deprecated.id,
+          revisionNumber: nextRevNum,
+          schemaVersion: deprecated.schemaVersion,
+          title: deprecated.title,
+          payload: deprecated.payload,
+          previousPayload: entry.payload,
+          statusAtRevision: deprecated.status,
+          reliabilityAtRevision: deprecated.reliability,
+          changeType: "deprecate",
+          changeReason: input.reason,
+          actorType: "human",
+          actorId: input.actorId,
+          provenance: reviewProvenance,
+          createdAt: now,
+        });
+
+        this.timelineService.recordInTx(db, {
+          projectId,
+          category: "memory",
+          eventType: "MemoryDeprecated",
+          significance: "normal",
+          actorType: "human",
+          actorId: input.actorId,
+          summary: `Deprecated memory "${deprecated.title}".`,
+          entityType: "memory",
+          entityId: deprecated.id,
+          payload: { reason: input.reason },
+        });
+
+        return { action: "deprecate", entry: deprecated };
+      }
+
       // resolve_conflict
       if (!input.conflictId || !input.resolution) {
         throw new ValidationError(
@@ -1633,6 +1696,40 @@ export class MemoryService {
         entry: resultingEntry,
         supersededEntry,
         conflict: updatedConflict,
+      };
+    });
+  }
+
+  public getAttentionSummary(projectId: string): {
+    readonly proposedCount: number;
+    readonly openConflictCount: number;
+    readonly proposedEntryIds: ReadonlyArray<string>;
+    readonly openConflictIds: ReadonlyArray<string>;
+  } {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      const countRow = db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM memory_entries
+           WHERE project_id = ? AND status = 'proposed';`,
+        )
+        .get(projectId) as { cnt?: number } | undefined;
+      const proposedCount =
+        typeof countRow?.cnt === "number" ? countRow.cnt : 0;
+      const proposed = this.memoryRepo.listEntries(db, projectId, {
+        statuses: ["proposed"],
+        limit: 100,
+      });
+      const openConflicts = this.memoryRepo.listConflicts(
+        db,
+        projectId,
+        "open",
+      );
+      return {
+        proposedCount,
+        openConflictCount: openConflicts.length,
+        proposedEntryIds: proposed.map((e) => e.id),
+        openConflictIds: openConflicts.map((c) => c.id),
       };
     });
   }

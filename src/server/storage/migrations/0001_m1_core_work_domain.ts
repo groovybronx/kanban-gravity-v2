@@ -2,6 +2,7 @@ import type { SqlMigration } from "./types.js";
 import { MIGRATION_0002_M2_DYNAMIC_MEMORY } from "./0002_m2_dynamic_memory.js";
 import { MIGRATION_0003_M3_SESSION_CONTINUITY } from "./0003_m3_session_continuity.js";
 import { MIGRATION_0004_M5_CONVERSATIONS_AND_INSTRUCTIONS } from "./0004_m5_conversations_and_instructions.js";
+import { MIGRATION_0005_M6_PROJECT_REVISION } from "./0005_m6_project_revision.js";
 
 /**
  * Milestone 1 Core Storage & Work Domain DDL:
@@ -257,4 +258,5 @@ export const ALL_MIGRATIONS: ReadonlyArray<SqlMigration> = [
   MIGRATION_0002_M2_DYNAMIC_MEMORY,
   MIGRATION_0003_M3_SESSION_CONTINUITY,
   MIGRATION_0004_M5_CONVERSATIONS_AND_INSTRUCTIONS,
+  MIGRATION_0005_M6_PROJECT_REVISION,
 ];

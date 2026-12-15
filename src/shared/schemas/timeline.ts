@@ -76,6 +76,8 @@ export const ListTimelineInputSchema = z
       .strict()
       .optional(),
     category: TimelineCategorySchema.optional(),
+    significance: TimelineSignificanceSchema.optional(),
+    actorType: ActorTypeSchema.optional(),
     entityType: TimelineEntityTypeSchema.optional(),
     entityId: z.string().min(1).optional(),
   })

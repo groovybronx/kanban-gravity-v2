@@ -1,12 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  ActorTypeSchema,
   CheckpointActionSchema,
   CheckpointDecisionSchema,
   CheckpointStalePathSchema,
   ContextTriggerTypeSchema,
   ConversationScopeTypeSchema,
   IdeaStatusSchema,
+  InstructionDispatchStateSchema,
   MemoryProvenanceSchema,
   MemoryReliabilitySchema,
   MemoryStatusSchema,
@@ -75,7 +77,17 @@ export function registerModelTools(
           return {
             project: null,
             columns: [],
-            counts: { tasks: 0, ideas: 0 },
+            gitSnapshot: null,
+            counts: { tasks: 0, ideas: 0, blockedTasks: 0 },
+            attention: {
+              blockedTasks: [],
+              awaitingReviewRuns: [],
+              proposedMemoryCount: 0,
+              proposedMemoryIds: [],
+              openConflictCount: 0,
+              openConflictIds: [],
+              attentionInstructions: [],
+            },
           };
         }
         const projectId = resolveProjectId(runtime, args.projectId);
@@ -83,13 +95,43 @@ export function registerModelTools(
         const columns = runtime.workflowService.listColumns(projectId);
         const tasks = runtime.taskService.listTasks(projectId, {});
         const ideas = runtime.ideaService.listIdeas(projectId, {});
+        const gitSnapshot =
+          project.workspacePath !== null
+            ? runtime.gitService.getWorkspaceSnapshot(project.workspacePath)
+            : null;
+        const blockedTasks = tasks
+          .filter((t) => t.blocked)
+          .map((t) => ({
+            id: t.id,
+            title: t.title,
+            blockerReason: t.blockerReason,
+          }));
+        const awaitingReviewRuns =
+          runtime.sessionService.listAwaitingReviewRunSummaries(projectId);
+        const memoryAttention =
+          runtime.memoryService.getAttentionSummary(projectId);
+        const attentionInstructions =
+          runtime.conversationService.listInstructions(projectId, {
+            states: ["delivery_unknown", "failed"],
+            limit: 50,
+          });
         return {
           project,
           columns,
+          gitSnapshot,
           counts: {
             tasks: tasks.length,
             ideas: ideas.length,
-            blockedTasks: tasks.filter((t) => t.blocked).length,
+            blockedTasks: blockedTasks.length,
+          },
+          attention: {
+            blockedTasks,
+            awaitingReviewRuns,
+            proposedMemoryCount: memoryAttention.proposedCount,
+            proposedMemoryIds: memoryAttention.proposedEntryIds,
+            openConflictCount: memoryAttention.openConflictCount,
+            openConflictIds: memoryAttention.openConflictIds,
+            attentionInstructions,
           },
         };
       }),
@@ -203,6 +245,8 @@ export function registerModelTools(
           priority: args.priority,
           tags: args.tags,
           linkedFiles: args.linkedFiles,
+          assignee: args.assignee,
+          dueDate: args.dueDate,
           checklist: args.checklist?.map((text) => ({ text })),
           actorType: "agent",
           actorId: agentIdFromExtra(extra),
@@ -236,6 +280,37 @@ export function registerModelTools(
         const activeRun =
           runs.find((r) => r.status === "running" || r.status === "blocked") ??
           null;
+        const latestCheckpoint =
+          runtime.sessionService.getLatestCheckpointForTask(projectId, task.id);
+        const gitLinks = runtime.timelineService
+          .listEvents(projectId, {
+            category: "git",
+            entityType: "task",
+            entityId: task.id,
+            limit: 50,
+          })
+          .items.map((ev) => {
+            let parsed: Record<string, unknown> = {};
+            try {
+              const raw: unknown = JSON.parse(ev.payloadJson);
+              if (
+                raw !== null &&
+                typeof raw === "object" &&
+                !Array.isArray(raw)
+              ) {
+                parsed = raw as Record<string, unknown>;
+              }
+            } catch {
+              parsed = {};
+            }
+            return {
+              id: ev.id,
+              eventType: ev.eventType,
+              summary: ev.summary,
+              createdAt: ev.createdAt,
+              payload: parsed,
+            };
+          });
         return {
           task,
           stageRole: task.stageRole,
@@ -243,6 +318,8 @@ export function registerModelTools(
           entityLinks: links,
           activeRun,
           runs,
+          latestCheckpoint,
+          gitLinks,
         };
       }),
   );
@@ -435,11 +512,18 @@ export function registerModelTools(
     (args) =>
       runToolSafely(() => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        const tasks = runtime.taskService.listTasks(projectId, {
+        return runtime.taskService.searchTasks(projectId, {
+          query: args.query,
           columnId: args.columnId,
+          stageRole: args.stageRole,
+          blocked: args.blocked,
+          priority: args.priority,
+          tag: args.tag,
+          assignee: args.assignee,
           includeArchived: args.includeArchived,
+          limit: args.limit,
+          offset: args.offset,
         });
-        return { total: tasks.length, tasks };
       }),
   );
 
@@ -567,6 +651,7 @@ export function registerModelTools(
             title: args.title,
             summary: args.summary,
             explorationNotes: args.explorationNotes,
+            status: args.status,
             priority: args.priority,
             tags: args.tags,
             pinned: args.pinned,
@@ -599,11 +684,15 @@ export function registerModelTools(
     (args) =>
       runToolSafely(() => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        const ideas = runtime.ideaService.listIdeas(projectId, {
+        return runtime.ideaService.searchIdeas(projectId, {
+          query: args.query,
           status: args.status,
+          tag: args.tag,
+          pinnedOnly: args.pinnedOnly,
           includeArchived: args.includeArchived,
+          limit: args.limit,
+          offset: args.offset,
         });
-        return { total: ideas.length, ideas };
       }),
   );
 
@@ -677,19 +766,21 @@ export function registerModelTools(
         "Layered FTS5 + facet search across project memory (index, full entries, revisions, conflicts).",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        entryId: z.string().min(1).optional(),
         query: z.string().trim().min(1).max(500).optional(),
         themes: z.array(z.string().min(1)).optional(),
         statuses: z.array(MemoryStatusSchema).optional(),
         reliabilities: z.array(MemoryReliabilitySchema).optional(),
+        includeObserved: z.boolean().optional(),
         taskId: z.string().min(1).optional(),
         affectedPaths: z.array(z.string().min(1)).optional(),
         tags: z.array(z.string().min(1)).optional(),
         detail: z.enum(["index", "entry"]).optional(),
         includeRevisions: z.boolean().optional(),
         includeConflicts: z.boolean().optional(),
-        limit: z.number().int().min(1).max(100).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
         offset: z.number().int().min(0).optional(),
-        tokenBudget: z.number().int().min(200).max(64000).optional(),
+        tokenBudget: z.number().int().min(200).max(50000).optional(),
         sessionId: z.string().min(1).optional(),
         runId: z.string().min(1).optional(),
         snapshotId: z.string().min(1).optional(),
@@ -700,15 +791,20 @@ export function registerModelTools(
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
         const result = runtime.memoryRetrievalService.query(projectId, {
+          entryId: args.entryId,
           query: args.query,
           themes: args.themes,
           statuses: args.statuses,
           reliabilities: args.reliabilities,
+          includeObserved: args.includeObserved,
           taskId: args.taskId,
-          affectedPath: args.affectedPaths?.[0],
+          affectedPaths: args.affectedPaths,
+          tags: args.tags,
           detail: args.detail,
           includeRevisions: args.includeRevisions,
+          includeConflicts: args.includeConflicts,
           limit: args.limit,
+          offset: args.offset,
           tokenBudget: args.tokenBudget,
         });
 
@@ -830,21 +926,96 @@ export function registerModelTools(
         projectId: z.string().min(1).optional(),
         category: TimelineCategorySchema.optional(),
         significance: TimelineSignificanceSchema.optional(),
+        actorType: ActorTypeSchema.optional(),
         entityType: TimelineEntityTypeSchema.optional(),
         entityId: z.string().min(1).optional(),
         search: z.string().trim().min(1).max(200).optional(),
-        limit: z.number().int().min(1).max(200).optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+        offset: z.number().int().min(0).optional(),
+        cursor: z
+          .object({
+            createdAt: z.string().min(1),
+            id: z.string().min(1),
+          })
+          .optional(),
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
       runToolSafely(() => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        if (args.search !== undefined) {
+          const pageLimit = args.limit ?? 50;
+          const pageOffset = args.cursor !== undefined ? 0 : (args.offset ?? 0);
+          const fetchCap = Math.min(1000, pageOffset + pageLimit + 200);
+          const matched = runtime.timelineService.searchEvents(
+            projectId,
+            args.search,
+            fetchCap,
+          );
+          const filtered = matched.filter((event) => {
+            if (
+              args.category !== undefined &&
+              event.category !== args.category
+            ) {
+              return false;
+            }
+            if (
+              args.significance !== undefined &&
+              event.significance !== args.significance
+            ) {
+              return false;
+            }
+            if (
+              args.actorType !== undefined &&
+              event.actorType !== args.actorType
+            ) {
+              return false;
+            }
+            if (
+              args.entityType !== undefined &&
+              event.entityType !== args.entityType
+            ) {
+              return false;
+            }
+            if (
+              args.entityId !== undefined &&
+              event.entityId !== args.entityId
+            ) {
+              return false;
+            }
+            if (args.cursor !== undefined) {
+              if (
+                event.createdAt > args.cursor.createdAt ||
+                (event.createdAt === args.cursor.createdAt &&
+                  event.id >= args.cursor.id)
+              ) {
+                return false;
+              }
+            }
+            return true;
+          });
+          const sliced = filtered.slice(pageOffset, pageOffset + pageLimit + 1);
+          const hasMore = sliced.length > pageLimit;
+          const items = hasMore ? sliced.slice(0, pageLimit) : sliced;
+          const last = items[items.length - 1];
+          return {
+            items,
+            nextCursor:
+              hasMore && last !== undefined
+                ? { createdAt: last.createdAt, id: last.id }
+                : null,
+          };
+        }
         return runtime.timelineService.listEvents(projectId, {
           category: args.category,
+          significance: args.significance,
+          actorType: args.actorType,
           entityType: args.entityType,
           entityId: args.entityId,
           limit: args.limit,
+          offset: args.offset,
+          cursor: args.cursor,
         });
       }),
   );
@@ -1107,6 +1278,9 @@ export function registerModelTools(
         scopeType: ConversationScopeTypeSchema.optional(),
         scopeId: z.string().min(1).nullable().optional(),
         conversationId: z.string().min(1).optional(),
+        listThreads: z.boolean().optional(),
+        includeInstructions: z.boolean().optional(),
+        instructionStates: z.array(InstructionDispatchStateSchema).optional(),
         limit: z.number().int().min(1).max(200).optional(),
         offset: z.number().int().min(0).optional(),
       }),
@@ -1115,13 +1289,43 @@ export function registerModelTools(
     (args) =>
       runToolSafely(() => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.conversationService.readMessages(projectId, {
+        if (args.listThreads === true) {
+          const threads =
+            runtime.conversationService.listConversations(projectId);
+          if (args.includeInstructions === true) {
+            const instructions = runtime.conversationService.listInstructions(
+              projectId,
+              {
+                states: args.instructionStates,
+                limit: args.limit ?? 100,
+              },
+            );
+            return { threads, instructions };
+          }
+          return { threads };
+        }
+        const readResult = runtime.conversationService.readMessages(projectId, {
           scopeType: args.scopeType,
           scopeId: args.scopeId,
           conversationId: args.conversationId,
           limit: args.limit,
           offset: args.offset,
         });
+        if (args.includeInstructions === true) {
+          if (readResult.conversation === null) {
+            return { ...readResult, instructions: [] };
+          }
+          const instructions = runtime.conversationService.listInstructions(
+            projectId,
+            {
+              conversationId: readResult.conversation.id,
+              states: args.instructionStates,
+              limit: args.limit ?? 100,
+            },
+          );
+          return { ...readResult, instructions };
+        }
+        return readResult;
       }),
   );
 

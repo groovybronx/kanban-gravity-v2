@@ -737,7 +737,7 @@ export const MutateMemoryInputSchema = z.object({
 export type MutateMemoryInput = z.input<typeof MutateMemoryInputSchema>;
 
 export const ReviewMemoryInputSchema = z.object({
-  action: z.enum(["approve", "reject", "resolve_conflict"]),
+  action: z.enum(["approve", "reject", "deprecate", "resolve_conflict"]),
   entryId: NonEmptyStringSchema.optional(),
   replacesEntryId: NonEmptyStringSchema.optional(),
   conflictId: NonEmptyStringSchema.optional(),
@@ -758,12 +758,16 @@ export const QueryMemoryInputSchema = z.object({
   taskId: NonEmptyStringSchema.optional(),
   component: NonEmptyStringSchema.optional(),
   affectedPath: NonEmptyStringSchema.optional(),
+  affectedPaths: z.array(NonEmptyStringSchema).optional(),
+  tags: z.array(NonEmptyStringSchema).optional(),
   canonicalKey: NonEmptyStringSchema.optional(),
   pinned: z.boolean().optional(),
   detail: z.enum(["index", "entry"]).default("index"),
   includeRevisions: z.boolean().default(false),
+  includeConflicts: z.boolean().default(true),
   entryId: NonEmptyStringSchema.optional(),
   limit: z.number().int().min(1).max(50).default(15),
+  offset: z.number().int().min(0).default(0),
   tokenBudget: z.number().int().min(200).max(50000).default(6000),
 });
 export type QueryMemoryInput = z.input<typeof QueryMemoryInputSchema>;

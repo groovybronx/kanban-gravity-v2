@@ -247,6 +247,92 @@ export class TaskService {
     });
   }
 
+  public searchTasks(
+    projectId: string,
+    options?: {
+      readonly query?: string;
+      readonly columnId?: string;
+      readonly stageRole?: Task["stageRole"];
+      readonly blocked?: boolean;
+      readonly priority?: Task["priority"];
+      readonly tag?: string;
+      readonly assignee?: string;
+      readonly includeArchived?: boolean;
+      readonly limit?: number;
+      readonly offset?: number;
+    },
+  ): { readonly total: number; readonly tasks: ReadonlyArray<Task> } {
+    return this.txManager.runReadOnly((db) => {
+      this.projectRepo.requireById(db, projectId);
+      const all = this.taskRepo.listByProject(db, projectId, {
+        includeArchived: options?.includeArchived,
+        columnId: options?.columnId,
+      });
+
+      const q = options?.query?.trim().toLowerCase();
+      const tagNeedle = options?.tag?.trim().toLowerCase();
+      const assigneeNeedle = options?.assignee?.trim().toLowerCase();
+
+      const filtered = all.filter((task) => {
+        if (
+          options?.stageRole !== undefined &&
+          task.stageRole !== options.stageRole
+        ) {
+          return false;
+        }
+        if (
+          options?.blocked !== undefined &&
+          task.blocked !== options.blocked
+        ) {
+          return false;
+        }
+        if (
+          options?.priority !== undefined &&
+          task.priority !== options.priority
+        ) {
+          return false;
+        }
+        if (
+          tagNeedle !== undefined &&
+          tagNeedle.length > 0 &&
+          !task.tags.some((t) => t.toLowerCase() === tagNeedle)
+        ) {
+          return false;
+        }
+        if (
+          assigneeNeedle !== undefined &&
+          assigneeNeedle.length > 0 &&
+          (task.assignee?.toLowerCase() ?? "") !== assigneeNeedle
+        ) {
+          return false;
+        }
+        if (q !== undefined && q.length > 0) {
+          const haystack = [
+            task.id,
+            task.title,
+            task.description,
+            task.acceptanceCriteria,
+            task.blockerReason ?? "",
+            ...task.tags,
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(q)) {
+            return false;
+          }
+        }
+        return true;
+      });
+
+      const offset = options?.offset ?? 0;
+      const limit = options?.limit ?? filtered.length;
+      return {
+        total: filtered.length,
+        tasks: filtered.slice(offset, offset + limit),
+      };
+    });
+  }
+
   public async updateTask(
     projectId: string,
     taskId: string,

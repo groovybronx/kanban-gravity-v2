@@ -26,6 +26,7 @@ export const ProjectSchema = z.object({
   keyPrefix: KeyPrefixSchema,
   nextTaskNumber: z.number().int().min(1),
   nextIdeaNumber: z.number().int().min(1),
+  projectRevision: z.number().int().min(1),
   settings: ProjectSettingsSchema,
   createdAt: IsoTimestampSchema,
   updatedAt: IsoTimestampSchema,
