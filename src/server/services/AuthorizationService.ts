@@ -80,6 +80,9 @@ export interface VerifiedHumanPrincipal {
   readonly channel: "verified_human_channel";
   readonly proofId: string;
   readonly verifiedAt: string;
+  readonly boundOperation?: AuthorizedOperation;
+  readonly boundResourceId?: string;
+  readonly expiresAtMs?: number;
 }
 
 export type CallerPrincipal = UntrustedAgentPrincipal | VerifiedHumanPrincipal;
@@ -416,6 +419,7 @@ export class AuthorizationService {
       VERIFIED_HUMAN_PRINCIPALS.has(request.caller) &&
       request.caller.boundOperation === request.operation &&
       request.caller.boundResourceId === request.resourceId &&
+      request.caller.expiresAtMs !== undefined &&
       this.nowFn().getTime() <= request.caller.expiresAtMs
     ) {
       this.recordAuditEvent(
@@ -524,16 +528,6 @@ export class AuthorizationService {
           supervisionLevel,
           resourceType: request.resourceType,
           decision: allowed ? "allow" : "deny",
-          reason,
-          callerKind: request.caller.kind,
-        },
-      });
-    } catch {
-      // Audit logging failure must never turn a denial into an allow.
-    }
-  }
-}
-    decision: allowed ? "allow" : "deny",
           reason,
           callerKind: request.caller.kind,
         },
