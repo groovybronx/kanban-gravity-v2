@@ -54,6 +54,8 @@ export const DEFAULT_SHELL_TIMEOUT_MS = 30_000;
 export const MIN_SHELL_TIMEOUT_MS = 100;
 export const MAX_SHELL_TIMEOUT_MS = 300_000;
 const SIGKILL_GRACE_MS = 250;
+/** Extra bound after SIGKILL escalation before timeout settlement is forced. */
+const TIMEOUT_SETTLE_GRACE_MS = 1_000;
 
 export interface TruncatedUtf8Result {
   readonly text: string;
@@ -115,18 +117,22 @@ export function truncateUtf8ToByteLimit(
   input: Buffer | string,
   maxBytes: number = MAX_SHELL_OUTPUT_BYTES,
 ): TruncatedUtf8Result {
-  const buf = typeof input === "string" ? Buffer.from(input, "utf8") : input;
+  // Decode first so malformed input is normalized to valid UTF-8 (replacement
+  // characters). The byte cap then applies to the encoded size of the text we
+  // actually return, so reported byte counts match the returned text.
+  const text = typeof input === "string" ? input : input.toString("utf8");
+  const encoded = Buffer.from(text, "utf8");
   if (maxBytes <= 0) {
     return {
       text: "",
       byteLength: 0,
-      truncated: buf.byteLength > 0,
+      truncated: encoded.byteLength > 0,
     };
   }
-  if (buf.byteLength <= maxBytes) {
+  if (encoded.byteLength <= maxBytes) {
     return {
-      text: buf.toString("utf8"),
-      byteLength: buf.byteLength,
+      text,
+      byteLength: encoded.byteLength,
       truncated: false,
     };
   }
@@ -135,8 +141,8 @@ export function truncateUtf8ToByteLimit(
   // If the first dropped byte is a UTF-8 continuation byte (10xxxxxx), we sliced
   // inside a multi-byte sequence: walk back past all continuation bytes and the
   // sequence's lead byte so the truncated slice ends on a complete codepoint.
-  if ((buf[end]! & 0xc0) === 0x80) {
-    while (end > 0 && (buf[end - 1]! & 0xc0) === 0x80) {
+  if ((encoded[end]! & 0xc0) === 0x80) {
+    while (end > 0 && (encoded[end - 1]! & 0xc0) === 0x80) {
       end -= 1;
     }
     if (end > 0) {
@@ -144,7 +150,7 @@ export function truncateUtf8ToByteLimit(
     }
   }
 
-  const sliced = buf.subarray(0, end);
+  const sliced = encoded.subarray(0, end);
   return {
     text: sliced.toString("utf8"),
     byteLength: sliced.byteLength,
@@ -194,6 +200,14 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   } catch {
     // Process already exited.
   }
+}
+
+interface BoundedShellResult {
+  readonly exitCode: number | null;
+  readonly signal: NodeJS.Signals | null;
+  readonly timedOut: boolean;
+  readonly stdout: TruncatedUtf8Result;
+  readonly stderr: TruncatedUtf8Result;
 }
 
 interface BoundedCapture {
@@ -299,6 +313,15 @@ export class ActionRunnerService {
           taskId: input.taskId,
         });
       }
+      if (t.archivedAt !== null) {
+        throw new ValidationError(
+          `Task "${input.taskId}" is archived and cannot run shell actions.`,
+          {
+            projectId: input.projectId,
+            taskId: input.taskId,
+          },
+        );
+      }
 
       const col = this.workflowRepo.findById(db, input.projectId, t.columnId);
       if (col === null) {
@@ -368,6 +391,15 @@ export class ActionRunnerService {
       );
     }
 
+    // Shell-quoting of metadata is only validated for POSIX `sh`. Fail closed on
+    // Windows until a separately validated cmd.exe execution path exists.
+    if (process.platform === "win32") {
+      throw new ValidationError(
+        "Shell actions are not supported on Windows.",
+        { projectId: project.id, taskId: task.id },
+      );
+    }
+
     const renderedCommand = renderShellCommandTemplate(column.action.command, {
       taskId: task.id,
       taskKey: task.id,
@@ -381,18 +413,43 @@ export class ActionRunnerService {
 
     // 3. Execute in isolated process group with allowlisted env, timeout, and 64 KiB cap.
     const startedAtMs = Date.now();
-    const execResult = await this.spawnBoundedShell(
-      renderedCommand,
-      resolvedWorkspacePath,
-      rawTimeoutMs,
-    );
-    const durationMs = Math.max(0, Date.now() - startedAtMs);
-
-    const ok = !execResult.timedOut && execResult.exitCode === 0;
     const actorId =
       input.caller.kind === "verified_human"
         ? input.caller.humanId
         : input.caller.agentId;
+
+    let execResult: BoundedShellResult;
+    try {
+      execResult = await this.spawnBoundedShell(
+        renderedCommand,
+        resolvedWorkspacePath,
+        rawTimeoutMs,
+      );
+    } catch (error) {
+      // Authorized attempt that failed to launch: still leave a shell audit record.
+      const launchMessage =
+        error instanceof Error ? error.message : "unknown launch error";
+      await this.timelineService.record({
+        projectId: project.id,
+        category: "shell",
+        eventType: "shell_action_failed",
+        significance: "audit",
+        actorType: "human",
+        actorId,
+        summary: `Shell action could not be launched for ${task.id} in column "${column.title}"`,
+        entityType: "task",
+        entityId: task.id,
+        payload: {
+          columnId: column.id,
+          taskId: task.id,
+          launchError: launchMessage,
+        },
+      });
+      throw error;
+    }
+    const durationMs = Math.max(0, Date.now() - startedAtMs);
+
+    const ok = !execResult.timedOut && execResult.exitCode === 0;
 
     // 4. Record shell audit event in TimelineService (never mutating Task.columnId).
     const timelineEvent = await this.timelineService.record({
@@ -403,7 +460,7 @@ export class ActionRunnerService {
         : execResult.timedOut
           ? "shell_action_timed_out"
           : "shell_action_failed",
-      significance: ok ? "normal" : "milestone",
+      significance: "audit",
       actorType: "human",
       actorId,
       summary: ok
@@ -415,6 +472,7 @@ export class ActionRunnerService {
       entityId: task.id,
       payload: {
         columnId: column.id,
+        taskId: task.id,
         exitCode: execResult.exitCode,
         signal: execResult.signal,
         timedOut: execResult.timedOut,
@@ -423,6 +481,8 @@ export class ActionRunnerService {
         stderrBytes: execResult.stderr.byteLength,
         stdoutTruncated: execResult.stdout.truncated,
         stderrTruncated: execResult.stderr.truncated,
+        truncatedOutput:
+          execResult.stdout.truncated || execResult.stderr.truncated,
       },
     });
 
@@ -451,13 +511,7 @@ export class ActionRunnerService {
     command: string,
     cwd: string,
     timeoutMs: number,
-  ): Promise<{
-    readonly exitCode: number | null;
-    readonly signal: NodeJS.Signals | null;
-    readonly timedOut: boolean;
-    readonly stdout: TruncatedUtf8Result;
-    readonly stderr: TruncatedUtf8Result;
-  }> {
+  ): Promise<BoundedShellResult> {
     return new Promise((resolve, reject) => {
       const shellBin =
         process.platform === "win32"
@@ -489,6 +543,7 @@ export class ActionRunnerService {
       let timedOut = false;
       let settled = false;
       let sigkillTimer: NodeJS.Timeout | null = null;
+      let deadlineTimer: NodeJS.Timeout | null = null;
 
       const clearTimers = (): void => {
         clearTimeout(timeoutTimer);
@@ -496,6 +551,40 @@ export class ActionRunnerService {
           clearTimeout(sigkillTimer);
           sigkillTimer = null;
         }
+        if (deadlineTimer !== null) {
+          clearTimeout(deadlineTimer);
+          deadlineTimer = null;
+        }
+      };
+
+      const buildStream = (
+        capture: BoundedCapture,
+      ): TruncatedUtf8Result => {
+        const raw = Buffer.concat(capture.chunks);
+        const res = truncateUtf8ToByteLimit(raw, MAX_SHELL_OUTPUT_BYTES);
+        return {
+          text: res.text,
+          byteLength: res.byteLength,
+          truncated: capture.truncated || res.truncated,
+        };
+      };
+
+      const settleWith = (
+        exitCode: number | null,
+        signal: NodeJS.Signals | null,
+      ): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        clearTimers();
+        resolve({
+          exitCode,
+          signal,
+          timedOut,
+          stdout: buildStream(stdoutCapture),
+          stderr: buildStream(stderrCapture),
+        });
       };
 
       const timeoutTimer = setTimeout(() => {
@@ -505,6 +594,14 @@ export class ActionRunnerService {
           killProcessGroup(child, "SIGKILL");
         }, SIGKILL_GRACE_MS);
         sigkillTimer.unref();
+        // Hard settlement deadline: if the shell's pipes are still held open by
+        // a descendant that escaped the group, stop capture and settle anyway.
+        deadlineTimer = setTimeout(() => {
+          killProcessGroup(child, "SIGKILL");
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          settleWith(child.exitCode, child.signalCode);
+        }, SIGKILL_GRACE_MS + TIMEOUT_SETTLE_GRACE_MS);
       }, timeoutMs);
       timeoutTimer.unref();
 
@@ -529,35 +626,12 @@ export class ActionRunnerService {
         if (settled) {
           return;
         }
-        settled = true;
-        clearTimers();
-
-        const rawStdout = Buffer.concat(stdoutCapture.chunks);
-        const rawStderr = Buffer.concat(stderrCapture.chunks);
-        const stdoutRes = truncateUtf8ToByteLimit(
-          rawStdout,
-          MAX_SHELL_OUTPUT_BYTES,
-        );
-        const stderrRes = truncateUtf8ToByteLimit(
-          rawStderr,
-          MAX_SHELL_OUTPUT_BYTES,
-        );
-
-        resolve({
-          exitCode: code,
-          signal,
-          timedOut,
-          stdout: {
-            text: stdoutRes.text,
-            byteLength: stdoutRes.byteLength,
-            truncated: stdoutCapture.truncated || stdoutRes.truncated,
-          },
-          stderr: {
-            text: stderrRes.text,
-            byteLength: stderrRes.byteLength,
-            truncated: stderrCapture.truncated || stderrRes.truncated,
-          },
-        });
+        if (timedOut) {
+          // The shell exited, but descendants in its process group may survive
+          // SIGTERM. Escalate to SIGKILL on the group before reporting timeout.
+          killProcessGroup(child, "SIGKILL");
+        }
+        settleWith(code, signal);
       });
     });
   }
