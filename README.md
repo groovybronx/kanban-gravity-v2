@@ -23,11 +23,38 @@ Requires **Node.js `>= 22.13.0`**.
 
 ```bash
 npm ci
-npm run build        # Builds dist/ui/index.html (React 19) + dist/kanban-mcp.mjs (MCP server)
-npm run typecheck    # Strict TypeScript check (server + UI)
-npm run lint         # ESLint check
-npm test             # Full Vitest suite (unit, integration, acceptance, jsdom UI, FTS5 benchmark)
+npm run build            # Builds plugin/dist/ui/index.html + plugin/dist/kanban-server.mjs + plugin/dist/kanban-mcp.mjs
+npm run validate:plugin  # Runs `agy plugin validate --strict ./plugin`
+npm run typecheck        # Strict TypeScript check (server + UI)
+npm run lint             # ESLint check
+npm test                 # Full Vitest suite (unit, integration, acceptance, jsdom UI, packaging audit, FTS5 benchmark)
 ```
+
+### Installing into Antigravity
+
+- **Clean local copy (recommended for daily use):**
+
+  ```bash
+  npm run install:plugin
+  ```
+
+- **Live development symlink (`~/.gemini/config/plugins/kanban-gravity-v2 -> ./plugin`):**
+
+  ```bash
+  npm run install:plugin -- --link
+  ```
+
+- **Native Antigravity CLI install (after `npm run build`):**
+
+  ```bash
+  agy plugin install ./plugin
+  ```
+
+- **Build a distributable `.zip` release archive (`release/kanban-gravity-v2-v2.0.0.zip`):**
+
+  ```bash
+  npm run pack:plugin
+  ```
 
 ---
 
@@ -37,14 +64,20 @@ npm test             # Full Vitest suite (unit, integration, acceptance, jsdom U
 .
 ├── README.md                  # Human entry point (this file)
 ├── PRD.md                     # Authoritative Product Requirements Document
-├── AGENTS.md                  # Working rules (PRD-First Alignment) & documentation map
+├── AGENTS.md                  # Contributor working rules (PRD-First Alignment) & documentation map
 ├── DESIGN.md                  # Visual design system & UI component contract
 ├── ROADMAP.md                 # V2.0 shipped baseline, Maintenance/Hardening & Cap V2.1+
-├── plugin.json                # Antigravity plugin manifest
-├── mcp_config.json            # MCP server launch configuration (dist/kanban-mcp.mjs)
-├── skills/kanban-gravity-v2/  # Agent workflow skill & guardrails (25 model tools)
-├── src/                       # Server (SQLite, services, MCP) & React 19 UI source
-├── tests/                     # Automated Vitest test suites (server, MCP, UI, benchmarks)
+├── plugin/                    # Self-contained Antigravity plugin bundle (`agy plugin validate --strict ./plugin`)
+│   ├── plugin.json            # Plugin manifest (v2.0.0, displayName, logo, suggestedPrompts)
+│   ├── mcp_config.json        # MCP server launch config (`kanban` -> `${PLUGIN_ROOT}/dist/kanban-mcp.mjs`)
+│   ├── README.md              # End-user plugin documentation
+│   ├── assets/logo.svg        # 128x128 square SVG icon (light & dark theme contrast)
+│   ├── rules/AGENTS.md        # Always-on V2 runtime agent guardrails (25 model tools)
+│   ├── skills/kanban-gravity-v2/ # Agent workflow playbooks & references/mcp-tools.md
+│   └── dist/                  # Generated self-contained bundles (gitignored; included in release .zip)
+├── scripts/                   # Local plugin installer (`install-plugin.mjs`) & zip packager (`pack-plugin.mjs`)
+├── src/                       # Server (SQLite, services, MCP, Node pre-check launcher) & React 19 UI source
+├── tests/                     # Automated Vitest test suites (server, MCP, UI, packaging audit, benchmarks)
 ├── docs/
 │   ├── specs/                 # Technical specs (Domain Model, Memory, Target Architecture)
 │   ├── governance/            # Living governance (POD-*, ADR-*, Open Questions)

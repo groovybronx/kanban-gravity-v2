@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { KANBAN_GRAVITY_VERSION } from "../../shared/version.js";
 import {
   registerModelTools,
   UI_APP_RESOURCE_URI,
@@ -9,7 +10,7 @@ import type { KanbanServerRuntime } from "./runtime.js";
 export function createKanbanMcpServer(runtime: KanbanServerRuntime): McpServer {
   const server = new McpServer({
     name: "kanban-gravity-v2",
-    version: "0.1.0",
+    version: KANBAN_GRAVITY_VERSION,
   });
 
   server.registerResource(

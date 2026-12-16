@@ -10,12 +10,13 @@
 
 - **Runtime:** Node.js `>= 22.13.0`, SQLite (`node:sqlite` `DatabaseSync`, `WAL` mode, `FTS5`), TypeScript strict mode.
 - **MCP Surface (`37` tools):** `25` model-accessible tools (`project_*`, `task_*`, `idea_*`, `memory_*`, `timeline_*`, `session_*`, `conversation_*`, `instruction_acknowledge`) + `12` `["app"]`-only privileged UI tools (`ui_*`).
-- **UI:** React 19 4-tab MCP App (`Overview | Work | Project Memory | Chat`) built as a self-contained single-file bundle (`dist/ui/index.html`) following [DESIGN.md](./DESIGN.md).
+- **UI:** React 19 4-tab MCP App (`Overview | Work | Project Memory | Chat`) built as a self-contained single-file bundle (`plugin/dist/ui/index.html`) following [DESIGN.md](./DESIGN.md).
 - **Key Paths:**
-  - `src/server/` — SQLite storage & migrations, domain services, runtime/continuity, `AuthorizationService`, and MCP server (`dist/kanban-mcp.mjs`).
+  - `src/server/` — SQLite storage & migrations, domain services, runtime/continuity, `AuthorizationService`, and MCP server + Node pre-check launcher (`plugin/dist/kanban-mcp.mjs` + `plugin/dist/kanban-server.mjs`).
   - `src/ui/` — React 19 UI components, hooks, and glassmorphism theme tokens.
-  - `tests/` — Unit, integration, MCP `InMemoryTransport` acceptance, `jsdom` UI, and FTS5 benchmark suites.
-  - `plugin.json`, `mcp_config.json`, `skills/kanban-gravity-v2/SKILL.md` — Antigravity plugin manifest, server config, and agent skill.
+  - `tests/` — Unit, integration, MCP `InMemoryTransport` acceptance, `jsdom` UI, plugin packaging audit, and FTS5 benchmark suites.
+  - `plugin/` — Isolated Antigravity plugin bundle (`plugin.json`, `mcp_config.json`, `assets/logo.svg`, `rules/AGENTS.md`, `skills/kanban-gravity-v2/`, generated `dist/`).
+  - `scripts/` — Local installer (`install-plugin.mjs`) and release archive packager (`pack-plugin.mjs`).
 
 ---
 
@@ -65,12 +66,13 @@ Consult the authoritative document before planning or modifying code:
 
 - **Docs-only changes (`*.md`):** Validate relative links only when adding or moving docs (no build/test/format pass needed).
 - **Code iteration (`src/`, `tests/`):** `npm run typecheck`, `npm run lint`, and `npm run test:fast` (excludes slow FTS5 benchmarks).
-- **Before opening a code PR (or touching MCP, SQLite, FTS5, UI, or packaging):** run `npm test` (replaces `test:fast` — do not run both) and `npm run build` (`dist/ui/index.html` + `dist/kanban-mcp.mjs`).
+- **Before opening a PR after user validation run `npm test` and `npm run build` (`plugin/dist/ui/index.html` + `plugin/dist/kanban-mcp.mjs` + `plugin/dist/kanban-server.mjs`), plus `npm run validate:plugin` when touching `plugin/`.**
 
 ```bash
-npm run typecheck    # Strict TypeScript check (server + UI)
-npm run lint         # ESLint
-npm run test:fast    # Fast Vitest loop during development (excludes benchmarks)
-npm test             # Full Vitest suite before code PRs (supersedes test:fast)
-npm run build        # Production bundles (dist/ui/index.html + dist/kanban-mcp.mjs)
+npm run typecheck        # Strict TypeScript check (server + UI)
+npm run lint             # ESLint
+npm run test:fast        # Fast Vitest loop during development (excludes benchmarks)
+npm test                 # Full Vitest suite before code PRs (supersedes test:fast)
+npm run build            # Production bundles (plugin/dist/ui/index.html + kanban-mcp.mjs + kanban-server.mjs)
+npm run validate:plugin  # Strict Antigravity plugin validation (`agy plugin validate --strict ./plugin`)
 ```

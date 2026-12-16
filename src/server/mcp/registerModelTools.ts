@@ -63,7 +63,11 @@ export function registerModelTools(
         },
         "com.google.antigravity/ui": {
           entrypoints: [
-            { type: "aux_pane", title: "Kanban Gravity" },
+            {
+              type: "aux_pane",
+              title: "Kanban Gravity",
+              hideFloatingComposer: true,
+            },
             { type: "global", title: "Kanban Gravity" },
           ],
         },

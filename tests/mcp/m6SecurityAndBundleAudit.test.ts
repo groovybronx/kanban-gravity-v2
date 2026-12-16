@@ -316,20 +316,32 @@ describe("M6-4 Security, Authorization & Production Bundle Audit", () => {
     }
   });
 
-  it("verifies dist/ui/index.html and dist/kanban-mcp.mjs are self-contained and free of embedded secrets", () => {
-    const uiBundlePath = resolve(process.cwd(), "dist/ui/index.html");
-    const serverBundlePath = resolve(process.cwd(), "dist/kanban-mcp.mjs");
+  it("verifies plugin/dist bundles are self-contained, pre-check Node without static node:sqlite import, and are free of embedded secrets", () => {
+    const uiBundlePath = resolve(process.cwd(), "plugin/dist/ui/index.html");
+    const launcherBundlePath = resolve(
+      process.cwd(),
+      "plugin/dist/kanban-mcp.mjs",
+    );
+    const serverBundlePath = resolve(
+      process.cwd(),
+      "plugin/dist/kanban-server.mjs",
+    );
 
     expect(
       existsSync(uiBundlePath),
-      "dist/ui/index.html is missing. Run `npm run build` before `npm test`.",
+      "plugin/dist/ui/index.html is missing. Run `npm run build` before `npm test`.",
+    ).toBe(true);
+    expect(
+      existsSync(launcherBundlePath),
+      "plugin/dist/kanban-mcp.mjs is missing. Run `npm run build` before `npm test`.",
     ).toBe(true);
     expect(
       existsSync(serverBundlePath),
-      "dist/kanban-mcp.mjs is missing. Run `npm run build` before `npm test`.",
+      "plugin/dist/kanban-server.mjs is missing. Run `npm run build` before `npm test`.",
     ).toBe(true);
 
     const uiHtml = readFileSync(uiBundlePath, "utf8");
+    const launcherBundle = readFileSync(launcherBundlePath, "utf8");
     const serverBundle = readFileSync(serverBundlePath, "utf8");
 
     // UI single-file bundle checks
@@ -339,19 +351,27 @@ describe("M6-4 Security, Authorization & Production Bundle Audit", () => {
     expect(uiHtml).not.toMatch(/<link\b[^>]*href="https?:\/\//i);
     expect(uiHtml).not.toContain("node_modules/");
 
+    // Pre-flight launcher checks: must never statically import node:sqlite before version check
+    expect(launcherBundle).not.toMatch(/from\s+["']node:sqlite["']/);
+    expect(launcherBundle).toContain("kanban-server.mjs");
+
     // Server self-contained bundle checks
     expect(serverBundle.length).toBeGreaterThan(10_000);
     expect(serverBundle).not.toMatch(/from\s+["']\.\.\/src\//);
 
-    // Zero secrets scan across both production bundles
+    // Zero secrets scan across all production bundles
     for (const pattern of SECRET_PATTERNS) {
       expect(
         pattern.regex.test(uiHtml),
-        `Potential secret (${pattern.name}) found in dist/ui/index.html`,
+        `Potential secret (${pattern.name}) found in plugin/dist/ui/index.html`,
+      ).toBe(false);
+      expect(
+        pattern.regex.test(launcherBundle),
+        `Potential secret (${pattern.name}) found in plugin/dist/kanban-mcp.mjs`,
       ).toBe(false);
       expect(
         pattern.regex.test(serverBundle),
-        `Potential secret (${pattern.name}) found in dist/kanban-mcp.mjs`,
+        `Potential secret (${pattern.name}) found in plugin/dist/kanban-server.mjs`,
       ).toBe(false);
     }
   });

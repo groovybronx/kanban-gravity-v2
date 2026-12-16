@@ -1,6 +1,8 @@
 .DS_Store
 node_modules/
 dist/
+plugin/dist/
+release/
 .local-data/
 *.db
 *.db-wal

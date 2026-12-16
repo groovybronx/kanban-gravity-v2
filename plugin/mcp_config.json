@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "kanban-gravity-v2": {
+    "kanban": {
       "command": "node",
       "args": [
         "${PLUGIN_ROOT}/dist/kanban-mcp.mjs",

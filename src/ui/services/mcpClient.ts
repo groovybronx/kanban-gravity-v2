@@ -1,4 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
+import { KANBAN_GRAVITY_VERSION } from "../../shared/version.js";
 
 export interface KanbanUiErrorData {
   readonly code: string;
@@ -150,7 +151,9 @@ export class ExtAppsMcpClient implements McpToolCaller {
   >();
 
   constructor(app?: App) {
-    this.app = app ?? new App({ name: "kanban-gravity-v2", version: "0.1.0" });
+    this.app =
+      app ??
+      new App({ name: "kanban-gravity-v2", version: KANBAN_GRAVITY_VERSION });
     this.registerLaunchHandlers();
   }
 

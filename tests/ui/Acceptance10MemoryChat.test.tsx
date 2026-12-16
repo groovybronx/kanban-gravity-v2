@@ -39,7 +39,7 @@ describe("Acceptance #10 — End-to-End Memory Governance & Chat Recovery via Re
       InMemoryTransport.createLinkedPair();
     const sdkClient = new Client({
       name: "acceptance-10-ui-test",
-      version: "0.1.0",
+      version: "2.0.0",
     });
 
     await mcpServer.connect(serverTransport);

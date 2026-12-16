@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react(), viteSingleFile()],
   root: "src/ui",
   build: {
-    outDir: "../../dist/ui",
+    outDir: "../../plugin/dist/ui",
     emptyOutDir: true,
     rollupOptions: {
       input: "src/ui/index.html",
