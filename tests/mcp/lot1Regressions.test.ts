@@ -75,9 +75,13 @@ async function callTool(
   name: string,
   args: Record<string, unknown>,
 ) {
+  const effectiveArgs =
+    !name.startsWith("ui_") && args["format"] === undefined
+      ? { ...args, format: "json" }
+      : args;
   const raw = (await client.callTool({
     name,
-    arguments: args,
+    arguments: effectiveArgs,
   })) as CallToolResult;
   return parseEnvelope(raw);
 }

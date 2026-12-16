@@ -21,7 +21,18 @@ import {
   WorkflowRoleSchema,
 } from "../../shared/schemas/index.js";
 import type { KanbanServerRuntime } from "./runtime.js";
-import { resolveProjectId, runToolSafely } from "./toolHelpers.js";
+import {
+  buildFlatContextSnapshotV2,
+  projectFlatMemoryEntryItem,
+  projectTaskIndex,
+  stripEmptyFields,
+} from "./contextProjection.js";
+import {
+  type McpOutputFormat,
+  McpOutputFormatSchema,
+  resolveProjectId,
+  runToolSafely,
+} from "./toolHelpers.js";
 
 export const UI_APP_RESOURCE_URI = "ui://kanban/app.html";
 
@@ -30,6 +41,56 @@ const MODEL_AND_APP_VISIBILITY = {
 };
 
 const AuditCallerOriginSchema = z.enum(["agent", "human_ui"]).optional();
+const SearchDetailSchema = z
+  .enum(["index", "full"])
+  .optional()
+  .describe(
+    "Response verbosity: 'index' (default, compact summary without verbose bodies) or 'full' (complete records).",
+  );
+
+function resolveFormat(format?: McpOutputFormat): McpOutputFormat {
+  return format ?? "toon";
+}
+
+function projectIdeaIndex(idea: {
+  readonly id: string;
+  readonly title: string;
+  readonly status: string;
+  readonly pinned: boolean;
+  readonly tags: ReadonlyArray<string>;
+}): Record<string, unknown> {
+  return stripEmptyFields({
+    id: idea.id,
+    title: idea.title,
+    status: idea.status,
+    pinned: idea.pinned ? true : undefined,
+    tags: idea.tags,
+  });
+}
+
+function projectTimelineEventIndex(event: {
+  readonly id: string;
+  readonly category: string;
+  readonly significance: string;
+  readonly eventType: string;
+  readonly summary: string;
+  readonly entityType: string | null;
+  readonly entityId: string | null;
+  readonly actorType: string;
+  readonly createdAt: string;
+}): Record<string, unknown> {
+  return stripEmptyFields({
+    id: event.id,
+    category: event.category,
+    significance: event.significance,
+    eventType: event.eventType,
+    summary: event.summary,
+    entityType: event.entityType,
+    entityId: event.entityId,
+    actorType: event.actorType,
+    createdAt: event.createdAt,
+  });
+}
 
 function agentIdFromExtra(extra: {
   readonly _meta?: Record<string, unknown>;
@@ -72,6 +133,7 @@ export function registerModelTools(
         "Open or focus the Kanban Gravity UI and return a lightweight project overview.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: {
         ui: {
@@ -91,72 +153,75 @@ export function registerModelTools(
       },
     },
     (args) =>
-      runToolSafely(() => {
-        const projects = runtime.projectService.listProjects({
-          includeArchived: false,
-        });
-        if (projects.length === 0 && args.projectId === undefined) {
+      runToolSafely(
+        () => {
+          const projects = runtime.projectService.listProjects({
+            includeArchived: false,
+          });
+          if (projects.length === 0 && args.projectId === undefined) {
+            return {
+              project: null,
+              columns: [],
+              gitSnapshot: null,
+              counts: { tasks: 0, ideas: 0, blockedTasks: 0 },
+              attention: {
+                blockedTasks: [],
+                awaitingReviewRuns: [],
+                proposedMemoryCount: 0,
+                proposedMemoryIds: [],
+                openConflictCount: 0,
+                openConflictIds: [],
+                attentionInstructions: [],
+              },
+            };
+          }
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const project = runtime.projectService.getProject(projectId);
+          const columns = runtime.workflowService.listColumns(projectId);
+          const tasks = runtime.taskService.listTasks(projectId, {});
+          const ideas = runtime.ideaService.listIdeas(projectId, {});
+          const gitSnapshot =
+            project.workspacePath !== null
+              ? runtime.gitService.getWorkspaceSnapshot(project.workspacePath)
+              : null;
+          const blockedTasks = tasks
+            .filter((t) => t.blocked)
+            .map((t) => ({
+              id: t.id,
+              title: t.title,
+              blockerReason: t.blockerReason,
+            }));
+          const awaitingReviewRuns =
+            runtime.sessionService.listAwaitingReviewRunSummaries(projectId);
+          const memoryAttention =
+            runtime.memoryService.getAttentionSummary(projectId);
+          const attentionInstructions =
+            runtime.conversationService.listInstructions(projectId, {
+              states: ["delivery_unknown", "failed"],
+              limit: 50,
+            });
           return {
-            project: null,
-            columns: [],
-            gitSnapshot: null,
-            counts: { tasks: 0, ideas: 0, blockedTasks: 0 },
+            project,
+            columns,
+            gitSnapshot,
+            counts: {
+              tasks: tasks.length,
+              ideas: ideas.length,
+              blockedTasks: blockedTasks.length,
+            },
             attention: {
-              blockedTasks: [],
-              awaitingReviewRuns: [],
-              proposedMemoryCount: 0,
-              proposedMemoryIds: [],
-              openConflictCount: 0,
-              openConflictIds: [],
-              attentionInstructions: [],
+              blockedTasks,
+              awaitingReviewRuns,
+              proposedMemoryCount: memoryAttention.proposedCount,
+              proposedMemoryIds: memoryAttention.proposedEntryIds,
+              openConflictCount: memoryAttention.openConflictCount,
+              openConflictIds: memoryAttention.openConflictIds,
+              attentionInstructions,
             },
           };
-        }
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const project = runtime.projectService.getProject(projectId);
-        const columns = runtime.workflowService.listColumns(projectId);
-        const tasks = runtime.taskService.listTasks(projectId, {});
-        const ideas = runtime.ideaService.listIdeas(projectId, {});
-        const gitSnapshot =
-          project.workspacePath !== null
-            ? runtime.gitService.getWorkspaceSnapshot(project.workspacePath)
-            : null;
-        const blockedTasks = tasks
-          .filter((t) => t.blocked)
-          .map((t) => ({
-            id: t.id,
-            title: t.title,
-            blockerReason: t.blockerReason,
-          }));
-        const awaitingReviewRuns =
-          runtime.sessionService.listAwaitingReviewRunSummaries(projectId);
-        const memoryAttention =
-          runtime.memoryService.getAttentionSummary(projectId);
-        const attentionInstructions =
-          runtime.conversationService.listInstructions(projectId, {
-            states: ["delivery_unknown", "failed"],
-            limit: 50,
-          });
-        return {
-          project,
-          columns,
-          gitSnapshot,
-          counts: {
-            tasks: tasks.length,
-            ideas: ideas.length,
-            blockedTasks: blockedTasks.length,
-          },
-          attention: {
-            blockedTasks,
-            awaitingReviewRuns,
-            proposedMemoryCount: memoryAttention.proposedCount,
-            proposedMemoryIds: memoryAttention.proposedEntryIds,
-            openConflictCount: memoryAttention.openConflictCount,
-            openConflictIds: memoryAttention.openConflictIds,
-            attentionInstructions,
-          },
-        };
-      }),
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -166,20 +231,24 @@ export function registerModelTools(
       description: "List Kanban Gravity projects with summary metadata.",
       inputSchema: z.object({
         includeArchived: z.boolean().optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(() => {
-        const projects = runtime.projectService.listProjects({
-          includeArchived: args.includeArchived,
-        });
-        return {
-          activeProjectId:
-            projects.find((p) => p.archivedAt === null)?.id ?? null,
-          projects,
-        };
-      }),
+      runToolSafely(
+        () => {
+          const projects = runtime.projectService.listProjects({
+            includeArchived: args.includeArchived,
+          });
+          return {
+            activeProjectId:
+              projects.find((p) => p.archivedAt === null)?.id ?? null,
+            projects,
+          };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -187,7 +256,7 @@ export function registerModelTools(
     {
       title: "Get Bounded Project Context",
       description:
-        "Assemble bounded, traceable project/task context and persist a ContextSnapshot.",
+        "Assemble bounded, traceable project/task context (flat ContextSnapshot v2 <= 8 KB inline) and persist a ContextSnapshot.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         taskId: z.string().min(1).optional(),
@@ -195,39 +264,40 @@ export function registerModelTools(
         runId: z.string().min(1).optional(),
         triggerType: ContextTriggerTypeSchema.optional(),
         tokenBudget: z.number().int().min(200).max(128000).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
-    (args) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const assembled = await runtime.contextAssembler.assembleContext(
-          projectId,
-          {
-            triggerType: args.triggerType ?? "context_request",
-            taskId: args.taskId,
-            sessionId: args.sessionId,
-            runId: args.runId,
-            tokenBudget: args.tokenBudget,
-          },
-        );
-        const pendingInstructions =
-          runtime.conversationService.listPendingInstructions(
+    (args) => {
+      const format = resolveFormat(args.format);
+      return runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const assembled = await runtime.contextAssembler.assembleContext(
             projectId,
-            args.taskId,
+            {
+              triggerType: args.triggerType ?? "context_request",
+              taskId: args.taskId,
+              sessionId: args.sessionId,
+              runId: args.runId,
+              tokenBudget: args.tokenBudget,
+            },
           );
-        return {
-          snapshotId: assembled.snapshot.id,
-          projectId: assembled.bundle.projectId,
-          items: assembled.bundle.items,
-          availableCounts: assembled.bundle.availableCounts,
-          providedCount: assembled.snapshot.providedItems.length,
-          tokenEstimate: assembled.bundle.tokenEstimate,
-          tokenBudget: assembled.bundle.tokenBudget,
-          truncated: assembled.bundle.truncated,
-          pendingInstructions,
-        };
-      }),
+          const pendingInstructions =
+            runtime.conversationService.listPendingInstructions(
+              projectId,
+              args.taskId,
+            );
+          return buildFlatContextSnapshotV2({
+            snapshotId: assembled.snapshot.id,
+            bundle: assembled.bundle,
+            pendingInstructions,
+            format,
+          });
+        },
+        { format },
+      );
+    },
   );
 
   // =========================================================================
@@ -254,29 +324,33 @@ export function registerModelTools(
         dueDate: z.string().datetime({ offset: true }).nullable().optional(),
         idempotencyKey: z.string().min(1).max(128).optional(),
         callerOrigin: AuditCallerOriginSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const actor = resolveAuditActor(extra, args.callerOrigin);
-        const task = await runtime.taskService.createTask(projectId, {
-          columnId: args.columnId,
-          title: args.title,
-          description: args.description,
-          acceptanceCriteria: args.acceptanceCriteria,
-          priority: args.priority,
-          tags: args.tags,
-          linkedFiles: args.linkedFiles,
-          assignee: args.assignee,
-          dueDate: args.dueDate,
-          checklist: args.checklist?.map((text) => ({ text })),
-          actorType: actor.actorType,
-          actorId: actor.actorId,
-        });
-        return { task, stageRole: task.stageRole };
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const actor = resolveAuditActor(extra, args.callerOrigin);
+          const task = await runtime.taskService.createTask(projectId, {
+            columnId: args.columnId,
+            title: args.title,
+            description: args.description,
+            acceptanceCriteria: args.acceptanceCriteria,
+            priority: args.priority,
+            tags: args.tags,
+            linkedFiles: args.linkedFiles,
+            assignee: args.assignee,
+            dueDate: args.dueDate,
+            checklist: args.checklist?.map((text) => ({ text })),
+            actorType: actor.actorType,
+            actorId: actor.actorId,
+          });
+          return { task, stageRole: task.stageRole };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -288,64 +362,89 @@ export function registerModelTools(
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         taskId: z.string().min(1),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
-    (args) =>
-      runToolSafely(() => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const task = runtime.taskService.getTask(projectId, args.taskId);
-        const links = runtime.entityLinkService.listLinksForEntity(
-          projectId,
-          "task",
-          task.id,
-        );
-        const runs = runtime.sessionService.listRunsByTask(projectId, task.id);
-        const activeRun =
-          runs.find((r) => r.status === "running" || r.status === "blocked") ??
-          null;
-        const latestCheckpoint =
-          runtime.sessionService.getLatestCheckpointForTask(projectId, task.id);
-        const gitLinks = runtime.timelineService
-          .listEvents(projectId, {
-            category: "git",
-            entityType: "task",
-            entityId: task.id,
-            limit: 50,
-          })
-          .items.map((ev) => {
-            let parsed: Record<string, unknown> = {};
-            try {
-              const raw: unknown = JSON.parse(ev.payloadJson);
-              if (
-                raw !== null &&
-                typeof raw === "object" &&
-                !Array.isArray(raw)
-              ) {
-                parsed = raw as Record<string, unknown>;
+    (args) => {
+      const format = resolveFormat(args.format);
+      return runToolSafely(
+        () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const task = runtime.taskService.getTask(projectId, args.taskId);
+          const links = runtime.entityLinkService.listLinksForEntity(
+            projectId,
+            "task",
+            task.id,
+          );
+          const runs = runtime.sessionService.listRunsByTask(
+            projectId,
+            task.id,
+          );
+          const activeRun =
+            runs.find(
+              (r) => r.status === "running" || r.status === "blocked",
+            ) ?? null;
+          const latestCheckpoint =
+            runtime.sessionService.getLatestCheckpointForTask(
+              projectId,
+              task.id,
+            );
+          const gitLinks = runtime.timelineService
+            .listEvents(projectId, {
+              category: "git",
+              entityType: "task",
+              entityId: task.id,
+              limit: 50,
+            })
+            .items.map((ev) => {
+              let parsed: Record<string, unknown> = {};
+              try {
+                const raw: unknown = JSON.parse(ev.payloadJson);
+                if (
+                  raw !== null &&
+                  typeof raw === "object" &&
+                  !Array.isArray(raw)
+                ) {
+                  parsed = raw as Record<string, unknown>;
+                }
+              } catch {
+                parsed = {};
               }
-            } catch {
-              parsed = {};
-            }
+              return {
+                id: ev.id,
+                eventType: ev.eventType,
+                summary: ev.summary,
+                createdAt: ev.createdAt,
+                payload: parsed,
+              };
+            });
+          if (format === "json") {
             return {
-              id: ev.id,
-              eventType: ev.eventType,
-              summary: ev.summary,
-              createdAt: ev.createdAt,
-              payload: parsed,
+              task,
+              stageRole: task.stageRole,
+              checklist: task.checklist,
+              entityLinks: links,
+              activeRun,
+              runs,
+              latestCheckpoint,
+              gitLinks,
             };
+          }
+          // Agent-facing TOON projection: avoid duplicating task.stageRole and
+          // task.checklist at the root level and strip empty/null noise.
+          return stripEmptyFields({
+            task,
+            entityLinks: links,
+            activeRun,
+            runs,
+            latestCheckpoint,
+            gitLinks,
           });
-        return {
-          task,
-          stageRole: task.stageRole,
-          checklist: task.checklist,
-          entityLinks: links,
-          activeRun,
-          runs,
-          latestCheckpoint,
-          gitLinks,
-        };
-      }),
+        },
+        { format },
+      );
+    },
   );
 
   server.registerTool(
@@ -376,98 +475,107 @@ export function registerModelTools(
         blockerReason: z.string().trim().min(1).max(2000).nullable().optional(),
         archived: z.boolean().optional(),
         callerOrigin: AuditCallerOriginSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const actor = resolveAuditActor(extra, args.callerOrigin);
-        let task = runtime.taskService.getTask(projectId, args.taskId);
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const actor = resolveAuditActor(extra, args.callerOrigin);
+          let task = runtime.taskService.getTask(projectId, args.taskId);
 
-        if (
-          args.blocked === true &&
-          (args.blockerReason === undefined ||
-            args.blockerReason === null ||
-            args.blockerReason.trim().length === 0)
-        ) {
-          throw new ValidationError(
-            "A non-empty blockerReason is required when blocking a task.",
-          );
-        }
+          if (
+            args.blocked === true &&
+            (args.blockerReason === undefined ||
+              args.blockerReason === null ||
+              args.blockerReason.trim().length === 0)
+          ) {
+            throw new ValidationError(
+              "A non-empty blockerReason is required when blocking a task.",
+            );
+          }
 
-        const hasFieldPatch =
-          args.title !== undefined ||
-          args.description !== undefined ||
-          args.acceptanceCriteria !== undefined ||
-          args.priority !== undefined ||
-          args.assignee !== undefined ||
-          args.dueDate !== undefined ||
-          args.addTags !== undefined ||
-          args.removeTags !== undefined ||
-          args.addLinkedFiles !== undefined ||
-          args.removeLinkedFiles !== undefined ||
-          args.addChecklistItems !== undefined ||
-          args.toggleChecklistItemIds !== undefined ||
-          args.removeChecklistItemIds !== undefined;
+          const hasFieldPatch =
+            args.title !== undefined ||
+            args.description !== undefined ||
+            args.acceptanceCriteria !== undefined ||
+            args.priority !== undefined ||
+            args.assignee !== undefined ||
+            args.dueDate !== undefined ||
+            args.addTags !== undefined ||
+            args.removeTags !== undefined ||
+            args.addLinkedFiles !== undefined ||
+            args.removeLinkedFiles !== undefined ||
+            args.addChecklistItems !== undefined ||
+            args.toggleChecklistItemIds !== undefined ||
+            args.removeChecklistItemIds !== undefined;
 
-        if (hasFieldPatch) {
-          const checklistOps: Array<
-            | { readonly op: "add"; readonly text: string }
-            | { readonly op: "toggle"; readonly itemId: string }
-            | { readonly op: "remove"; readonly itemId: string }
-          > = [
-            ...(args.addChecklistItems ?? []).map((text) => ({
-              op: "add" as const,
-              text,
-            })),
-            ...(args.toggleChecklistItemIds ?? []).map((itemId) => ({
-              op: "toggle" as const,
-              itemId,
-            })),
-            ...(args.removeChecklistItemIds ?? []).map((itemId) => ({
-              op: "remove" as const,
-              itemId,
-            })),
-          ];
-          task = await runtime.taskService.updateTask(projectId, args.taskId, {
-            title: args.title,
-            description: args.description,
-            acceptanceCriteria: args.acceptanceCriteria,
-            priority: args.priority,
-            assignee: args.assignee,
-            dueDate: args.dueDate,
-            addTags: args.addTags,
-            removeTags: args.removeTags,
-            addLinkedFiles: args.addLinkedFiles,
-            removeLinkedFiles: args.removeLinkedFiles,
-            checklistOps: checklistOps.length > 0 ? checklistOps : undefined,
-            actorType: actor.actorType,
-            actorId: actor.actorId,
-          });
-        }
+          if (hasFieldPatch) {
+            const checklistOps: Array<
+              | { readonly op: "add"; readonly text: string }
+              | { readonly op: "toggle"; readonly itemId: string }
+              | { readonly op: "remove"; readonly itemId: string }
+            > = [
+              ...(args.addChecklistItems ?? []).map((text) => ({
+                op: "add" as const,
+                text,
+              })),
+              ...(args.toggleChecklistItemIds ?? []).map((itemId) => ({
+                op: "toggle" as const,
+                itemId,
+              })),
+              ...(args.removeChecklistItemIds ?? []).map((itemId) => ({
+                op: "remove" as const,
+                itemId,
+              })),
+            ];
+            task = await runtime.taskService.updateTask(
+              projectId,
+              args.taskId,
+              {
+                title: args.title,
+                description: args.description,
+                acceptanceCriteria: args.acceptanceCriteria,
+                priority: args.priority,
+                assignee: args.assignee,
+                dueDate: args.dueDate,
+                addTags: args.addTags,
+                removeTags: args.removeTags,
+                addLinkedFiles: args.addLinkedFiles,
+                removeLinkedFiles: args.removeLinkedFiles,
+                checklistOps:
+                  checklistOps.length > 0 ? checklistOps : undefined,
+                actorType: actor.actorType,
+                actorId: actor.actorId,
+              },
+            );
+          }
 
-        if (args.blocked !== undefined) {
-          task = await runtime.taskService.setBlocked(
-            projectId,
-            args.taskId,
-            args.blocked,
-            args.blockerReason ?? null,
-            actor,
-          );
-        }
+          if (args.blocked !== undefined) {
+            task = await runtime.taskService.setBlocked(
+              projectId,
+              args.taskId,
+              args.blocked,
+              args.blockerReason ?? null,
+              actor,
+            );
+          }
 
-        if (args.archived !== undefined) {
-          task = await runtime.taskService.setArchived(
-            projectId,
-            args.taskId,
-            args.archived,
-            actor,
-          );
-        }
+          if (args.archived !== undefined) {
+            task = await runtime.taskService.setArchived(
+              projectId,
+              args.taskId,
+              args.archived,
+              actor,
+            );
+          }
 
-        return { task, stageRole: task.stageRole };
-      }),
+          return { task, stageRole: task.stageRole };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -482,48 +590,52 @@ export function registerModelTools(
         targetColumnId: z.string().min(1),
         targetOrder: z.number().int().min(0).optional(),
         callerOrigin: AuditCallerOriginSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const agentActorId = agentIdFromExtra(extra);
-        const auditActor = resolveAuditActor(extra, args.callerOrigin);
-        const before = runtime.taskService.getTask(projectId, args.taskId);
-        const cols = runtime.workflowService.listColumns(projectId);
-        const targetCol = cols.find((c) => c.id === args.targetColumnId);
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const agentActorId = agentIdFromExtra(extra);
+          const auditActor = resolveAuditActor(extra, args.callerOrigin);
+          const before = runtime.taskService.getTask(projectId, args.taskId);
+          const cols = runtime.workflowService.listColumns(projectId);
+          const targetCol = cols.find((c) => c.id === args.targetColumnId);
 
-        if (targetCol?.role === "done") {
-          runtime.authorizationService.assertAuthorized({
+          if (targetCol?.role === "done") {
+            runtime.authorizationService.assertAuthorized({
+              projectId,
+              caller: runtime.authorizationService.createAgentPrincipal(
+                agentActorId,
+                "mcp_stdio",
+              ),
+              operation: "task_move_to_done",
+              resourceType: "task",
+              resourceId: args.taskId,
+            });
+          }
+
+          const moved = await runtime.taskService.moveTask(
             projectId,
-            caller: runtime.authorizationService.createAgentPrincipal(
-              agentActorId,
-              "mcp_stdio",
-            ),
-            operation: "task_move_to_done",
-            resourceType: "task",
-            resourceId: args.taskId,
-          });
-        }
-
-        const moved = await runtime.taskService.moveTask(
-          projectId,
-          args.taskId,
-          {
-            targetColumnId: args.targetColumnId,
-            sortOrder: args.targetOrder,
-            actorType: auditActor.actorType,
-            actorId: auditActor.actorId,
-          },
-        );
-        return {
-          task: moved.task,
-          fromColumnId: before.columnId,
-          toColumnId: moved.task.columnId,
-          stageRole: moved.task.stageRole,
-        };
-      }),
+            args.taskId,
+            {
+              targetColumnId: args.targetColumnId,
+              sortOrder: args.targetOrder,
+              actorType: auditActor.actorType,
+              actorId: auditActor.actorId,
+            },
+          );
+          return {
+            task: moved.task,
+            fromColumnId: before.columnId,
+            toColumnId: moved.task.columnId,
+            stageRole: moved.task.stageRole,
+          };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -531,7 +643,7 @@ export function registerModelTools(
     {
       title: "Search Tasks",
       description:
-        "Search tasks by text query, column, stage role, blocked flag, priority, tag, or assignee.",
+        "Search tasks by text query, column, stage role, blocked flag, priority, tag, or assignee. Defaults to compact detail='index'.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         query: z.string().trim().min(1).max(200).optional(),
@@ -542,27 +654,41 @@ export function registerModelTools(
         tag: z.string().trim().min(1).max(64).optional(),
         assignee: z.string().trim().min(1).max(120).optional(),
         includeArchived: z.boolean().optional(),
+        detail: SearchDetailSchema,
         limit: z.number().int().min(1).max(200).optional(),
         offset: z.number().int().min(0).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(() => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.taskService.searchTasks(projectId, {
-          query: args.query,
-          columnId: args.columnId,
-          stageRole: args.stageRole,
-          blocked: args.blocked,
-          priority: args.priority,
-          tag: args.tag,
-          assignee: args.assignee,
-          includeArchived: args.includeArchived,
-          limit: args.limit,
-          offset: args.offset,
-        });
-      }),
+      runToolSafely(
+        () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const detail = args.detail ?? "index";
+          const result = runtime.taskService.searchTasks(projectId, {
+            query: args.query,
+            columnId: args.columnId,
+            stageRole: args.stageRole,
+            blocked: args.blocked,
+            priority: args.priority,
+            tag: args.tag,
+            assignee: args.assignee,
+            includeArchived: args.includeArchived,
+            limit: args.limit,
+            offset: args.offset,
+          });
+          if (detail === "full") {
+            return result;
+          }
+          return {
+            detail: "index" as const,
+            total: result.total,
+            tasks: result.tasks.map(projectTaskIndex),
+          };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -575,51 +701,59 @@ export function registerModelTools(
         projectId: z.string().min(1).optional(),
         taskId: z.string().min(1),
         files: z.array(z.string().trim().min(1)).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const actorId = agentIdFromExtra(extra);
-        const project = runtime.projectService.getProject(projectId);
-        const gitSnapshot =
-          project.workspacePath !== null
-            ? runtime.gitService.getWorkspaceSnapshot(project.workspacePath)
-            : null;
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const actorId = agentIdFromExtra(extra);
+          const project = runtime.projectService.getProject(projectId);
+          const gitSnapshot =
+            project.workspacePath !== null
+              ? runtime.gitService.getWorkspaceSnapshot(project.workspacePath)
+              : null;
 
-        let task = runtime.taskService.getTask(projectId, args.taskId);
-        if (args.files !== undefined && args.files.length > 0) {
-          task = await runtime.taskService.updateTask(projectId, args.taskId, {
-            addLinkedFiles: args.files,
+          let task = runtime.taskService.getTask(projectId, args.taskId);
+          if (args.files !== undefined && args.files.length > 0) {
+            task = await runtime.taskService.updateTask(
+              projectId,
+              args.taskId,
+              {
+                addLinkedFiles: args.files,
+                actorType: "agent",
+                actorId,
+              },
+            );
+          }
+
+          await runtime.timelineService.record({
+            projectId,
+            category: "git",
+            eventType: "task_git_linked",
+            significance: "normal",
             actorType: "agent",
             actorId,
+            summary: `Linked Git context to task ${task.id}`,
+            entityType: "task",
+            entityId: task.id,
+            payload: {
+              branch: gitSnapshot?.branch ?? null,
+              headSha: gitSnapshot?.headSha ?? null,
+              addedFiles: args.files ?? [],
+            },
           });
-        }
 
-        await runtime.timelineService.record({
-          projectId,
-          category: "git",
-          eventType: "task_git_linked",
-          significance: "normal",
-          actorType: "agent",
-          actorId,
-          summary: `Linked Git context to task ${task.id}`,
-          entityType: "task",
-          entityId: task.id,
-          payload: {
-            branch: gitSnapshot?.branch ?? null,
-            headSha: gitSnapshot?.headSha ?? null,
+          return {
+            task,
+            gitSnapshot,
             addedFiles: args.files ?? [],
-          },
-        });
-
-        return {
-          task,
-          gitSnapshot,
-          addedFiles: args.files ?? [],
-        };
-      }),
+          };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   // =========================================================================
@@ -640,25 +774,29 @@ export function registerModelTools(
         priority: TaskPrioritySchema.optional(),
         pinned: z.boolean().optional(),
         callerOrigin: AuditCallerOriginSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const actor = resolveAuditActor(extra, args.callerOrigin);
-        const idea = await runtime.ideaService.captureIdea(projectId, {
-          title: args.title,
-          summary: args.summary,
-          explorationNotes: args.explorationNotes,
-          tags: args.tags,
-          priority: args.priority,
-          pinned: args.pinned,
-          actorType: actor.actorType,
-          actorId: actor.actorId,
-        });
-        return { idea };
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const actor = resolveAuditActor(extra, args.callerOrigin);
+          const idea = await runtime.ideaService.captureIdea(projectId, {
+            title: args.title,
+            summary: args.summary,
+            explorationNotes: args.explorationNotes,
+            tags: args.tags,
+            priority: args.priority,
+            pinned: args.pinned,
+            actorType: actor.actorType,
+            actorId: actor.actorId,
+          });
+          return { idea };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -679,38 +817,43 @@ export function registerModelTools(
         pinned: z.boolean().optional(),
         archived: z.boolean().optional(),
         callerOrigin: AuditCallerOriginSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const actor = resolveAuditActor(extra, args.callerOrigin);
-        const idea = await runtime.ideaService.updateIdea(
-          projectId,
-          args.ideaId,
-          {
-            title: args.title,
-            summary: args.summary,
-            explorationNotes: args.explorationNotes,
-            status: args.status,
-            priority: args.priority,
-            tags: args.tags,
-            pinned: args.pinned,
-            archived: args.archived,
-            actorType: actor.actorType,
-            actorId: actor.actorId,
-          },
-        );
-        return { idea };
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const actor = resolveAuditActor(extra, args.callerOrigin);
+          const idea = await runtime.ideaService.updateIdea(
+            projectId,
+            args.ideaId,
+            {
+              title: args.title,
+              summary: args.summary,
+              explorationNotes: args.explorationNotes,
+              status: args.status,
+              priority: args.priority,
+              tags: args.tags,
+              pinned: args.pinned,
+              archived: args.archived,
+              actorType: actor.actorType,
+              actorId: actor.actorId,
+            },
+          );
+          return { idea };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
     "idea_search",
     {
       title: "Search Ideas",
-      description: "Search ideas by text query, status, tag, or pinned flag.",
+      description:
+        "Search ideas by text query, status, tag, or pinned flag. Defaults to compact detail='index'.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         query: z.string().trim().min(1).max(200).optional(),
@@ -718,24 +861,38 @@ export function registerModelTools(
         tag: z.string().trim().min(1).max(64).optional(),
         pinnedOnly: z.boolean().optional(),
         includeArchived: z.boolean().optional(),
+        detail: SearchDetailSchema,
         limit: z.number().int().min(1).max(200).optional(),
         offset: z.number().int().min(0).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(() => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.ideaService.searchIdeas(projectId, {
-          query: args.query,
-          status: args.status,
-          tag: args.tag,
-          pinnedOnly: args.pinnedOnly,
-          includeArchived: args.includeArchived,
-          limit: args.limit,
-          offset: args.offset,
-        });
-      }),
+      runToolSafely(
+        () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const detail = args.detail ?? "index";
+          const result = runtime.ideaService.searchIdeas(projectId, {
+            query: args.query,
+            status: args.status,
+            tag: args.tag,
+            pinnedOnly: args.pinnedOnly,
+            includeArchived: args.includeArchived,
+            limit: args.limit,
+            offset: args.offset,
+          });
+          if (detail === "full") {
+            return result;
+          }
+          return {
+            detail: "index" as const,
+            total: result.total,
+            ideas: result.ideas.map(projectIdeaIndex),
+          };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -762,52 +919,56 @@ export function registerModelTools(
           .min(1)
           .max(20),
         callerOrigin: AuditCallerOriginSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const actor = resolveAuditActor(extra, args.callerOrigin);
-        const draftColumnIds = [
-          ...new Set(
-            args.tasks
-              .map((task) => task.columnId)
-              .filter((id): id is string => id !== undefined),
-          ),
-        ];
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const actor = resolveAuditActor(extra, args.callerOrigin);
+          const draftColumnIds = [
+            ...new Set(
+              args.tasks
+                .map((task) => task.columnId)
+                .filter((id): id is string => id !== undefined),
+            ),
+          ];
 
-        if (args.targetColumnId !== undefined) {
-          const conflicting = draftColumnIds.find(
-            (id) => id !== args.targetColumnId,
-          );
-          if (conflicting !== undefined) {
+          if (args.targetColumnId !== undefined) {
+            const conflicting = draftColumnIds.find(
+              (id) => id !== args.targetColumnId,
+            );
+            if (conflicting !== undefined) {
+              throw new ValidationError(
+                "Conflicting destination columns between targetColumnId and task columnId.",
+                { targetColumnId: args.targetColumnId, columnId: conflicting },
+              );
+            }
+          } else if (draftColumnIds.length > 1) {
             throw new ValidationError(
-              "Conflicting destination columns between targetColumnId and task columnId.",
-              { targetColumnId: args.targetColumnId, columnId: conflicting },
+              "idea_promote requires a single targetColumnId for all promoted tasks.",
+              { columnIds: draftColumnIds },
             );
           }
-        } else if (draftColumnIds.length > 1) {
-          throw new ValidationError(
-            "idea_promote requires a single targetColumnId for all promoted tasks.",
-            { columnIds: draftColumnIds },
+
+          const resolvedTargetColumnId =
+            args.targetColumnId ?? draftColumnIds[0] ?? undefined;
+
+          const normalizedTasks = args.tasks.map(
+            ({ columnId: _ignoredColumnId, ...task }) => task,
           );
-        }
 
-        const resolvedTargetColumnId =
-          args.targetColumnId ?? draftColumnIds[0] ?? undefined;
-
-        const normalizedTasks = args.tasks.map(
-          ({ columnId: _ignoredColumnId, ...task }) => task,
-        );
-
-        return runtime.ideaService.promoteIdea(projectId, args.ideaId, {
-          targetColumnId: resolvedTargetColumnId,
-          tasks: normalizedTasks,
-          actorType: actor.actorType,
-          actorId: actor.actorId,
-        });
-      }),
+          return runtime.ideaService.promoteIdea(projectId, args.ideaId, {
+            targetColumnId: resolvedTargetColumnId,
+            tasks: normalizedTasks,
+            actorType: actor.actorType,
+            actorId: actor.actorId,
+          });
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   // =========================================================================
@@ -823,17 +984,21 @@ export function registerModelTools(
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         includeInactive: z.boolean().optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(() => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const themes = runtime.txManager.runReadOnly((db) =>
-          runtime.memoryThemeRepo.listThemes(db, projectId),
-        );
-        return { themes };
-      }),
+      runToolSafely(
+        () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const themes = runtime.txManager.runReadOnly((db) =>
+            runtime.memoryThemeRepo.listThemes(db, projectId),
+          );
+          return { themes };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -841,7 +1006,7 @@ export function registerModelTools(
     {
       title: "Query Project Memory",
       description:
-        "Layered FTS5 + facet search across project memory (index, full entries, revisions, conflicts).",
+        "Layered FTS5 + facet search across project memory (defaults to compact detail='index'; auto-upgrades to 'entry' when entryId is given).",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         entryId: z.string().min(1).optional(),
@@ -862,47 +1027,67 @@ export function registerModelTools(
         sessionId: z.string().min(1).optional(),
         runId: z.string().min(1).optional(),
         snapshotId: z.string().min(1).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
-    (args) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const result = runtime.memoryRetrievalService.query(projectId, {
-          entryId: args.entryId,
-          query: args.query,
-          themes: args.themes,
-          statuses: args.statuses,
-          reliabilities: args.reliabilities,
-          includeObserved: args.includeObserved,
-          taskId: args.taskId,
-          affectedPaths: args.affectedPaths,
-          tags: args.tags,
-          detail: args.detail,
-          includeRevisions: args.includeRevisions,
-          includeConflicts: args.includeConflicts,
-          limit: args.limit,
-          offset: args.offset,
-          tokenBudget: args.tokenBudget,
-        });
-
-        if (args.sessionId !== undefined || args.runId !== undefined) {
-          await runtime.contextAssembler.recordSystemRetrieval(projectId, {
-            sessionId: args.sessionId ?? null,
-            runId: args.runId ?? null,
-            snapshotId: args.snapshotId ?? null,
-            toolName: "memory_query",
-            queryParams: {
-              query: args.query ?? null,
-              themes: args.themes ?? null,
-              detail: args.detail ?? "entry",
-            },
-            returnedEntityIds: result.items.map((item) => item.id),
+    (args) => {
+      const format = resolveFormat(args.format);
+      return runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const effectiveDetail =
+            args.detail ?? (args.entryId !== undefined ? "entry" : "index");
+          const result = runtime.memoryRetrievalService.query(projectId, {
+            entryId: args.entryId,
+            query: args.query,
+            themes: args.themes,
+            statuses: args.statuses,
+            reliabilities: args.reliabilities,
+            includeObserved: args.includeObserved,
+            taskId: args.taskId,
+            affectedPaths: args.affectedPaths,
+            tags: args.tags,
+            detail: effectiveDetail,
+            includeRevisions: args.includeRevisions,
+            includeConflicts: args.includeConflicts,
+            limit: args.limit,
+            offset: args.offset,
+            tokenBudget: args.tokenBudget,
           });
-        }
 
-        return result;
-      }),
+          if (args.sessionId !== undefined || args.runId !== undefined) {
+            await runtime.contextAssembler.recordSystemRetrieval(projectId, {
+              sessionId: args.sessionId ?? null,
+              runId: args.runId ?? null,
+              snapshotId: args.snapshotId ?? null,
+              toolName: "memory_query",
+              queryParams: {
+                query: args.query ?? null,
+                themes: args.themes ?? null,
+                detail: effectiveDetail,
+              },
+              returnedEntityIds: result.items.map((item) => item.id),
+            });
+          }
+
+          if (format === "json") {
+            return result;
+          }
+
+          // Agent-facing TOON projection: eliminate duplicated metadata between
+          // root item and nested `entry.*` when detail='entry', and strip empty fields.
+          return stripEmptyFields({
+            ...result,
+            items:
+              result.detail === "entry"
+                ? result.items.map(projectFlatMemoryEntryItem)
+                : result.items.map((item) => stripEmptyFields(item)),
+          });
+        },
+        { format },
+      );
+    },
   );
 
   server.registerTool(
@@ -921,28 +1106,32 @@ export function registerModelTools(
         replacesEntryId: z.string().min(1).optional(),
         forceCreate: z.boolean().optional(),
         idempotencyKey: z.string().min(1).max(128).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.memoryService.propose(projectId, {
-          themeId: args.themeId,
-          title: args.title,
-          payload: args.payload as Record<
-            string,
-            string | number | boolean | null | ReadonlyArray<string>
-          >,
-          tags: args.tags,
-          provenance: args.provenance,
-          replacesEntryId: args.replacesEntryId,
-          allowConflictCreation: args.forceCreate,
-          actorType: "agent",
-          actorId: agentIdFromExtra(extra),
-          channel: "agent_tool",
-        });
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          return runtime.memoryService.propose(projectId, {
+            themeId: args.themeId,
+            title: args.title,
+            payload: args.payload as Record<
+              string,
+              string | number | boolean | null | ReadonlyArray<string>
+            >,
+            tags: args.tags,
+            provenance: args.provenance,
+            replacesEntryId: args.replacesEntryId,
+            allowConflictCreation: args.forceCreate,
+            actorType: "agent",
+            actorId: agentIdFromExtra(extra),
+            channel: "agent_tool",
+          });
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -963,33 +1152,37 @@ export function registerModelTools(
         supersededById: z.string().min(1).optional(),
         changeReason: z.string().trim().min(1).max(1000),
         provenance: MemoryProvenanceSchema,
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.memoryService.mutate(projectId, {
-          entryId: args.entryId,
-          op: args.op,
-          payloadPatch: args.payloadPatch as
-            | Record<
-                string,
-                string | number | boolean | null | ReadonlyArray<string>
-              >
-            | undefined,
-          title: args.title,
-          tags: args.tags,
-          targetRevision: args.targetRevision,
-          expectedRevision: args.expectedRevision,
-          supersededById: args.supersededById,
-          changeReason: args.changeReason,
-          provenance: args.provenance,
-          actorType: "agent",
-          actorId: agentIdFromExtra(extra),
-          channel: "agent_tool",
-        });
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          return runtime.memoryService.mutate(projectId, {
+            entryId: args.entryId,
+            op: args.op,
+            payloadPatch: args.payloadPatch as
+              | Record<
+                  string,
+                  string | number | boolean | null | ReadonlyArray<string>
+                >
+              | undefined,
+            title: args.title,
+            tags: args.tags,
+            targetRevision: args.targetRevision,
+            expectedRevision: args.expectedRevision,
+            supersededById: args.supersededById,
+            changeReason: args.changeReason,
+            provenance: args.provenance,
+            actorType: "agent",
+            actorId: agentIdFromExtra(extra),
+            channel: "agent_tool",
+          });
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   // =========================================================================
@@ -1000,7 +1193,8 @@ export function registerModelTools(
     "timeline_query",
     {
       title: "Query Timeline Events",
-      description: "Query project or entity timeline events with pagination.",
+      description:
+        "Query project or entity timeline events with pagination. Defaults to compact detail='index' without raw payloadJson.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         category: TimelineCategorySchema.optional(),
@@ -1009,6 +1203,7 @@ export function registerModelTools(
         entityType: TimelineEntityTypeSchema.optional(),
         entityId: z.string().min(1).optional(),
         search: z.string().trim().min(1).max(200).optional(),
+        detail: SearchDetailSchema,
         limit: z.number().int().min(1).max(100).optional(),
         offset: z.number().int().min(0).optional(),
         cursor: z
@@ -1017,86 +1212,106 @@ export function registerModelTools(
             id: z.string().min(1),
           })
           .optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(() => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        if (args.search !== undefined) {
-          const pageLimit = args.limit ?? 50;
-          const pageOffset = args.cursor !== undefined ? 0 : (args.offset ?? 0);
-          const fetchCap = Math.min(1000, pageOffset + pageLimit + 200);
-          const matched = runtime.timelineService.searchEvents(
-            projectId,
-            args.search,
-            fetchCap,
-          );
-          const filtered = matched.filter((event) => {
-            if (
-              args.category !== undefined &&
-              event.category !== args.category
-            ) {
-              return false;
+      runToolSafely(
+        () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const detail = args.detail ?? "index";
+          const rawPage = (() => {
+            if (args.search !== undefined) {
+              const pageLimit = args.limit ?? 50;
+              const pageOffset =
+                args.cursor !== undefined ? 0 : (args.offset ?? 0);
+              const fetchCap = Math.min(1000, pageOffset + pageLimit + 200);
+              const matched = runtime.timelineService.searchEvents(
+                projectId,
+                args.search,
+                fetchCap,
+              );
+              const filtered = matched.filter((event) => {
+                if (
+                  args.category !== undefined &&
+                  event.category !== args.category
+                ) {
+                  return false;
+                }
+                if (
+                  args.significance !== undefined &&
+                  event.significance !== args.significance
+                ) {
+                  return false;
+                }
+                if (
+                  args.actorType !== undefined &&
+                  event.actorType !== args.actorType
+                ) {
+                  return false;
+                }
+                if (
+                  args.entityType !== undefined &&
+                  event.entityType !== args.entityType
+                ) {
+                  return false;
+                }
+                if (
+                  args.entityId !== undefined &&
+                  event.entityId !== args.entityId
+                ) {
+                  return false;
+                }
+                if (args.cursor !== undefined) {
+                  if (
+                    event.createdAt > args.cursor.createdAt ||
+                    (event.createdAt === args.cursor.createdAt &&
+                      event.id >= args.cursor.id)
+                  ) {
+                    return false;
+                  }
+                }
+                return true;
+              });
+              const sliced = filtered.slice(
+                pageOffset,
+                pageOffset + pageLimit + 1,
+              );
+              const hasMore = sliced.length > pageLimit;
+              const items = hasMore ? sliced.slice(0, pageLimit) : sliced;
+              const last = items[items.length - 1];
+              return {
+                items,
+                nextCursor:
+                  hasMore && last !== undefined
+                    ? { createdAt: last.createdAt, id: last.id }
+                    : null,
+              };
             }
-            if (
-              args.significance !== undefined &&
-              event.significance !== args.significance
-            ) {
-              return false;
-            }
-            if (
-              args.actorType !== undefined &&
-              event.actorType !== args.actorType
-            ) {
-              return false;
-            }
-            if (
-              args.entityType !== undefined &&
-              event.entityType !== args.entityType
-            ) {
-              return false;
-            }
-            if (
-              args.entityId !== undefined &&
-              event.entityId !== args.entityId
-            ) {
-              return false;
-            }
-            if (args.cursor !== undefined) {
-              if (
-                event.createdAt > args.cursor.createdAt ||
-                (event.createdAt === args.cursor.createdAt &&
-                  event.id >= args.cursor.id)
-              ) {
-                return false;
-              }
-            }
-            return true;
-          });
-          const sliced = filtered.slice(pageOffset, pageOffset + pageLimit + 1);
-          const hasMore = sliced.length > pageLimit;
-          const items = hasMore ? sliced.slice(0, pageLimit) : sliced;
-          const last = items[items.length - 1];
+            return runtime.timelineService.listEvents(projectId, {
+              category: args.category,
+              significance: args.significance,
+              actorType: args.actorType,
+              entityType: args.entityType,
+              entityId: args.entityId,
+              limit: args.limit,
+              offset: args.offset,
+              cursor: args.cursor,
+            });
+          })();
+
+          if (detail === "full") {
+            return rawPage;
+          }
           return {
-            items,
-            nextCursor:
-              hasMore && last !== undefined
-                ? { createdAt: last.createdAt, id: last.id }
-                : null,
+            detail: "index" as const,
+            items: rawPage.items.map(projectTimelineEventIndex),
+            nextCursor: rawPage.nextCursor,
           };
-        }
-        return runtime.timelineService.listEvents(projectId, {
-          category: args.category,
-          significance: args.significance,
-          actorType: args.actorType,
-          entityType: args.entityType,
-          entityId: args.entityId,
-          limit: args.limit,
-          offset: args.offset,
-          cursor: args.cursor,
-        });
-      }),
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -1115,33 +1330,37 @@ export function registerModelTools(
         sessionId: z.string().min(1).nullable().optional(),
         runId: z.string().min(1).nullable().optional(),
         payload: z.record(z.string(), z.unknown()).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const event = await runtime.timelineService.record({
-          projectId,
-          category: args.category,
-          eventType: args.eventType ?? "agent_observation",
-          significance: args.significance ?? "normal",
-          actorType: "agent",
-          actorId: agentIdFromExtra(extra),
-          summary: args.summary,
-          entityType: args.entityType ?? null,
-          entityId: args.entityId ?? null,
-          sessionId: args.sessionId ?? null,
-          runId: args.runId ?? null,
-          payload: args.payload as
-            | Record<
-                string,
-                string | number | boolean | null | ReadonlyArray<string>
-              >
-            | undefined,
-        });
-        return { event };
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const event = await runtime.timelineService.record({
+            projectId,
+            category: args.category,
+            eventType: args.eventType ?? "agent_observation",
+            significance: args.significance ?? "normal",
+            actorType: "agent",
+            actorId: agentIdFromExtra(extra),
+            summary: args.summary,
+            entityType: args.entityType ?? null,
+            entityId: args.entityId ?? null,
+            sessionId: args.sessionId ?? null,
+            runId: args.runId ?? null,
+            payload: args.payload as
+              | Record<
+                  string,
+                  string | number | boolean | null | ReadonlyArray<string>
+                >
+              | undefined,
+          });
+          return { event };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   // =========================================================================
@@ -1153,7 +1372,7 @@ export function registerModelTools(
     {
       title: "Start or Resume Session",
       description:
-        "Start or resume an AgentSession and ExecutionRun, validate checkpoint freshness, and assemble context.",
+        "Start or resume an AgentSession and ExecutionRun, validate checkpoint freshness, and assemble flat ContextSnapshot v2 (<= 8 KB inline).",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         taskId: z.string().min(1).optional(),
@@ -1163,66 +1382,93 @@ export function registerModelTools(
         gitBranch: z.string().trim().min(1).max(200).nullable().optional(),
         gitCommitSha: z.string().trim().min(1).max(64).nullable().optional(),
         tokenBudget: z.number().int().min(200).max(128000).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
-    (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const hostConvId =
-          typeof extra._meta?.["antigravity.google/conversation_id"] ===
-          "string"
-            ? extra._meta["antigravity.google/conversation_id"]
-            : null;
-        const started = await runtime.sessionService.startSession(projectId, {
-          agentIdentity: args.agentIdentity,
-          taskId: args.taskId,
-          resumeSessionId: args.resumeSessionId,
-          externalConversationId:
-            args.externalConversationId !== undefined
-              ? args.externalConversationId
-              : hostConvId,
-          gitBranch: args.gitBranch,
-          gitCommitSha: args.gitCommitSha,
-        });
+    (args, extra) => {
+      const format = resolveFormat(args.format);
+      return runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const hostConvId =
+            typeof extra._meta?.["antigravity.google/conversation_id"] ===
+            "string"
+              ? extra._meta["antigravity.google/conversation_id"]
+              : null;
+          const started = await runtime.sessionService.startSession(projectId, {
+            agentIdentity: args.agentIdentity,
+            taskId: args.taskId,
+            resumeSessionId: args.resumeSessionId,
+            externalConversationId:
+              args.externalConversationId !== undefined
+                ? args.externalConversationId
+                : hostConvId,
+            gitBranch: args.gitBranch,
+            gitCommitSha: args.gitCommitSha,
+          });
 
-        const freshness =
-          started.inheritedCheckpoint !== null
-            ? await runtime.checkpointFreshnessService.validateCheckpoint(
-                projectId,
-                started.inheritedCheckpoint.id,
-              )
-            : null;
+          const freshness =
+            started.inheritedCheckpoint !== null
+              ? await runtime.checkpointFreshnessService.validateCheckpoint(
+                  projectId,
+                  started.inheritedCheckpoint.id,
+                )
+              : null;
 
-        const context = await runtime.contextAssembler.assembleContext(
-          projectId,
-          {
-            triggerType: "session_start",
-            sessionId: started.session.id,
-            runId: started.run?.id,
-            taskId: args.taskId ?? started.session.activeTaskId ?? undefined,
-            tokenBudget: args.tokenBudget,
-          },
-        );
-
-        const pendingInstructions =
-          runtime.conversationService.listPendingInstructions(
+          const context = await runtime.contextAssembler.assembleContext(
             projectId,
-            args.taskId ?? started.session.activeTaskId,
+            {
+              triggerType: "session_start",
+              sessionId: started.session.id,
+              runId: started.run?.id,
+              taskId: args.taskId ?? started.session.activeTaskId ?? undefined,
+              tokenBudget: args.tokenBudget,
+            },
           );
 
-        return {
-          session: started.session,
-          run: started.run,
-          checkpoint: started.inheritedCheckpoint,
-          freshness: freshness?.freshness ?? null,
-          stalenessReasons: freshness?.stalenessReasons ?? [],
-          contextSnapshotId: context.snapshot.id,
-          context: context.bundle,
-          pendingInstructions,
-          alreadyActive: started.alreadyActive,
-        };
-      }),
+          const pendingInstructions =
+            runtime.conversationService.listPendingInstructions(
+              projectId,
+              args.taskId ?? started.session.activeTaskId,
+            );
+
+          const cleanCheckpoint =
+            started.inheritedCheckpoint !== null
+              ? stripEmptyFields(started.inheritedCheckpoint)
+              : null;
+
+          const buildEnvelope = (
+            flatContext: ReturnType<typeof buildFlatContextSnapshotV2>,
+          ): Record<string, unknown> => ({
+            session: stripEmptyFields(started.session),
+            ...(started.run !== null
+              ? { run: stripEmptyFields(started.run) }
+              : { run: null }),
+            ...(cleanCheckpoint !== null
+              ? { checkpoint: cleanCheckpoint }
+              : { checkpoint: null }),
+            freshness: freshness?.freshness ?? null,
+            stalenessReasons: freshness?.stalenessReasons ?? [],
+            contextSnapshotId: context.snapshot.id,
+            context: flatContext,
+            pendingInstructions,
+            alreadyActive: started.alreadyActive,
+          });
+
+          const flatContext = buildFlatContextSnapshotV2({
+            snapshotId: context.snapshot.id,
+            bundle: context.bundle,
+            omitCheckpoint: true,
+            format,
+            wrapForSizeCheck: buildEnvelope,
+          });
+
+          return buildEnvelope(flatContext);
+        },
+        { format },
+      );
+    },
   );
 
   server.registerTool(
@@ -1255,30 +1501,34 @@ export function registerModelTools(
         gitHeadSha: z.string().trim().min(1).max(64).nullable().optional(),
         staleIfPaths: z.array(CheckpointStalePathSchema).optional(),
         idempotencyKey: z.string().min(1).max(128).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.sessionService.checkpoint(projectId, {
-          sessionId: args.sessionId,
-          runId: args.runId,
-          objective: args.objective ?? "Continue task",
-          currentState: args.currentState ?? "In progress",
-          completedWork: args.completedWork,
-          recentActions: args.recentActions,
-          decisions: args.decisions,
-          assumptions: args.assumptions,
-          blockers: args.blockers,
-          memoryRefs: args.memoryRefs,
-          nextAction: args.nextAction,
-          gitBranch: args.gitBranch,
-          gitHeadSha: args.gitHeadSha,
-          staleIfPaths: args.staleIfPaths,
-          idempotencyKey: args.idempotencyKey,
-        });
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          return runtime.sessionService.checkpoint(projectId, {
+            sessionId: args.sessionId,
+            runId: args.runId,
+            objective: args.objective ?? "Continue task",
+            currentState: args.currentState ?? "In progress",
+            completedWork: args.completedWork,
+            recentActions: args.recentActions,
+            decisions: args.decisions,
+            assumptions: args.assumptions,
+            blockers: args.blockers,
+            memoryRefs: args.memoryRefs,
+            nextAction: args.nextAction,
+            gitBranch: args.gitBranch,
+            gitHeadSha: args.gitHeadSha,
+            staleIfPaths: args.staleIfPaths,
+            idempotencyKey: args.idempotencyKey,
+          });
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -1297,23 +1547,27 @@ export function registerModelTools(
         error: z.string().max(4000).nullable().optional(),
         blockerReason: z.string().max(2000).nullable().optional(),
         nextAction: z.string().trim().min(1).max(2000).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.sessionService.endSession(projectId, {
-          sessionId: args.sessionId,
-          runId: args.runId,
-          outcome: args.outcome,
-          summary: args.summary,
-          result: args.result,
-          error: args.error,
-          blockerReason: args.blockerReason,
-          nextAction: args.nextAction,
-        });
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          return runtime.sessionService.endSession(projectId, {
+            sessionId: args.sessionId,
+            runId: args.runId,
+            outcome: args.outcome,
+            summary: args.summary,
+            result: args.result,
+            error: args.error,
+            blockerReason: args.blockerReason,
+            nextAction: args.nextAction,
+          });
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -1329,22 +1583,26 @@ export function registerModelTools(
         content: z.string().trim().min(1).max(32000),
         metadata: z.record(z.string(), z.unknown()).optional(),
         idempotencyKey: z.string().min(1).max(128).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        return runtime.conversationService.postMessage(projectId, {
-          scopeType: args.scopeType,
-          scopeId: args.scopeId,
-          authorType: "agent",
-          authorId: agentIdFromExtra(extra),
-          content: args.content,
-          metadata: args.metadata,
-          idempotencyKey: args.idempotencyKey,
-        });
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          return runtime.conversationService.postMessage(projectId, {
+            scopeType: args.scopeType,
+            scopeId: args.scopeId,
+            authorType: "agent",
+            authorId: agentIdFromExtra(extra),
+            content: args.content,
+            metadata: args.metadata,
+            idempotencyKey: args.idempotencyKey,
+          });
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -1362,50 +1620,57 @@ export function registerModelTools(
         instructionStates: z.array(InstructionDispatchStateSchema).optional(),
         limit: z.number().int().min(1).max(200).optional(),
         offset: z.number().int().min(0).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
-      runToolSafely(() => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        if (args.listThreads === true) {
-          const threads =
-            runtime.conversationService.listConversations(projectId);
+      runToolSafely(
+        () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          if (args.listThreads === true) {
+            const threads =
+              runtime.conversationService.listConversations(projectId);
+            if (args.includeInstructions === true) {
+              const instructions = runtime.conversationService.listInstructions(
+                projectId,
+                {
+                  states: args.instructionStates,
+                  limit: args.limit ?? 100,
+                },
+              );
+              return { threads, instructions };
+            }
+            return { threads };
+          }
+          const readResult = runtime.conversationService.readMessages(
+            projectId,
+            {
+              scopeType: args.scopeType,
+              scopeId: args.scopeId,
+              conversationId: args.conversationId,
+              limit: args.limit,
+              offset: args.offset,
+            },
+          );
           if (args.includeInstructions === true) {
+            if (readResult.conversation === null) {
+              return { ...readResult, instructions: [] };
+            }
             const instructions = runtime.conversationService.listInstructions(
               projectId,
               {
+                conversationId: readResult.conversation.id,
                 states: args.instructionStates,
                 limit: args.limit ?? 100,
               },
             );
-            return { threads, instructions };
+            return { ...readResult, instructions };
           }
-          return { threads };
-        }
-        const readResult = runtime.conversationService.readMessages(projectId, {
-          scopeType: args.scopeType,
-          scopeId: args.scopeId,
-          conversationId: args.conversationId,
-          limit: args.limit,
-          offset: args.offset,
-        });
-        if (args.includeInstructions === true) {
-          if (readResult.conversation === null) {
-            return { ...readResult, instructions: [] };
-          }
-          const instructions = runtime.conversationService.listInstructions(
-            projectId,
-            {
-              conversationId: readResult.conversation.id,
-              states: args.instructionStates,
-              limit: args.limit ?? 100,
-            },
-          );
-          return { ...readResult, instructions };
-        }
-        return readResult;
-      }),
+          return readResult;
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 
   server.registerTool(
@@ -1417,19 +1682,26 @@ export function registerModelTools(
         projectId: z.string().min(1).optional(),
         instructionId: z.string().min(1),
         sessionId: z.string().min(1).optional(),
+        format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
-      runToolSafely(async () => {
-        const projectId = resolveProjectId(runtime, args.projectId);
-        const instruction =
-          await runtime.conversationService.acknowledgeInstruction(projectId, {
-            instructionId: args.instructionId,
-            sessionId: args.sessionId,
-            actor: agentIdFromExtra(extra),
-          });
-        return { instruction };
-      }),
+      runToolSafely(
+        async () => {
+          const projectId = resolveProjectId(runtime, args.projectId);
+          const instruction =
+            await runtime.conversationService.acknowledgeInstruction(
+              projectId,
+              {
+                instructionId: args.instructionId,
+                sessionId: args.sessionId,
+                actor: agentIdFromExtra(extra),
+              },
+            );
+          return { instruction };
+        },
+        { format: resolveFormat(args.format) },
+      ),
   );
 }

@@ -10,6 +10,7 @@ import {
 } from "../../src/server/mcp/runtime.js";
 import { AppShell } from "../../src/ui/app/AppShell";
 import {
+  enrichUiToolArgs,
   parseEnvelope,
   type McpToolCaller,
   type ToolCallEnvelope,
@@ -57,7 +58,10 @@ describe("Acceptance #10 — End-to-End Memory Governance & Chat Recovery via Re
         name: string,
         args: Record<string, unknown> = {},
       ): Promise<TResult> {
-        const result = await sdkClient.callTool({ name, arguments: args });
+        const result = await sdkClient.callTool({
+          name,
+          arguments: enrichUiToolArgs(name, args),
+        });
         return parseEnvelope<TResult>(result as ToolCallEnvelope);
       },
     };

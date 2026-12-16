@@ -26,7 +26,7 @@ For the full parameter reference of all **25 V2 model-accessible MCP tools**, th
 
 SQLite state does **not** enter your prompt automatically. You pull bounded, traceable context on demand by calling `session_start` (for tracked execution) or `project_get_context` (for read-only orientation).
 
-When called, `ContextAssembler` packs a **`ContextSnapshot`** within `tokenBudget` (default `6000` tokens) using a **strict deterministic priority order**:
+When called, `ContextAssembler` packs a flat **`ContextSnapshot v2`** within `tokenBudget` (default `project.settings.defaultTokenBudget` = `6000` tokens, strictly bounded `<= 8 KB` inline in compact TOON format by default) using a **strict deterministic priority order**:
 
 1. **`project_instructions`** — Project identity, description, key prefix, and `workspacePath`.
 2. **`session_checkpoint`** — Latest resumable `SessionCheckpoint` (`objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, `nextAction`) **plus its `freshness` verdict and `stalenessReasons`**.
@@ -58,14 +58,15 @@ Use the right entity for the right kind of information so the Board, Memory, and
 
 ## 3. End-to-End Autonomous Execution Cycle
 
-### Phase 1: Orient & Triage Freshness
+### Phase 1: Orient & Triage Freshness (Frugal-First Rule)
 
 1. If `projectId` is unknown, call `project_list` (or `project_open` to inspect active workflow columns and exact `columnId` values — **never guess a `columnId`**).
 2. For tracked work, call `session_start({ projectId, taskId?, resumeSessionId? })`. For read-only orientation, call `project_get_context`.
-3. If acting on a prompt dispatched from the Kanban Chat UI, call `instruction_acknowledge({ projectId, instructionId, sessionId })` immediately.
-4. **Inspect the returned `ContextSnapshot`:**
-   - Read `project_memory` (`approved`/`verified`) as binding project context before writing code.
-   - Check `availableCounts`: if relevant themes or tasks exist beyond the snapshot budget, run targeted `memory_query` / `task_search`.
+3. **Frugal Orientation Rule (`<= 2` calls on resume):** Do **not** launch a blind cascade of `task_search` + `idea_search` + `timeline_query` + `memory_query` on session start when `ContextSnapshot v2` already covers the active checkpoint, focused task, approved memory, and active tasks. Only drill down selectively when `availableCounts` or `truncated: true` shows specific missing context — and keep default `detail: "index"` before fetching single full records via `task_get` or `memory_query({ entryId })`.
+4. If acting on a prompt dispatched from the Kanban Chat UI, call `instruction_acknowledge({ projectId, instructionId, sessionId })` immediately.
+5. **Inspect the returned `ContextSnapshot v2`:**
+   - Read `memory` (`approved`/`verified`) as binding project context before writing code.
+   - Check `availableCounts`: if relevant themes or tasks exist beyond the snapshot budget, run targeted `memory_query` / `task_search` (`detail: "index"` by default).
    - **Handle checkpoint `freshness`:**
      - `fresh` → resume directly from `nextAction` without repeating `completedWork`.
      - `stale` → read `stalenessReasons` (e.g., Git HEAD moved or referenced memory changed) and re-verify the affected files/rules before continuing.
@@ -106,4 +107,5 @@ Before concluding, pausing, or switching tasks:
 - **Do not create tasks for vague future ideas** — use `Idea` until the scope is ready for `idea_promote`.
 - **Do not guess `columnId` values or invent a competing task status** — always inspect columns and rely strictly on `WorkflowColumn.role`.
 - **Do not attempt terminal human-only actions** — never move tasks to `done`, never overwrite `approved` memory, and never call any of the 12 `["app"]`-only `ui_*` tools.
+- **Do not run blind orientation cascades** — never call `task_search`, `idea_search`, `timeline_query`, and `memory_query` all at once when `session_start` / `project_get_context` already covers your context. Keep `detail: "index"` and default TOON output unless full bodies are specifically needed.
 - **Do not touch Kanban tools on trivial unrelated questions** — keep project data clean and high-signal.

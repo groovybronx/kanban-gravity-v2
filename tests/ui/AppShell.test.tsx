@@ -10,6 +10,7 @@ import { createKanbanMcpServer } from "../../src/server/mcp/createMcpServer.js";
 import { createKanbanServerRuntime } from "../../src/server/mcp/runtime.js";
 import { AppShell } from "../../src/ui/app/AppShell";
 import {
+  enrichUiToolArgs,
   parseEnvelope,
   type McpToolCaller,
   type ProjectSummary,
@@ -220,7 +221,7 @@ describe("AppShell", () => {
         ): Promise<TResult> => {
           const result = await sdkClient.callTool({
             name,
-            arguments: args ?? {},
+            arguments: enrichUiToolArgs(name, args ?? {}),
           });
           return parseEnvelope<TResult>(result as ToolCallEnvelope);
         },

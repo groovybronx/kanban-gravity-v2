@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { decode as decodeToon } from "@toon-format/toon";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { createKanbanMcpServer } from "../../src/server/mcp/createMcpServer.js";
@@ -104,7 +105,11 @@ function parsePayload<T>(result: unknown): T {
   if (!text) {
     throw new Error("Expected JSON text payload in MCP tool response");
   }
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return decodeToon(text) as T;
+  }
 }
 
 function parseErrorCode(result: unknown): string | undefined {

@@ -130,15 +130,72 @@ function extractProjectIdFromResult(envelope: ToolCallEnvelope): string | null {
   if (envelope.isError) return null;
   try {
     const parsed = parseEnvelope<unknown>(envelope);
-    if (!isRecord(parsed)) return null;
-    if (isRecord(parsed.project) && typeof parsed.project.id === "string") {
+    if (
+      isRecord(parsed) &&
+      isRecord(parsed.project) &&
+      typeof parsed.project.id === "string"
+    ) {
       const id = parsed.project.id.trim();
-      return id.length > 0 ? id : null;
+      if (id.length > 0) return id;
     }
   } catch {
-    return null;
+    // Fall through to TOON text fallback below.
+  }
+
+  // When an agent invokes `project_open` with default TOON output, extract `prj_*`
+  // from the serialized text so the launched UI still focuses the target project.
+  const textPart = envelope.content?.find(
+    (c) => c.type === "text" && typeof c.text === "string",
+  );
+  if (textPart?.text) {
+    const match = /\bid:\s*(prj_[A-Za-z0-9_-]+)/.exec(textPart.text);
+    if (match?.[1]) {
+      return match[1];
+    }
   }
   return null;
+}
+
+const UI_AUDITED_SHARED_TOOLS = new Set<string>([
+  "task_create",
+  "task_update",
+  "task_move",
+  "idea_capture",
+  "idea_update",
+  "idea_promote",
+]);
+
+const UI_FULL_DETAIL_TOOLS = new Set<string>([
+  "task_search",
+  "idea_search",
+  "timeline_query",
+]);
+
+/**
+ * Enriches React UI tool arguments for shared ["model", "app"] tools:
+ * - Forces pure JSON output (`format: "json"`) so the UI never parses TOON.
+ * - Requests `detail: "full"` on search tools when omitted by UI views.
+ * - Tags shared mutation tools with audit-only `callerOrigin: "human_ui"`.
+ */
+export function enrichUiToolArgs(
+  name: string,
+  args: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const isSharedModelTool = !name.startsWith("ui_");
+  const effectiveArgs: Record<string, unknown> = { ...args };
+  if (isSharedModelTool && effectiveArgs["format"] === undefined) {
+    effectiveArgs["format"] = "json";
+  }
+  if (UI_FULL_DETAIL_TOOLS.has(name) && effectiveArgs["detail"] === undefined) {
+    effectiveArgs["detail"] = "full";
+  }
+  if (
+    UI_AUDITED_SHARED_TOOLS.has(name) &&
+    effectiveArgs["callerOrigin"] === undefined
+  ) {
+    effectiveArgs["callerOrigin"] = "human_ui";
+  }
+  return effectiveArgs;
 }
 
 export class ExtAppsMcpClient implements McpToolCaller {
@@ -214,25 +271,12 @@ export class ExtAppsMcpClient implements McpToolCaller {
     return caps.message ? "aux_pane" : "global";
   }
 
-  private static readonly UI_AUDITED_SHARED_TOOLS = new Set<string>([
-    "task_create",
-    "task_update",
-    "task_move",
-    "idea_capture",
-    "idea_update",
-    "idea_promote",
-  ]);
-
   async callTool<TResult>(
     name: string,
     args: Record<string, unknown> = {},
   ): Promise<TResult> {
     await this.ensureConnected();
-    const effectiveArgs =
-      ExtAppsMcpClient.UI_AUDITED_SHARED_TOOLS.has(name) &&
-      args["callerOrigin"] === undefined
-        ? { ...args, callerOrigin: "human_ui" }
-        : args;
+    const effectiveArgs = enrichUiToolArgs(name, args);
     const result = await this.app.callServerTool({
       name,
       arguments: effectiveArgs,
