@@ -1,4 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
+import { decode as decodeToon } from "@toon-format/toon";
 import { KANBAN_GRAVITY_VERSION } from "../../shared/version.js";
 
 export interface KanbanUiErrorData {
@@ -126,34 +127,62 @@ function extractProjectIdFromArgs(args: unknown): string | null {
   return null;
 }
 
+function readProjectIdFromPayload(payload: unknown): string | null {
+  if (
+    isRecord(payload) &&
+    isRecord(payload.project) &&
+    typeof payload.project.id === "string"
+  ) {
+    const id = payload.project.id.trim();
+    return id.length > 0 ? id : null;
+  }
+  return null;
+}
+
 function extractProjectIdFromResult(envelope: ToolCallEnvelope): string | null {
   if (envelope.isError) return null;
-  try {
-    const parsed = parseEnvelope<unknown>(envelope);
-    if (
-      isRecord(parsed) &&
-      isRecord(parsed.project) &&
-      typeof parsed.project.id === "string"
-    ) {
-      const id = parsed.project.id.trim();
-      if (id.length > 0) return id;
-    }
-  } catch {
-    // Fall through to TOON text fallback below.
+  if (envelope.structuredContent !== undefined) {
+    return readProjectIdFromPayload(envelope.structuredContent);
   }
 
-  // When an agent invokes `project_open` with default TOON output, extract `prj_*`
-  // from the serialized text so the launched UI still focuses the target project.
   const textPart = envelope.content?.find(
     (c) => c.type === "text" && typeof c.text === "string",
   );
-  if (textPart?.text) {
-    const match = /\bid:\s*(prj_[A-Za-z0-9_-]+)/.exec(textPart.text);
-    if (match?.[1]) {
-      return match[1];
+  if (!textPart?.text) {
+    return null;
+  }
+
+  const trimmed = textPart.text.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsedJson: unknown = JSON.parse(trimmed);
+      return readProjectIdFromPayload(parsedJson);
+    } catch (jsonErr: unknown) {
+      const message =
+        jsonErr instanceof Error ? jsonErr.message : String(jsonErr);
+      console.warn(
+        `[KanbanUiClient] Failed to parse JSON tool result for initial project focus: ${message}`,
+      );
+      return null;
     }
   }
-  return null;
+
+  // Agent-initiated `project_open` calls serialize as TOON by default.
+  try {
+    const decodedToon: unknown = decodeToon(trimmed);
+    return readProjectIdFromPayload(decodedToon);
+  } catch (toonErr: unknown) {
+    const message =
+      toonErr instanceof Error ? toonErr.message : String(toonErr);
+    console.warn(
+      `[KanbanUiClient] Failed to decode TOON tool result for initial project focus: ${message}`,
+    );
+    return null;
+  }
 }
 
 const UI_AUDITED_SHARED_TOOLS = new Set<string>([

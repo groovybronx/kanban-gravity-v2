@@ -1,7 +1,9 @@
-import type {
-  ContextAvailableCounts,
-  MemoryEntry,
-  Task,
+import {
+  extractPayloadFacets,
+  type ContextAvailableCounts,
+  type JsonValue,
+  type MemoryEntry,
+  type Task,
 } from "../../shared/schemas/index.js";
 import type { AssembledContextBundle } from "../services/ContextAssembler.js";
 import { type McpOutputFormat, serializeToolPayload } from "./toolHelpers.js";
@@ -72,11 +74,28 @@ export function stripEmptyFields<T>(value: T): T {
   return out as T;
 }
 
-function parseSerializedRecord(raw: string): Record<string, unknown> | null {
+function parseSerializedRecord(
+  raw: string,
+  meta: {
+    readonly section: string;
+    readonly entityType: string;
+    readonly entityId: string;
+  },
+): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    return isPlainRecord(parsed) ? parsed : null;
-  } catch {
+    if (!isPlainRecord(parsed)) {
+      console.error(
+        `[ContextSnapshotV2] Expected JSON object in serializedContent for ${meta.section} (${meta.entityType}:${meta.entityId}).`,
+      );
+      return null;
+    }
+    return parsed;
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(
+      `[ContextSnapshotV2] Failed to parse serializedContent for ${meta.section} (${meta.entityType}:${meta.entityId}): ${message}`,
+    );
     return null;
   }
 }
@@ -88,19 +107,31 @@ function compactMemoryForContext(
   if (!compactPayloadOnly) {
     return stripEmptyFields(entry);
   }
+  const themeId = typeof entry.themeId === "string" ? entry.themeId : "";
   const payload = isPlainRecord(entry.payload) ? entry.payload : null;
-  const summaryCandidate =
-    payload && typeof payload.decision === "string"
-      ? payload.decision
-      : payload && typeof payload.summary === "string"
-        ? payload.summary
-        : payload && typeof payload.rule === "string"
-          ? payload.rule
-          : payload && typeof payload.goal === "string"
-            ? payload.goal
-            : payload && typeof payload.resolution === "string"
-              ? payload.resolution
-              : undefined;
+  let summaryCandidate: string | undefined;
+  if (payload !== null) {
+    const facets = extractPayloadFacets(
+      themeId,
+      payload as Record<string, JsonValue>,
+    );
+    if (facets.oneLineSummary.length > 0) {
+      summaryCandidate = facets.oneLineSummary;
+    } else {
+      const fallbackFields = [
+        payload.statement,
+        payload.standard,
+        payload.ruleStatement,
+        payload.decision,
+        payload.summary,
+        payload.goal,
+        payload.resolution,
+      ];
+      summaryCandidate = fallbackFields.find(
+        (v): v is string => typeof v === "string" && v.trim().length > 0,
+      );
+    }
+  }
   return stripEmptyFields({
     id: entry.id,
     themeId: entry.themeId,
@@ -152,10 +183,16 @@ export function buildFlatContextSnapshotV2(params: {
   let focusedTask: Record<string, unknown> | undefined;
   const rawMemory: Record<string, unknown>[] = [];
   const activeTasks: Record<string, unknown>[] = [];
+  let truncated = params.bundle.truncated;
 
   for (const item of params.bundle.items) {
-    const parsed = parseSerializedRecord(item.serializedContent);
+    const parsed = parseSerializedRecord(item.serializedContent, {
+      section: item.section,
+      entityType: item.entityType,
+      entityId: item.entityId,
+    });
     if (parsed === null) {
+      truncated = true;
       continue;
     }
     const cleaned = stripEmptyFields(parsed);
@@ -185,13 +222,12 @@ export function buildFlatContextSnapshotV2(params: {
   let memory: Record<string, unknown>[] = rawMemory.map((entry) =>
     compactMemoryForContext(entry, false),
   );
-  let truncated = params.bundle.truncated;
-  const cleanedPending =
+  const cleanedPending: Record<string, unknown>[] =
     params.pendingInstructions && params.pendingInstructions.length > 0
       ? params.pendingInstructions
           .filter(isPlainRecord)
           .map((item) => stripEmptyFields(item))
-      : undefined;
+      : [];
 
   const assemble = (): FlatContextSnapshotV2 => ({
     snapshotId: params.snapshotId,
@@ -212,7 +248,7 @@ export function buildFlatContextSnapshotV2(params: {
     tokenEstimate: params.bundle.tokenEstimate,
     tokenBudget: params.bundle.tokenBudget,
     truncated,
-    ...(cleanedPending !== undefined && cleanedPending.length > 0
+    ...(cleanedPending.length > 0
       ? { pendingInstructions: cleanedPending }
       : {}),
   });
@@ -233,8 +269,10 @@ export function buildFlatContextSnapshotV2(params: {
   }
 
   // Stage 1: Compact memory payloads to concise summaries before dropping entries.
+  // Always mark truncated=true so callers know full memory payloads were compacted.
   if (memory.length > 0) {
     memory = rawMemory.map((entry) => compactMemoryForContext(entry, true));
+    truncated = true;
     current = assemble();
     if (measureBytes(current) <= maxBytes) {
       return current;
@@ -253,6 +291,31 @@ export function buildFlatContextSnapshotV2(params: {
     memory.pop();
     truncated = true;
     current = assemble();
+  }
+
+  // Stage 4: Bound only long historical lists (pendingInstructions and
+  // checkpoint.recentActions) without ever slicing focusedTask.acceptanceCriteria
+  // or checkpoint.nextAction/decisions/blockers.
+  while (cleanedPending.length > 0 && measureBytes(current) > maxBytes) {
+    cleanedPending.pop();
+    truncated = true;
+    current = assemble();
+  }
+
+  if (checkpoint !== undefined && Array.isArray(checkpoint.recentActions)) {
+    const actions = [...(checkpoint.recentActions as unknown[])];
+    while (actions.length > 0 && measureBytes(current) > maxBytes) {
+      actions.pop();
+      if (actions.length > 0) {
+        checkpoint = { ...checkpoint, recentActions: actions };
+      } else {
+        const rest: Record<string, unknown> = { ...checkpoint };
+        delete rest.recentActions;
+        checkpoint = rest;
+      }
+      truncated = true;
+      current = assemble();
+    }
   }
 
   return current;
@@ -304,8 +367,10 @@ export function projectFlatMemoryEntryItem(item: {
   return stripEmptyFields({
     id: item.entry.id,
     themeId: item.entry.themeId,
+    schemaVersion: item.entry.schemaVersion,
     canonicalKey: item.entry.canonicalKey,
     title: item.entry.title,
+    oneLineSummary: item.oneLineSummary,
     status: item.entry.status,
     reliability: item.entry.reliability,
     currentRevision: item.entry.currentRevision,
@@ -320,6 +385,9 @@ export function projectFlatMemoryEntryItem(item: {
     approvedBy: item.entry.approvedBy,
     approvedAt: item.entry.approvedAt,
     supersededById: item.entry.supersededById,
+    createdBy: item.entry.createdBy,
+    updatedBy: item.entry.updatedBy,
+    createdAt: item.entry.createdAt,
     updatedAt: item.entry.updatedAt,
   });
 }

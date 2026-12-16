@@ -5,8 +5,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { decode as decodeToon } from "@toon-format/toon";
-import { afterEach, describe, expect, it } from "vitest";
-import { MAX_INLINE_CONTEXT_BYTES } from "../../src/server/mcp/contextProjection.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildFlatContextSnapshotV2,
+  MAX_INLINE_CONTEXT_BYTES,
+} from "../../src/server/mcp/contextProjection.js";
+import type { AssembledContextBundle } from "../../src/server/services/ContextAssembler.js";
 import { createKanbanMcpServer } from "../../src/server/mcp/createMcpServer.js";
 import {
   createKanbanServerRuntime,
@@ -504,5 +508,259 @@ describe("Lot 2 — Token & MCP v2 Optimization (KBG-16..KBG-20)", () => {
     expect(bytes1).toBeLessThanOrEqual(MAX_INLINE_CONTEXT_BYTES);
     expect(bytes2).toBeLessThanOrEqual(MAX_INLINE_CONTEXT_BYTES);
     expect(totalTokens).toBeLessThan(10_000);
+  });
+
+  it("KBG-21: Stage 1 compaction covers all 7 themes and sets truncated=true; corrupt JSON logs error; Stage 4 bounds only historical lists", () => {
+    const sevenThemes = [
+      {
+        themeId: "architecture",
+        payload: {
+          component: "mcp",
+          decision: "Use TOON by default for model tools",
+        },
+        expectedSnippet: "Use TOON by default",
+      },
+      {
+        themeId: "domain_rule",
+        payload: {
+          ruleName: "single-stage",
+          ruleStatement: "Task.columnId is the sole stage authority",
+        },
+        expectedSnippet: "sole stage authority",
+      },
+      {
+        themeId: "convention",
+        payload: {
+          area: "typescript",
+          standard: "Zero any allowed in strict TypeScript",
+        },
+        expectedSnippet: "Zero any allowed",
+      },
+      {
+        themeId: "requirement",
+        payload: {
+          capability: "compact-search",
+          goal: "Keep cold resume under 10k tokens",
+        },
+        expectedSnippet: "under 10k tokens",
+      },
+      {
+        themeId: "constraint",
+        payload: {
+          category: "runtime",
+          statement: "Must stay strictly <= 8192 bytes inline",
+        },
+        expectedSnippet: "8192 bytes inline",
+      },
+      {
+        themeId: "reference",
+        payload: {
+          topic: "cli",
+          summary: "Build bundles with npm run build",
+        },
+        expectedSnippet: "npm run build",
+      },
+      {
+        themeId: "troubleshooting",
+        payload: {
+          symptomKey: "stale-cp",
+          resolution: "Carry over omitted fields in session_end",
+        },
+        expectedSnippet: "Carry over omitted fields",
+      },
+    ] as const;
+
+    const memoryBundle: AssembledContextBundle = {
+      projectId: "prj_kbg21",
+      triggerType: "context_request",
+      estimatorContract: "utf8_bytes_div_4_ceil",
+      tokenBudget: 6000,
+      tokenEstimate: 1200,
+      truncated: false,
+      omittedCount: 0,
+      availableCounts: {
+        activeTasks: 1,
+        memoryEntriesByTheme: { architecture: 1 },
+        checkpoints: 1,
+        totalMemoryEntries: 7,
+      },
+      items: sevenThemes.map((t, idx) => ({
+        entityType: "memory" as const,
+        entityId: `mem_${idx}`,
+        revisionNumber: 1,
+        contentHash: "h",
+        section: "project_memory",
+        tokens: 100,
+        serializedContent: JSON.stringify({
+          id: `mem_${idx}`,
+          themeId: t.themeId,
+          title: `Title ${t.themeId}`,
+          reliability: "approved",
+          payload: {
+            ...t.payload,
+            extraPadding: "X".repeat(300),
+          },
+        }),
+      })),
+    };
+
+    // Budget forces Stage 1 compaction (full payloads > 1800B, compacted summaries < 1800B)
+    const compacted = buildFlatContextSnapshotV2({
+      snapshotId: "ctx_stage1",
+      bundle: memoryBundle,
+      format: "toon",
+      maxBytes: 1800,
+    });
+    expect(compacted.truncated).toBe(true);
+    expect(compacted.memory).toHaveLength(7);
+    for (let i = 0; i < sevenThemes.length; i += 1) {
+      const summary = compacted.memory?.[i]?.["summary"];
+      expect(typeof summary).toBe("string");
+      expect(summary).toContain(sevenThemes[i]!.expectedSnippet);
+    }
+
+    // Corrupt serializedContent must log explicitly and mark truncated=true (no silent drop)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const corruptBundle: AssembledContextBundle = {
+        ...memoryBundle,
+        items: [
+          {
+            entityType: "memory",
+            entityId: "mem_corrupt",
+            contentHash: "h",
+            section: "project_memory",
+            tokens: 10,
+            serializedContent: "{invalid-json",
+          },
+        ],
+      };
+      const corruptSnapshot = buildFlatContextSnapshotV2({
+        snapshotId: "ctx_corrupt",
+        bundle: corruptBundle,
+        format: "toon",
+      });
+      expect(corruptSnapshot.truncated).toBe(true);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
+
+    // Stage 4 bounds pendingInstructions and checkpoint.recentActions without touching
+    // focusedTask.acceptanceCriteria or checkpoint.nextAction/decisions/blockers
+    const stage4Bundle: AssembledContextBundle = {
+      ...memoryBundle,
+      items: [
+        {
+          entityType: "checkpoint",
+          entityId: "cp_1",
+          contentHash: "h",
+          section: "session_checkpoint",
+          tokens: 200,
+          serializedContent: JSON.stringify({
+            id: "cp_1",
+            objective: "Keep critical fields intact",
+            currentState: "Testing Stage 4",
+            nextAction: "PRESERVED_NEXT_ACTION",
+            decisions: [{ summary: "PRESERVED_DECISION" }],
+            blockers: ["PRESERVED_BLOCKER"],
+            recentActions: Array.from({ length: 20 }, (_, i) => ({
+              action: `Historical step #${i} ` + "Z".repeat(80),
+            })),
+          }),
+        },
+        {
+          entityType: "task",
+          entityId: "KBG-21",
+          contentHash: "h",
+          section: "focused_task",
+          tokens: 100,
+          serializedContent: JSON.stringify({
+            id: "KBG-21",
+            title: "Focused task",
+            acceptanceCriteria: "PRESERVED_ACCEPTANCE_CRITERIA",
+            stageRole: "active",
+            priority: "high",
+          }),
+        },
+      ],
+    };
+    const stage4Pending = Array.from({ length: 15 }, (_, i) => ({
+      id: `inst_${i}`,
+      content: `Pending instruction #${i} ` + "P".repeat(80),
+    }));
+    const stage4 = buildFlatContextSnapshotV2({
+      snapshotId: "ctx_stage4",
+      bundle: stage4Bundle,
+      pendingInstructions: stage4Pending,
+      format: "toon",
+      maxBytes: 900,
+    });
+    expect(stage4.truncated).toBe(true);
+    expect(stage4.focusedTask?.["acceptanceCriteria"]).toBe(
+      "PRESERVED_ACCEPTANCE_CRITERIA",
+    );
+    expect(stage4.checkpoint?.["nextAction"]).toBe("PRESERVED_NEXT_ACTION");
+    expect(stage4.checkpoint?.["decisions"]).toEqual([
+      { summary: "PRESERVED_DECISION" },
+    ]);
+    expect(stage4.checkpoint?.["blockers"]).toEqual(["PRESERVED_BLOCKER"]);
+    expect(stage4.pendingInstructions?.length ?? 0).toBeLessThan(
+      stage4Pending.length,
+    );
+  });
+
+  it("KBG-22: preserves lossless memory_query(entryId) metadata and applies safe default limit=50 on index searches", async () => {
+    const h = await createHarness();
+    const { projectId, sampleMemoryId } = await seedKabanVibetestScaleProject(
+      h.runtime,
+    );
+
+    // 1. memory_query(entryId) preserves non-duplicated metadata fields
+    const directRes = (await h.client.callTool({
+      name: "memory_query",
+      arguments: { projectId, entryId: sampleMemoryId },
+    })) as CallToolResult;
+    const directDecoded = decodeToon(getText(directRes)) as {
+      readonly items: ReadonlyArray<Record<string, unknown>>;
+    };
+    const item = directDecoded.items[0]!;
+    expect(item["id"]).toBe(sampleMemoryId);
+    expect(item["entry"]).toBeUndefined();
+    expect(item["schemaVersion"]).toBe(1);
+    expect(typeof item["oneLineSummary"]).toBe("string");
+    expect(typeof item["createdAt"]).toBe("string");
+    expect(typeof item["createdBy"]).toBe("string");
+    expect(typeof item["updatedBy"]).toBe("string");
+
+    // 2. Seed 30 more tasks (total = 60) and confirm default index search caps at 50 while reporting total=60
+    for (let i = 31; i <= 60; i += 1) {
+      await h.runtime.taskService.createTask(projectId, {
+        title: `[QA-${i}] Overflow pagination task #${i}`,
+        priority: "medium",
+      });
+    }
+    const pagedRes = (await h.client.callTool({
+      name: "task_search",
+      arguments: { projectId },
+    })) as CallToolResult;
+    const paged = decodeToon(getText(pagedRes)) as {
+      readonly total: number;
+      readonly tasks: ReadonlyArray<Record<string, unknown>>;
+    };
+    expect(paged.total).toBe(60);
+    expect(paged.tasks).toHaveLength(50);
+
+    // Full mode (used by UI) still returns all 60 when limit is omitted
+    const fullRes = (await h.client.callTool({
+      name: "task_search",
+      arguments: { projectId, detail: "full", format: "json" },
+    })) as CallToolResult;
+    const full = JSON.parse(getText(fullRes)) as {
+      readonly total: number;
+      readonly tasks: ReadonlyArray<Record<string, unknown>>;
+    };
+    expect(full.total).toBe(60);
+    expect(full.tasks).toHaveLength(60);
   });
 });

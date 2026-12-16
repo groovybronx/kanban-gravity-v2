@@ -42,3 +42,11 @@ All pre-PR quality gates passed cleanly:
 - `npm test` — **PASS** (full Vitest suite including `tests/mcp/lot2TokenOptimization.test.ts`, existing MCP acceptance suites decoding TOON round-trips, UI suites using `enrichUiToolArgs`, and FTS5 benchmark)
 - `npm run build` — **PASS** (`plugin/dist/ui/index.html`, `plugin/dist/kanban-server.mjs` with bundled `@toon-format/toon`, `plugin/dist/kanban-mcp.mjs`)
 - `npm run validate:plugin` — **PASS** (`agy plugin validate --strict ./plugin`)
+
+---
+
+## 4. PR #35 Qodo Review Follow-Up (`KBG-21`, `KBG-22`, `KBG-23`)
+
+- **`KBG-21` (`src/server/mcp/contextProjection.ts`):** `compactMemoryForContext` now reuses `extractPayloadFacets(themeId, payload).oneLineSummary` across all 7 built-in themes (preserving `statement`, `standard`, and `ruleStatement`), Stage 1 compaction always sets `truncated = true`, `parseSerializedRecord` logs corrupt JSON errors via `console.error` and sets `truncated = true` (no silent drops), and Stage 4 bounds only long historical lists (`pendingInstructions`, `checkpoint.recentActions`) without slicing `focusedTask.acceptanceCriteria` or `checkpoint.nextAction`/`decisions`/`blockers`.
+- **`KBG-22` (`src/server/mcp/contextProjection.ts`, `src/server/mcp/registerModelTools.ts`):** `projectFlatMemoryEntryItem` preserves non-duplicated metadata (`createdAt`, `createdBy`, `updatedBy`, `schemaVersion`, `oneLineSummary`) so `memory_query({ entryId })` stays lossless; `task_search`, `idea_search`, and `timeline_query` apply a safe default pagination limit (`50`) in `detail: "index"` mode while preserving `total` / `nextCursor`.
+- **`KBG-23` (`src/ui/services/mcpClient.ts`, `ROADMAP.md`, `PRD.md`):** `extractProjectIdFromResult` now uses explicit JSON or `@toon-format/toon` `decode()` (supporting custom non-`prj_` project IDs with explicit `console.warn` on malformed payloads), `ROADMAP.md` metrics are aligned to `8,002 B` / `3,670` tokens, and `PRD.md` §6 documents the MCP v2 dual-format & `ContextSnapshot v2` contract.

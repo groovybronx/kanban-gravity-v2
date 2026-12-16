@@ -41,6 +41,7 @@ const MODEL_AND_APP_VISIBILITY = {
 };
 
 const AuditCallerOriginSchema = z.enum(["agent", "human_ui"]).optional();
+const DEFAULT_INDEX_SEARCH_LIMIT = 50;
 const SearchDetailSchema = z
   .enum(["index", "full"])
   .optional()
@@ -666,6 +667,9 @@ export function registerModelTools(
         () => {
           const projectId = resolveProjectId(runtime, args.projectId);
           const detail = args.detail ?? "index";
+          const effectiveLimit =
+            args.limit ??
+            (detail === "index" ? DEFAULT_INDEX_SEARCH_LIMIT : undefined);
           const result = runtime.taskService.searchTasks(projectId, {
             query: args.query,
             columnId: args.columnId,
@@ -675,7 +679,7 @@ export function registerModelTools(
             tag: args.tag,
             assignee: args.assignee,
             includeArchived: args.includeArchived,
-            limit: args.limit,
+            limit: effectiveLimit,
             offset: args.offset,
           });
           if (detail === "full") {
@@ -873,13 +877,16 @@ export function registerModelTools(
         () => {
           const projectId = resolveProjectId(runtime, args.projectId);
           const detail = args.detail ?? "index";
+          const effectiveLimit =
+            args.limit ??
+            (detail === "index" ? DEFAULT_INDEX_SEARCH_LIMIT : undefined);
           const result = runtime.ideaService.searchIdeas(projectId, {
             query: args.query,
             status: args.status,
             tag: args.tag,
             pinnedOnly: args.pinnedOnly,
             includeArchived: args.includeArchived,
-            limit: args.limit,
+            limit: effectiveLimit,
             offset: args.offset,
           });
           if (detail === "full") {
@@ -1221,9 +1228,12 @@ export function registerModelTools(
         () => {
           const projectId = resolveProjectId(runtime, args.projectId);
           const detail = args.detail ?? "index";
+          const effectiveLimit =
+            args.limit ??
+            (detail === "index" ? DEFAULT_INDEX_SEARCH_LIMIT : undefined);
           const rawPage = (() => {
             if (args.search !== undefined) {
-              const pageLimit = args.limit ?? 50;
+              const pageLimit = effectiveLimit ?? 50;
               const pageOffset =
                 args.cursor !== undefined ? 0 : (args.offset ?? 0);
               const fetchCap = Math.min(1000, pageOffset + pageLimit + 200);
@@ -1295,7 +1305,7 @@ export function registerModelTools(
               actorType: args.actorType,
               entityType: args.entityType,
               entityId: args.entityId,
-              limit: args.limit,
+              limit: effectiveLimit,
               offset: args.offset,
               cursor: args.cursor,
             });

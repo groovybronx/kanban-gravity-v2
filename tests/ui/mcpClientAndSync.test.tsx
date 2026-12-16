@@ -1,4 +1,5 @@
 import type { App } from "@modelcontextprotocol/ext-apps";
+import { encode as encodeToon } from "@toon-format/toon";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useProjectSync } from "../../src/ui/hooks/useProjectSync";
@@ -150,6 +151,20 @@ describe("ExtAppsMcpClient", () => {
     fakeApp.ontoolinput?.({ arguments: { projectId: "proj-b" } });
     expect(client.getInitialProjectId()).toBe("proj-b");
     expect(received).toEqual(["proj-b"]);
+
+    // KBG-23: agent-initiated project_open serialized in TOON with a custom non-prj_ ID
+    fakeApp.ontoolresult?.({
+      content: [
+        {
+          type: "text",
+          text: encodeToon({
+            project: { id: "custom-workspace-42", name: "Custom Workspace" },
+          }),
+        },
+      ],
+    });
+    expect(client.getInitialProjectId()).toBe("custom-workspace-42");
+    expect(received).toEqual(["proj-b", "custom-workspace-42"]);
 
     unsubscribe();
   });
