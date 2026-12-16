@@ -45,6 +45,7 @@ AI coding agents increasingly execute multi-step software engineering work acros
 - **Agent Autonomy:** Agents read project context, execute tasks, update progress and checklists, capture ideas, enrich/correct project memory, record significant timeline events, save checkpoints, identify blockers, and prepare next safe actions.
 - **Human Control:** Humans retain exclusive authority over strategic priorities, scope changes, high-impact architectural/rule approvals, resolving memory contradictions, approving completed runs, closing tasks (`Done`), and executing sensitive/destructive host operations.
 - **Compounding Utility:** As work accumulates, retrieval remains fast and focused because historical records stay indexed in SQLite/FTS5 and bounded by relevance rather than silently truncated or dumped wholesale.
+- **Packaged Agent Cognitive Layer:** Because consuming agents never read the development repository's `PRD.md` or `docs/specs/`, the shipped plugin rules ([plugin/rules/AGENTS.md](./plugin/rules/AGENTS.md)) and skill ([plugin/skills/kanban-gravity-v2/SKILL.md](./plugin/skills/kanban-gravity-v2/SKILL.md)) must explicitly transmit the compounding context loop, `ContextAssembler`'s deterministic priority order (`project_instructions` → `session_checkpoint` + `freshness` → `focused_task` → `approved`/`verified` `project_memory` → `active_tasks`, plus `availableCounts`), the entity decision matrix (`Idea` vs. `Task` vs. `Memory` vs. `SessionCheckpoint` vs. `TimelineEvent` vs. `Conversation`), and non-negotiable HITL boundaries.
 
 ---
 
