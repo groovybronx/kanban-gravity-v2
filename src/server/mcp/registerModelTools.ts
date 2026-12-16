@@ -605,7 +605,7 @@ export function registerModelTools(
           const cols = runtime.workflowService.listColumns(projectId);
           const targetCol = cols.find((c) => c.id === args.targetColumnId);
 
-          if (targetCol?.role === "done") {
+          if (targetCol?.role === "done" || before.stageRole === "done") {
             runtime.authorizationService.assertAuthorized({
               projectId,
               caller: runtime.authorizationService.createAgentPrincipal(
@@ -890,7 +890,17 @@ export function registerModelTools(
             offset: args.offset,
           });
           if (detail === "full") {
-            return result;
+            return {
+              ...result,
+              ideas: result.ideas.map((idea) => ({
+                ...idea,
+                entityLinks: runtime.entityLinkService.listLinksForEntity(
+                  projectId,
+                  "idea",
+                  idea.id,
+                ),
+              })),
+            };
           }
           return {
             detail: "index" as const,

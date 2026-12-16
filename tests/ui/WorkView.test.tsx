@@ -276,8 +276,19 @@ describe("WorkView", () => {
       targetColumnId: "col-backlog",
     });
 
-    // Move right (In Progress -> Done): uses human-only ui_task_complete
+    // Move right (In Progress -> Done): task-1 has 1 unchecked checklist item,
+    // so IncompleteChecklistModal prompts before calling ui_task_complete.
     fireEvent.keyDown(card, { key: "ArrowRight" });
+    const warnDialog = await view.findByRole("dialog", {
+      name: "Incomplete checklist warning",
+    });
+    expect(
+      within(warnDialog).getByText(/Incomplete Checklist \(1 remaining\)/),
+    ).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalledWith("ui_task_complete", expect.anything());
+    await user.click(
+      within(warnDialog).getByRole("button", { name: "Complete Anyway" }),
+    );
     expect(spy).toHaveBeenCalledWith("ui_task_complete", {
       projectId: "proj-1",
       taskId: "task-1",
@@ -668,5 +679,178 @@ describe("WorkView", () => {
     expect(
       within(ideaDialog).queryByRole("button", { name: "Promote Idea" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("supports drag-and-drop between lanes, key ID badges, and Ideas tag/pinned filters (Lot 3)", async () => {
+    const { client, spy } = createWorkClient();
+    const user = userEvent.setup();
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    const card = await view.findByRole("button", { name: "Task Build Board" });
+    // KBVT-16: Key ID badge is rendered on the Board card
+    expect(view.getByTestId("entity-key-task-1")).toHaveTextContent("task-1");
+
+    // KBVT-10: Drag-and-drop card from In Progress to Backlog lane
+    const backlogLane = view.getByRole("region", { name: "Column Backlog" });
+    const dataStore: Record<string, string> = {};
+    const dataTransfer = {
+      effectAllowed: "none",
+      dropEffect: "none",
+      setData: (type: string, value: string) => {
+        dataStore[type] = value;
+      },
+      getData: (type: string) => dataStore[type] ?? "",
+    };
+
+    fireEvent.dragStart(card, { dataTransfer });
+    expect(card.className).toContain("dragging");
+    fireEvent.dragEnter(backlogLane, { dataTransfer });
+    fireEvent.dragOver(backlogLane, { dataTransfer });
+    expect(backlogLane.className).toContain("drop-target");
+    fireEvent.drop(backlogLane, { dataTransfer });
+    expect(backlogLane.className).not.toContain("drop-target");
+    expect(spy).toHaveBeenCalledWith("task_move", {
+      projectId: "proj-1",
+      taskId: "task-1",
+      targetColumnId: "col-backlog",
+    });
+
+    // KBVT-12: Cancelling incomplete checklist warning does NOT call ui_task_complete
+    const doneLane = view.getByRole("region", { name: "Column Done" });
+    fireEvent.dragStart(card, { dataTransfer });
+    fireEvent.drop(doneLane, { dataTransfer });
+    const warnDialog = await view.findByRole("dialog", {
+      name: "Incomplete checklist warning",
+    });
+    await user.click(
+      within(warnDialog).getByRole("button", { name: "Cancel" }),
+    );
+    expect(spy).not.toHaveBeenCalledWith("ui_task_complete", expect.anything());
+
+    // KBVT-12: Task with empty checklist completes directly without warning modal
+    const task2Card = view.getByRole("button", { name: "Task Wire POD-02" });
+    fireEvent.dragStart(task2Card, { dataTransfer });
+    fireEvent.drop(doneLane, { dataTransfer });
+    expect(
+      view.queryByRole("dialog", { name: "Incomplete checklist warning" }),
+    ).not.toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith("ui_task_complete", {
+      projectId: "proj-1",
+      taskId: "task-2",
+      targetColumnId: "col-done",
+    });
+
+    // KBVT-17: Ideas view tag + pinnedOnly filters wire through to idea_search
+    await user.click(view.getByRole("button", { name: /Ideas/i }));
+    expect(await view.findByTestId("entity-key-idea-1")).toHaveTextContent(
+      "idea-1",
+    );
+
+    await user.click(view.getByRole("button", { name: "Pinned only" }));
+    expect(spy).toHaveBeenCalledWith(
+      "idea_search",
+      expect.objectContaining({
+        projectId: "proj-1",
+        pinnedOnly: true,
+      }),
+    );
+
+    const tagInput = view.getByLabelText("Filter ideas by tag");
+    await user.type(tagInput, "ui");
+    expect(spy).toHaveBeenCalledWith(
+      "idea_search",
+      expect.objectContaining({
+        projectId: "proj-1",
+        pinnedOnly: true,
+        tag: "ui",
+      }),
+    );
+  });
+
+  it("routes reopening a Done task through ui_task_complete(action='reopen') (KBVT-11)", async () => {
+    const doneTask: Task = {
+      ...TASKS[1]!,
+      id: "task-done",
+      columnId: "col-done",
+      stageRole: "done",
+      title: "Shipped Feature",
+    };
+    const spy = vi.fn(
+      async (
+        name: string,
+        _args?: Record<string, unknown>,
+      ): Promise<unknown> => {
+        if (name === "project_open") {
+          return {
+            project: PROJECT,
+            columns: COLUMNS,
+            counts: { tasks: 1, ideas: 0, blockedTasks: 0 },
+            attention: {
+              blockedTasks: [],
+              awaitingReviewRuns: [],
+              proposedMemoryCount: 0,
+              proposedMemoryIds: [],
+              openConflictCount: 0,
+              openConflictIds: [],
+              attentionInstructions: [],
+            },
+          };
+        }
+        if (name === "task_search") {
+          return { total: 1, tasks: [doneTask] };
+        }
+        if (name === "idea_search") {
+          return { total: 0, ideas: [] };
+        }
+        return {};
+      },
+    );
+
+    const client: McpToolCaller = {
+      getHostMode: () => "aux_pane",
+      callTool: <T,>(name: string, args?: Record<string, unknown>) =>
+        spy(name, args) as Promise<T>,
+    };
+
+    const view = render(
+      <WorkView
+        client={client}
+        project={PROJECT}
+        onProjectMutated={vi.fn(async () => undefined)}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    const doneCard = await view.findByRole("button", {
+      name: "Task Shipped Feature",
+    });
+    const activeLane = view.getByRole("region", { name: "Column In Progress" });
+    const dataStore: Record<string, string> = {};
+    const dataTransfer = {
+      effectAllowed: "none",
+      dropEffect: "none",
+      setData: (type: string, value: string) => {
+        dataStore[type] = value;
+      },
+      getData: (type: string) => dataStore[type] ?? "",
+    };
+
+    fireEvent.dragStart(doneCard, { dataTransfer });
+    fireEvent.drop(activeLane, { dataTransfer });
+
+    expect(spy).toHaveBeenCalledWith("ui_task_complete", {
+      projectId: "proj-1",
+      taskId: "task-done",
+      targetColumnId: "col-active",
+      action: "reopen",
+    });
   });
 });

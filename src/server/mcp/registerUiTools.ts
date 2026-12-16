@@ -308,20 +308,62 @@ export function registerUiTools(
   server.registerTool(
     "ui_task_complete",
     {
-      title: "UI Complete Task",
+      title: "UI Complete or Reopen Task",
       description:
-        "Explicit human confirmation to move a task into a done-role column.",
+        "Explicit human confirmation to move a task into a done-role column (action='complete', default) or reopen a done task into a non-done column (action='reopen').",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         taskId: z.string().min(1),
         targetColumnId: z.string().min(1).optional(),
+        action: z.enum(["complete", "reopen"]).optional(),
       }),
       _meta: APP_ONLY_META,
     },
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const action = args.action ?? "complete";
         const cols = runtime.workflowService.listColumns(projectId);
+
+        if (action === "reopen") {
+          const current = runtime.taskService.getTask(projectId, args.taskId);
+          if (current.stageRole !== "done") {
+            throw new ValidationError(
+              `Task "${args.taskId}" is not in a done column and cannot be reopened.`,
+              { projectId, taskId: args.taskId, stageRole: current.stageRole },
+            );
+          }
+          const targetCol =
+            args.targetColumnId !== undefined
+              ? cols.find((c) => c.id === args.targetColumnId)
+              : (cols.find((c) => c.role === "review") ??
+                cols.find((c) => c.role === "active") ??
+                cols.find((c) => c.role === "backlog"));
+          if (targetCol === undefined) {
+            throw new NotFoundError(
+              "No target non-done workflow column found to reopen task.",
+              { projectId, targetColumnId: args.targetColumnId ?? null },
+            );
+          }
+          if (targetCol.role === "done") {
+            throw new ValidationError(
+              `Target column "${targetCol.id}" has role "done"; reopening requires a non-done column.`,
+              { projectId, taskId: args.taskId, targetColumnId: targetCol.id },
+            );
+          }
+          const task = await runtime.taskService.moveTask(
+            projectId,
+            args.taskId,
+            {
+              targetColumnId: targetCol.id,
+              actorType: "human",
+              actorId: "human_ui",
+              confirmDoneMove: true,
+            },
+          );
+          return { task };
+        }
+
         const doneCol =
           args.targetColumnId !== undefined
             ? cols.find((c) => c.id === args.targetColumnId)

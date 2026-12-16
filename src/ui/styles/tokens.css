@@ -32,7 +32,7 @@
   --surface-row: rgba(20, 26, 46, 0.48);
   --surface-row-hover: rgba(30, 38, 66, 0.66);
   --surface-control: rgba(14, 20, 36, 0.5);
-  --surface-modal: rgba(14, 19, 34, 0.86);
+  --surface-modal: rgba(11, 15, 28, 0.96);
   --surface-pill: rgba(255, 255, 255, 0.05);
   --surface-telemetry: linear-gradient(
     120deg,

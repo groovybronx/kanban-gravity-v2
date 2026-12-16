@@ -67,6 +67,10 @@ export function AppShell({
     readonly taskId: string;
     readonly tab: TaskDrawerTab;
   } | null>(null);
+  const [pendingIdeaTarget, setPendingIdeaTarget] = useState<{
+    readonly projectId: string;
+    readonly ideaId: string;
+  } | null>(null);
   const [pendingMemoryTarget, setPendingMemoryTarget] = useState<{
     readonly projectId: string;
     readonly entryId: string;
@@ -453,6 +457,12 @@ export function AppShell({
                   : "details"
               }
               onClearInitialTask={() => setPendingTaskTarget(null)}
+              initialIdeaId={
+                pendingIdeaTarget?.projectId === activeProject.id
+                  ? pendingIdeaTarget.ideaId
+                  : null
+              }
+              onClearInitialIdea={() => setPendingIdeaTarget(null)}
               onProjectMutated={refresh}
               onNotify={showToast}
             />
@@ -590,10 +600,17 @@ export function AppShell({
                             type="button"
                             className="search-result-item"
                             onClick={() => {
+                              if (activeProject) {
+                                setPendingIdeaTarget({
+                                  projectId: activeProject.id,
+                                  ideaId: idea.id,
+                                });
+                              }
                               setActiveTab("work");
                               closeModal();
                             }}
                           >
+                            <span className="mono">{idea.id}</span>{" "}
                             <span className="badge">{idea.status}</span>{" "}
                             {idea.title}
                           </button>
