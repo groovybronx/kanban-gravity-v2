@@ -1,48 +1,32 @@
 # Kanban Gravity V2 — Open Questions & Design Alternatives
 
-> **Purpose:** Capture product-owner decisions, technical uncertainties, and competing architectural alternatives that must be resolved before V2 implementation begins. _(Consolidated with full ADRs in [V2_ARCHITECTURE_DECISIONS.md](./V2_ARCHITECTURE_DECISIONS.md) and the formal PO register in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md).)_
+> **Status (`2026-12-16`):** All pre-V2 Product Owner open questions (`OQ-1`–`OQ-5`) and blocking probes (`TU-1`, `TU-2` M1 gate, `TU-3`) are **Resolved / Completed** for the shipped V2.0 baseline. Only **3 post-V2.0 maintenance/hardening items** remain open: **`TU-2` `D5` (`G0-C` genuine OS PID reuse)**, **`TU-4` (`ContextSnapshot` retention policy)**, and **`ADR-05` (numerical FTS5 benchmark threshold ratification)**. _(Consolidated with [PRD.md](../../PRD.md), [V2_ARCHITECTURE_DECISIONS.md](./V2_ARCHITECTURE_DECISIONS.md), and [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md).)_
 
 ---
 
 > **Classification Guide:** This document separates **Product-Owner Decisions** (formally tracked in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) as `POD-*`), **Technical Investigations** (requiring empirical verification, `TU-1`–`TU-4`), **Architecture Decisions** (`ADR-*` in [V2_ARCHITECTURE_DECISIONS.md](./V2_ARCHITECTURE_DECISIONS.md)), and **Implementation Tasks** (scheduled into Milestones 1–6).
 
-## 1. Product-Owner Decisions Required (Cross-Referenced to `POD-*`)
+## 1. Product-Owner Decisions (`OQ-1`–`OQ-5` — All Resolved in `POD-*`)
 
-### OQ-1 (`→ POD-04`): V1 `Note` Cards -> Unreviewed Memory vs. Separate Notes Library
+### OQ-1 (`→ POD-04` — **Resolved: Approved Option A**): V1 `Note` Cards -> Unreviewed Memory vs. Separate Notes Library
 
-- **Context:** In V1, `cards(type="note")` serves as both a general scratchpad and a knowledge injection mechanism (`pinned: true` surfaces in `project_get_context`), bypassing `Decision` human approval.
-- **Options:**
-  - **Option A (Recommended):** Unify Notes and Decisions into **Dynamic Project Memory** (`MemoryEntry`), mapping V1 Notes to theme `reference` (`reliability = "observed"`, `approvedBy = null` until reviewed) and deprecating standalone `Note` cards.
-  - **Option B:** Keep lightweight unreviewed `Note` scratchpads outside `MemoryEntry`, but **forbid** them from injecting into `project_get_context` unless promoted to `MemoryEntry`.
-- **Decision Needed:** Should V2 eliminate `Note` as a separate tab/card type in favor of `Memory` (`reference` / `troubleshooting` themes), or retain a non-authoritative scratchpad?
+- **Resolution:** Approved Option A in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) — unified Notes and Decisions into **Dynamic Project Memory** (`MemoryEntry`, no separate Notes library).
 
-### OQ-2 (`→ POD-06`): Human Approval Granularity in Dynamic Memory
+### OQ-2 (`→ POD-06` — **Resolved: Approved Option A**): Human Approval Granularity in Dynamic Memory
 
-- **Context:** V1 required human approval for _all_ `Decision`s (`proposed -> approved`) and _none_ for `Note`s. In V2, agents actively enrich and correct structured memory.
-- **Options:**
-  - **Option A (Recommended):** Theme-based approval policy:
-    - _Governed themes_ (`architecture`, `domain_rule`, `convention`, `constraint`, `requirement`): new entries and corrections enter `status: proposed` (`reliability: observed` or `verified` with evidence) and require human approval before becoming `status: active` + `reliability: approved`; deprecating or superseding a governed or `approved` entry likewise requires human approval and transitions to `status: deprecated` / `superseded` (never leaving a deprecated rule `active`).
-    - _Operational themes_ (`reference`, `troubleshooting`): agents may create and enrich entries autonomously into `status: active` (`reliability: verified` when backed by concrete evidence, otherwise `observed`). Non-contradictory additive enrichments on an already `approved` entry preserve `reliability: approved` without downgrading it, while surfacing a new `MemoryRevision` in the Attention digest.
-  - **Option B:** Strict HITL on _every_ memory write (all creates/enrichments/corrections stay `proposed` until human approval). Risk: creates review fatigue and slows down autonomous sessions.
-- **Decision Needed:** Approve the tiered theme-based governance policy or mandate strict approval across all themes.
+- **Resolution:** Approved Option A in [V2_PRODUCT_OWNER_DECISIONS.md](./V2_PRODUCT_OWNER_DECISIONS.md) — tiered theme-based governance (5 governed themes require human approval; 2 operational themes support evidence-backed agent verification; non-contradictory additive enrichments preserve `approved` reliability).
 
-### OQ-3 (`→ POD-11`): MCP Backward Compatibility vs. Clean Break
+### OQ-3 (`→ POD-11` — **Resolved: Approved Option A+ Strict Clean Break**): MCP Backward Compatibility vs. Clean Break
 
-- **Context:** Existing Antigravity prompts, user habits, or external scripts may call V1 tool names (`kanban_create_card`, `kanban_get_board`, `knowledge_propose_decision`, `agent_start_run`).
-- **Options:**
-  - **Option A (Clean V2 Break, Recommended):** Ship clean V2 tool names (`project_*`, `task_*`, `idea_*`, `memory_*`, `timeline_*`, `session_*`) with updated `plugin/rules/AGENTS.md` and `SKILL.md` so models aren't confused by 42 legacy aliases.
-  - **Option B (Compatibility Shim):** Expose V2 tools plus a temporary deprecated V1 alias layer mapping old names to V2 services for 1 minor release. Risk: doubles tool-context token overhead for models.
-- **Decision Needed:** Confirm clean break on MCP tool names vs. temporary compatibility shim.
+- **Resolution:** Approved Option A+ (`2026-12-15`) — clean 37-tool V2 MCP surface only (`25` model + `12` UI); no `--legacy-aliases` flag and no V1 fallback shims.
 
-### OQ-4 (`→ POD-03` — **Approved `2026-12-12`, Option A**): Task Workflow Presets vs. Fixed Board Columns
+### OQ-4 (`→ POD-03` — **Resolved: Approved Option A**): Task Workflow Presets vs. Fixed Board Columns
 
-- **Context:** V1 supports `simple` (4 cols), `advanced` (7 cols), and fully custom columns mapped via `Column.role` (`backlog | active | review | done`).
-- **Resolution:** Product Owner explicitly approved **`POD-03` Option A (`2026-12-12`)** with all 8 design rules (default 4 columns, customizable columns across 4 strict roles, multiple columns per role, minimum `1 backlog + 1 active + 1 done`, advisory WIP limits, guarded stage actions, confirmed/transactional role changes). Column deletion/reassignment UX (`POD-02`) and implementation remain pending.
+- **Resolution:** Approved **`POD-03` Option A (`2026-12-12`)** with all 8 design rules, plus **`POD-02` Option A** for column deletion/reassignment UX. Implemented in M1 & M6.
 
-### OQ-5 (`→ POD-05`, `POD-13`): Scope of `Idea` Promotion & `Memory` Lineage
+### OQ-5 (`→ POD-05`, `POD-13` — **Resolved: Approved Option A**): Scope of `Idea` Promotion & `Memory` Lineage
 
-- **Context:** V1 supports `Idea -> Task(s)` (`card_convert`), while `docs/PRD.md` also mentions converting Notes -> Ideas/Tasks.
-- **Decision Needed:** Should V2 allow promoting `MemoryEntry` (e.g., `requirement` / `troubleshooting`) into a `Task` or `Idea`, and should `Idea` support sub-tasks / milestones directly?
+- **Resolution:** Approved Option A for `POD-05` and `POD-13` — Ideas support repeatable `1..N` promotion into linked Tasks (`EntityLink(derived_from)`) with no internal Idea subtasks, and typed lineage links with `MemoryEntry`. Implemented in M1 & M2.
 
 ---
 
@@ -58,7 +42,7 @@
   4. Does Antigravity WebView iframe CSP allow local loopback HTTP/IPC (`127.0.0.1`), and how can a secret be delivered safely outside `resources/read` if `stdio` cannot isolate callers (`POD-09`)?
   5. Does Antigravity forward `notifications/resources/updated` to push live UI updates vs. requiring `projectRevision` polling/focus refresh?
   6. Is `ui/message(target: "new")` guaranteed to return `conversationId` across side-pane and global modes?
-- **Assessment Status (`2026-12-15`):** Documentation-grounded capability matrix recorded in [TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md). Official Antigravity MCP App docs confirm `visibility: ["app"]` catalog hiding, `_meta.ui.csp.connectDomains` syntax, absence of `conversationId`/actor identity in `getHostContext()`, and `ui/message(target: "new")` availability in `aux_pane`/`inline` (unavailable in `global`). However, host-router enforcement against forged model calls and out-of-band secret delivery for localhost IPC remain **unverified**; consequently, **`POD-09` stays fail-closed and privileged human operations remain blocked by design in M3**.
+- **Runtime Probe Status (`2026-12-15` — Completed):** Runtime probe confirmed on `antigravity-client v1.0.0` ([TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md)): `visibility: ["app"]` host-router isolation enforced against model calls, `127.0.0.1` loopback `fetch` verified, and host `_meta["antigravity.google/conversation_id"]` confirmed. **`POD-09` Option A approved and implemented in M5.**
 
 ### TU-2: Multi-Window SQLite Contention
 
@@ -109,10 +93,9 @@
 - **Alternative A (Incremental Event Stream / Cursor Polling + Invalidation):** Server maintains a monotonic `project_revision` counter; UI hooks (`useProjectOverview`, `useBoardTasks`, `useMemoryEntries`, `useTimeline`) fetch scoped slices and revalidate cheaply when `project_revision` advances.
 - **Alternative B (Full-Store Push):** Rejected due to V1's scaling and coupling issues.
 
-### Alt-3: Orphaned `AgentRun` Migration in `V2_DATA_MIGRATION_STRATEGY.md`
+### Alt-3: Orphaned `AgentRun` Migration in Archived [V2_DATA_MIGRATION_STRATEGY.md](../archive/legacy/V2_DATA_MIGRATION_STRATEGY.md) _(Superseded / Descoped `2026-12-14`)_
 
-- **Alternative A (Approved — `POD-10` Option A, `2026-12-12`):** Allow `execution_runs.task_id = NULL` paired with `legacy_task_id` under strict XOR mutual exclusion for orphaned V1 runs, keeping them permanently non-executable.
-- **Alternative B (Rejected — Tombstone Task):** Synthesize placeholder tasks (rejected by `POD-10` Guarantee 5).
+- **Status:** Superseded by the Greenfield V2 DB decision (`M4` descoped). Retained for historical reference only.
 
 ### Alt-4 (`→ ADR-05`): Semantic vs. Lexical Memory Search & `FTS5` Benchmark Readiness
 

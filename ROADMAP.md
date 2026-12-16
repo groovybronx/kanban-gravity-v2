@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Implementation Roadmap
 
-> **Source of Truth for Execution Order:** Synthesized from [V2_PRE_IMPLEMENTATION_READINESS.md](./docs/governance/V2_PRE_IMPLEMENTATION_READINESS.md#11-milestone-dependency-matrix), [V2_REUSE_STRATEGY.md](./docs/legacy/V2_REUSE_STRATEGY.md#2-dependency-order-for-v2-construction), and [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md#7-acceptance-criteria--verification-plan).  
+> **Source of Truth for Execution Order:** Synthesized from [PRD.md](./PRD.md), [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md#7-acceptance-criteria--verification-plan), and archived pre-V2 readiness records ([docs/archive/](./docs/archive/)).  
 > **Current Status (`2026-12-15`):** **V2.0 Implementation Complete (`M1`–`M3`, `M5`, `M6`; `M4` Descoped)** · **`M1`** merged (PR `#4`, `63ac5d9`) · **`M2`** merged (PRs `#5`–`#7`, `77201ce`; `ADR-05` baseline recorded, threshold ratification pending) · **`M3`** merged (PRs `#14`–`#16`, [M3_WALKTHROUGH.md](./docs/milestones/M3_WALKTHROUGH.md); genuine OS PID reuse `TU-2` `D5` / `G0-C` remains open) · **`M4`** DESCOPED (Greenfield V2 DB `2026-12-14`) · **`M5`** complete (PR `#20` + `M5-2`, [M5_WALKTHROUGH.md](./docs/milestones/M5_WALKTHROUGH.md)) · **`M6`** complete (`M6-0`–`M6-3` merged PRs `#24`–`#28`, `M6-4` verified, [M6_WALKTHROUGH.md](./docs/milestones/M6_WALKTHROUGH.md)) — React 19 4-tab UI (`dist/ui/index.html`, `608.51 kB` / `157.44 kB` gzip), 37-tool MCP server (`dist/kanban-mcp.mjs`, `25` model + `12` `["app"]`-only), `TU-3` Workspace Picker UI + fallback, and full CI green (`29/29` test files, `162/162` tests).
 
 ---
@@ -24,7 +24,7 @@ Development follows a strict bottom-up dependency order so every upper layer bui
 
 ### Milestone 1 — Core Storage, Migrations & Work Domain
 
-- **Primary Specs:** [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md), [V2_PRODUCT_SPEC.md](./docs/specs/V2_PRODUCT_SPEC.md) (§1–§5), [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) (§1–§2), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-01`, `ADR-02`).
+- **Primary Specs:** [PRD.md](./PRD.md) (§3.1–§3.5), [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md), [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) (§1–§2), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-01`, `ADR-02`).
 - **Deliverables:**
   1. TypeScript strict project scaffold (`package.json`, `tsconfig.json`, test runner, Zod domain schemas).
   2. `SqliteTransactionManager` (`node:sqlite` `DatabaseSync`, `WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `BEGIN IMMEDIATE`, `5000 ms` `busy_timeout` ceiling clamped per retry to remaining `retryDeadlineMs`, bounded `SQLITE_BUSY` retry).
@@ -46,7 +46,7 @@ Development follows a strict bottom-up dependency order so every upper layer bui
 ### Milestone 4 — ~~V1 → V2 Non-Destructive Data Migration Importer~~ _(DESCOPED — Greenfield V2 DB)_
 
 - **Status:** **DESCOPED (`2026-12-14` Product Owner Decision).** Kanban Gravity V2 starts on a clean greenfield SQLite database without a V1 → V2 data migration importer.
-- **Historical Reference:** [V2_DATA_MIGRATION_STRATEGY.md](./docs/legacy/V2_DATA_MIGRATION_STRATEGY.md) (archived), `POD-10` / `ADR-10` (superseded), and Acceptance `#14` (descoped). Milestone numbering (`M1`–`M3`, `M5`–`M6`) is preserved for cross-document traceability.
+- **Historical Reference:** [V2_DATA_MIGRATION_STRATEGY.md](./docs/archive/legacy/V2_DATA_MIGRATION_STRATEGY.md) (archived), `POD-10` / `ADR-10` (superseded), and Acceptance `#14` (descoped). Milestone numbering (`M1`–`M3`, `M5`–`M6`) is preserved for cross-document traceability.
 
 ### Milestone 5 — Target 37-Tool MCP Server, Privileged Channel & Packaging
 
@@ -56,18 +56,31 @@ Development follows a strict bottom-up dependency order so every upper layer bui
 
 ### Milestone 6 — React 19 UI & End-to-End Verification
 
-- **Primary Specs:** [V2_PRODUCT_SPEC.md](./docs/specs/V2_PRODUCT_SPEC.md) (§6), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-11`), [DESIGN.md](./DESIGN.md).
+- **Primary Specs:** [PRD.md](./PRD.md) (§4), [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-11`), [DESIGN.md](./DESIGN.md).
 - **Pre-entry Gates:** **`POD-01`** ✅ (4-tab shell), **`POD-02`** ✅ (column deletion reassignment UX), **`TU-1`** ✅ (live sync/IPC), **`TU-3`** ✅ (cross-platform folder picker).
 - **Deliverables:** React 19 UI (`Overview | Work | Project Memory | Chat`), contextual Timeline, `ui_pick_workspace` cross-platform fallback, and `jsdom` + Testing Library suite.
 
 ---
 
-## 3. Technical Probes & Post-M3 Maintenance
+## 3. V2.0 Maintenance / Hardening & Technical Probes
+
+V2.0 is shipped as the active baseline (`M1`–`M3`, `M5`, `M6`). The following technical items remain tracked under **V2.0 Maintenance / Hardening**:
 
 | Probe / Gate | Scope                                                                                                           | Current Status                                                                                                                                                                                                                                                                                                               |
 | :----------- | :-------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`TU-2`**   | Multi-Window SQLite Contention, `SIGKILL` recovery & Lease/Fencing                                              | **M1 Gate Met (`81b2499`)** — Phases A (IDE R1–R3), B/B5, C (`C1`–`C3` + `C4` probe → kill → retry), Phase D (`D1`–`D4`, `D6`–`D8B` + IPC `T1`–`T7`) verified. **`D5` genuine OS PID reuse is UNVERIFIED (only synthetic `D5-2S` evidence; `G0-C` open; deferred to M3 by PO `2026-12-14`).**                                |
+| **`TU-2`**   | Multi-Window SQLite Contention, `SIGKILL` recovery & Lease/Fencing                                              | **M1 Gate Met (`81b2499`)** — Phases A (IDE R1–R3), B/B5, C (`C1`–`C3` + `C4` probe → kill → retry), Phase D (`D1`–`D4`, `D6`–`D8B` + IPC `T1`–`T7`) verified. **`D5` genuine OS PID reuse remains OPEN (`NOT_TESTED`; only synthetic `D5-2S` evidence; `G0-C` open).**                                                      |
 | **`TU-1`**   | Antigravity Host Reality (`["app"]` isolation, caller identity, session ID, iframe CSP loopback, notifications) | **Runtime Probe Completed (`2026-12-15`)** ([TU-1_HOST_TRUST_BOUNDARY_REPORT.md](./experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md)) — `["app"]` host-router isolation, `127.0.0.1` loopback `fetch`, and host `_meta["antigravity.google/conversation_id"]` confirmed on `antigravity-client v1.0.0`; M5 unblocked.     |
 | **`TU-3`**   | Cross-Platform Workspace Picker (`osascript` / PowerShell / `zenity` / headless fallback)                       | **Probe Completed (`2026-12-15`)** ([TU-3_WORKSPACE_PICKER_REPORT.md](./experiments/tu-3/TU-3_WORKSPACE_PICKER_REPORT.md)) — `5/5 PASS`; `darwin` `osascript` + locale-independent `(-128)` cancel + server directory validation + headless/SSH/CI/`ENOENT` fallback verified; Linux/Windows contracts mocked; M6 unblocked. |
-| **`TU-4`**   | `ContextSnapshot` Retention & Cold-Archival Policy (`ADR-07`, `POD-12`)                                         | **Open (Not Run)** — Post-M3 operational pruning (does not block M1–M3).                                                                                                                                                                                                                                                     |
-| **`ADR-05`** | Lexical `FTS5` vs. Semantic Search 6-Metric Benchmark                                                           | **Baseline recorded; gate sign-off pending ADR-05 threshold ratification** — 210-entry 7-theme corpus (`recall@5 = 1.0`, `recall@10 = 1.0`, `dup = 1.0`, `contradiction = 1.0`, `FP = 0.0`, `P50 = 0.63 ms`, `P95 = 1.28 ms`, `paraphraseRecall = 0.50` logged as V2.1 semantic baseline).                                   |
+| **`TU-4`**   | `ContextSnapshot` Retention & Cold-Archival Policy (`ADR-07`, `POD-12`)                                         | **Open (Not Run)** — Post-V2.0 operational pruning (`POD-12` remains non-destructive by default until thresholds are validated).                                                                                                                                                                                             |
+| **`ADR-05`** | Lexical `FTS5` vs. Semantic Search 6-Metric Benchmark                                                           | **Baseline recorded; numerical threshold ratification pending** — 210-entry 7-theme corpus (`recall@5 = 1.0`, `recall@10 = 1.0`, `dup = 1.0`, `contradiction = 1.0`, `FP = 0.0`, `P50 = 0.63 ms`, `P95 = 1.28 ms`, `paraphraseRecall = 0.50` logged as V2.1 semantic baseline).                                              |
+
+---
+
+## 4. Cap V2.1+ Backlog
+
+All future features must pass the **PRD-First Alignment** rule in [AGENTS.md](./AGENTS.md) and be reflected in [PRD.md](./PRD.md) before implementation:
+
+| Item / Decision   | Scope                                                                                                                  | Status / Dependencies                                                                          |
+| :---------------- | :--------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
+| **`POD-07` UI**   | Custom Memory Theme Schema UI Editor (runtime creation/editing of custom themes while keeping governed themes locked)  | **Deferred to V2.1** — Extensible `memory_theme_schemas` SQLite registry already shipped in M2 |
+| **Semantic Eval** | Optional semantic / paraphrase retrieval augmentation if justified against `ADR-05` `paraphraseRecall = 0.50` baseline | **Exploratory (V2.1+)** — Pending `ADR-05` threshold ratification                              |

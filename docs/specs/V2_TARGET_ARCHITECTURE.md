@@ -1,7 +1,7 @@
 # Kanban Gravity V2 — Target Technical Architecture
 
 > **Specification Maturity (`2026-12-15`):** Specification Complete: Yes | Product Owner Approved: Yes (`POD-01`–`POD-09`, `POD-11`–`POD-13` Approved; `POD-10` Superseded `2026-12-14` by Greenfield V2 DB in [V2_PRODUCT_OWNER_DECISIONS.md](../governance/V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: `TU-1` ✅, `TU-2` M1 gate ✅ (`D5` genuine OS PID reuse remains open), `TU-3` ✅ (`darwin` verified; `linux`/`win32` mocked), `TU-4` open (post-M3 maintenance) | **Implementation Status: V2.0 Implemented (`M1`–`M3`, `M5`, `M6`; `M4` Descoped)**  
-> **Companion Specs:** [V2_PRODUCT_SPEC.md](./V2_PRODUCT_SPEC.md), [V2_MEMORY_SPEC.md](./V2_MEMORY_SPEC.md), [V2_DOMAIN_MODEL.md](./V2_DOMAIN_MODEL.md), [V2_ARCHITECTURE_DECISIONS.md](../governance/V2_ARCHITECTURE_DECISIONS.md)
+> **Companion Specs:** [PRD.md](../../PRD.md), [V2_MEMORY_SPEC.md](./V2_MEMORY_SPEC.md), [V2_DOMAIN_MODEL.md](./V2_DOMAIN_MODEL.md), [V2_ARCHITECTURE_DECISIONS.md](../governance/V2_ARCHITECTURE_DECISIONS.md)
 
 ---
 
@@ -423,7 +423,7 @@ Stage action types (`agent_prompt` vs. `shell_command` inside `WorkflowColumn.ac
 
 ## 8. Reconciliation With Initial Audit Documents
 
-- **Retained from `V2_LEGACY_AUDIT.md`:** All identified V1 defects (full-board rewrite in `SqliteRepository.ts`, silent history caps, crash-recovery bug on active tasks, dead `fts_entries`, advisory-only `["app"]` permissions, `pinned` Note governance bypass).
+- **Retained from archived `docs/archive/legacy/V2_LEGACY_AUDIT.md`:** All identified V1 defects (full-board rewrite in `SqliteRepository.ts`, silent history caps, crash-recovery bug on active tasks, dead `fts_entries`, advisory-only `["app"]` permissions, `pinned` Note governance bypass).
 - **Modified from initial `V2_TARGET_ARCHITECTURE.md`:**
   1. Removed stored `Task.status` field so `Task.columnId` + `WorkflowColumn.role` is the single authoritative business stage (§3.2 rule).
   2. Reconciled and consolidated the MCP surface to an exact audited **25 model + 12 UI-only = 37 tools** (eliminating `task_archive` redundancy into `task_update({ archived })` and documenting V1→V2 mapping + internal non-MCP ops).
