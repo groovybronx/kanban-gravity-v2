@@ -6,10 +6,13 @@ export default tseslint.config(
   {
     ignores: [
       "dist/**",
+      "plugin/dist/**",
+      "release/**",
       "node_modules/**",
       "experiments/**",
       "coverage/**",
       ".agents/**",
+      "scripts/**",
       "eslint.config.mjs",
     ],
   },

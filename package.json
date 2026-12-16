@@ -1,6 +1,6 @@
 {
   "name": "kanban-gravity-v2",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Kanban Gravity V2 — Local-first structured work & project memory engine",
@@ -10,8 +10,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.ui.json --noEmit",
     "build:ui": "vite build",
-    "build:server": "tsc -p tsconfig.build.json && esbuild src/server/mcp/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/kanban-mcp.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build:server": "tsc -p tsconfig.build.json && esbuild src/server/mcp/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-server.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && esbuild src/server/mcp/launcher.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-mcp.mjs",
     "build": "npm run build:ui && npm run build:server",
+    "validate:plugin": "agy plugin validate --strict ./plugin",
+    "install:plugin": "node scripts/install-plugin.mjs",
+    "pack:plugin": "node scripts/pack-plugin.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write --log-level warn .",

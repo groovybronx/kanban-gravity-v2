@@ -1,0 +1,21 @@
+{
+  "name": "kanban-gravity-v2",
+  "displayName": "Kanban Gravity V2",
+  "version": "2.0.0",
+  "description": "Local-first AI project companion for Antigravity: structured Kanban board, Ideas inbox, 7-theme dynamic project memory, timeline audit, and resumable agent sessions.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "groovybronx",
+    "url": "https://github.com/groovybronx"
+  },
+  "homepage": "https://github.com/groovybronx/kanban-gravity-v2#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/groovybronx/kanban-gravity-v2"
+  },
+  "suggestedPrompts": [
+    "Open Kanban Gravity in the side pane and summarize active tasks, blockers, and pending reviews",
+    "Capture a new product idea in Kanban Gravity and break it down into linked tasks",
+    "Start a tracked Kanban Gravity session, load relevant project memory, and outline next steps"
+  ]
+}

@@ -57,38 +57,31 @@ export interface KanbanServerRuntime {
   readonly close: () => void;
 }
 
-const DEFAULT_M5_UI_SHELL_HTML = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>Kanban Gravity V2</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #0f172a; color: #e2e8f0; }
-    .card { background: #1e293b; border-radius: 8px; padding: 16px; max-width: 640px; }
-    h1 { font-size: 16px; margin: 0 0 8px; }
-    p { font-size: 13px; color: #94a3b8; margin: 0; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <h1>Kanban Gravity V2 — MCP Server Ready</h1>
-    <p>Interactive React 19 UI (Overview | Work | Project Memory | Chat) is scheduled for Milestone 6.</p>
-  </div>
-</body>
-</html>`;
+export function loadDefaultUiHtml(): string {
+  const envHtmlPath = process.env["KANBAN_GRAVITY_UI_HTML"]?.trim();
+  if (envHtmlPath !== undefined && envHtmlPath.length > 0) {
+    const resolvedEnvPath = resolve(envHtmlPath);
+    if (!existsSync(resolvedEnvPath)) {
+      throw new Error(
+        `KANBAN_GRAVITY_UI_HTML points to a missing file: ${resolvedEnvPath}`,
+      );
+    }
+    return readFileSync(resolvedEnvPath, "utf8");
+  }
 
-function loadDefaultUiHtml(): string {
   const currentDir = dirname(fileURLToPath(import.meta.url));
   const candidates = [
     resolve(currentDir, "ui/index.html"),
-    resolve(currentDir, "../../../dist/ui/index.html"),
+    resolve(currentDir, "../../../plugin/dist/ui/index.html"),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) {
       return readFileSync(candidate, "utf8");
     }
   }
-  return DEFAULT_M5_UI_SHELL_HTML;
+  throw new Error(
+    `Kanban Gravity V2 UI bundle not found (checked: ${candidates.join(", ")}). Run "npm run build" to generate plugin/dist/ui/index.html.`,
+  );
 }
 
 export async function createKanbanServerRuntime(options: {

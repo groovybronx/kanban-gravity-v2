@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Kanban Gravity V2">
+  <defs>
+    <linearGradient id="kg-tile" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <radialGradient id="kg-glow-blue" cx="18%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#4f8bff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#4f8bff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="kg-glow-teal" cx="85%" cy="15%" r="60%">
+      <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="kg-col-blue" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="kg-col-teal" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5eead4"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+    <linearGradient id="kg-col-indigo" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <!-- 10% safe margin baked in (13px inset on 128x128 canvas) with high-contrast border for light & dark themes -->
+  <rect x="13" y="13" width="102" height="102" rx="22" fill="url(#kg-tile)" stroke="#475569" stroke-width="2.5"/>
+  <rect x="14.25" y="14.25" width="99.5" height="99.5" rx="20.75" fill="url(#kg-glow-blue)"/>
+  <rect x="14.25" y="14.25" width="99.5" height="99.5" rx="20.75" fill="url(#kg-glow-teal)"/>
+
+  <!-- Column 1: Backlog / Active (Blue) -->
+  <rect x="25" y="27" width="22" height="74" rx="6" fill="#131c2e" stroke="#4f8bff" stroke-opacity="0.5" stroke-width="1.5"/>
+  <rect x="29" y="33" width="14" height="24" rx="3.5" fill="url(#kg-col-blue)"/>
+  <rect x="29" y="62" width="14" height="16" rx="3.5" fill="url(#kg-col-blue)" fill-opacity="0.55"/>
+
+  <!-- Column 2: Review / Memory (Teal) -->
+  <rect x="53" y="27" width="22" height="74" rx="6" fill="#10232b" stroke="#2dd4bf" stroke-opacity="0.55" stroke-width="1.5"/>
+  <rect x="57" y="33" width="14" height="32" rx="3.5" fill="url(#kg-col-teal)"/>
+  <rect x="57" y="70" width="14" height="18" rx="3.5" fill="url(#kg-col-teal)" fill-opacity="0.58"/>
+
+  <!-- Column 3: Agent Continuity / Done (Indigo) -->
+  <rect x="81" y="27" width="22" height="74" rx="6" fill="#1b1a36" stroke="#818cf8" stroke-opacity="0.55" stroke-width="1.5"/>
+  <rect x="85" y="33" width="14" height="18" rx="3.5" fill="url(#kg-col-indigo)"/>
+  <rect x="85" y="56" width="14" height="29" rx="3.5" fill="url(#kg-col-indigo)" fill-opacity="0.68"/>
+</svg>

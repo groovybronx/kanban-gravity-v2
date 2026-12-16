@@ -308,7 +308,7 @@ All UI surfaces, atmospheric tokens, typography, status semantics, and signature
 - **Search & Context Performance (`ADR-05`):** FTS5 lexical search across Tasks, Ideas, Memory, and Timeline remains fast and bounded by token budgets (`default 6000` tokens) without silent truncation of permanent history.
 - **Security & Trust Boundary (`TU-1`, `POD-08`, `POD-09`):** Strict `visibility: ["app"]` isolation for the 12 privileged UI tools; fail-closed server-side authorization; zero shell execution triggered automatically by column moves.
 - **Clean MCP Surface (`POD-11`, Approved Strict Clean Break):** Exactly **37 tools** (`25` model-accessible + `12` `["app"]`-only UI tools) with zero V1 `--legacy-aliases` or compatibility shims.
-- **Self-Contained Packaging:** Plugin builds into self-contained `dist/kanban-mcp.mjs` (Node `>= 22.13.0`) and `dist/ui/index.html` (single-file React 19 bundle) with zero runtime external CDN dependencies.
+- **Self-Contained Plugin Packaging (`ADR-12`):** The distributable Antigravity plugin lives in an isolated `plugin/` directory passing `agy plugin validate --strict ./plugin`, shipping `plugin/dist/kanban-mcp.mjs` (Node `>= 22.13.0` pre-flight launcher), `plugin/dist/kanban-server.mjs`, and `plugin/dist/ui/index.html` (single-file React 19 bundle) with zero runtime `node_modules` or external CDN dependencies, plus `aux_pane` `hideFloatingComposer: true` to protect the Chat tab composer.
 - **Cross-Platform Workspace Picker (`TU-3`):** Verified native picker on macOS (`darwin`), contract-verified on Linux/Windows, with deterministic manual fallback on headless/SSH/CI environments.
 
 ---

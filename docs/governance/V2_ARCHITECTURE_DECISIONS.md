@@ -19,7 +19,7 @@
 | **ADR-09** | MCP Contract Evolution              | **Implemented (`M5` + `M6`) — `POD-11` Strict Clean Break**              | Clean 37-tool V2 contract (`25` model + `12` `["app"]`-only UI tools), **zero `--legacy-aliases` / V1 fallback code**                                                                | Medium      | **`POD-11`** ✅ (`2026-12-15`); verified by `InMemoryTransport` + stdio + `M6-4` audit                      |
 | **ADR-10** | Orphaned V1 Runs Migration          | **Superseded / Descoped (`2026-12-14` — Greenfield V2 DB)**              | ~~Nullable `execution_runs.task_id` + `legacy_task_id` mutual exclusion~~ _(Not required: V2 starts on a clean greenfield SQLite DB; M4 descoped)_                                   | N/A         | **`POD-10` Superseded (`2026-12-14`)** — previously approved `2026-12-12`; M4 descoped                      |
 | **ADR-11** | UI State Sync & Navigation          | **Implemented (`M6`) — PO Approved (`POD-01`, `POD-02`)**                | 4 top-level tabs (`Overview \| Work \| Project Memory \| Chat`) + `projectRevision` (`Alt-2`) scoped sync + `TU-3` `ui_pick_workspace` fallback                                      | Medium      | **`POD-01`** ✅, **`POD-02`** ✅, **`TU-1`** ✅, **`TU-3`** ✅ (`darwin` verified; `linux`/`win32` mocked)  |
-| **ADR-12** | Plugin Distribution                 | **Implemented (`M5` + `M6`) — Self-Contained Bundles**                   | Self-contained bundles (`dist/kanban-mcp.mjs` + `dist/ui/index.html` served at `ui://kanban/app.html`) with zero external runtime `node_modules`                                     | Easy        | Verified via `npm run build` + `M5`/`M6-4` bundle & zero-secret audit                                       |
+| **ADR-12** | Plugin Distribution                 | **Implemented (`M5` + `M6` + Packaging) — Isolated `plugin/` Bundle**    | Isolated `plugin/` directory (`plugin/dist/kanban-mcp.mjs` pre-flight launcher + `plugin/dist/kanban-server.mjs` + `plugin/dist/ui/index.html` + release `.zip`), zero runtime `node_modules` | Easy        | Verified via `npm run build`, `agy plugin validate --strict`, packaging & zero-secret audits               |
 
 ---
 
@@ -120,14 +120,14 @@
 - **Trade-offs:** Polling on a 5 s interval + window focus trades sub-100 ms push latency for zero background WebSocket complexity and deterministic `InMemoryTransport` / `jsdom` testability.
 - **Reversibility:** Medium. **Status:** Implemented & verified (`M6-0`–`M6-4`).
 
-### ADR-12: Self-Contained Plugin Distribution (`dist/`)
+### ADR-12: Self-Contained Plugin Distribution (`plugin/` + `plugin/dist/`)
 
-- **Classification:** **Implemented (`M5` + `M6`)** — Engineering delivery requirement.
-- **Implemented Option:** Bundle the MCP server CLI with `esbuild` into a single ESM artifact (`dist/kanban-mcp.mjs`, Node `>= 22.13.0` built-in `node:sqlite`) and bundle the React 19 UI with Vite + `vite-plugin-singlefile` into a single self-contained HTML artifact (`dist/ui/index.html`, served at `ui://kanban/app.html`), with zero external runtime `node_modules` or external CDN links.
-- **Rationale:** Eliminates V1's fragile `node_modules` symlink in `install-plugin.mjs` and guarantees offline-first, zero-install execution inside Antigravity.
-- **Alternatives:** Ship unbundled `dist/` JS + `node_modules` tarball or load UI assets from a localhost HTTP server.
-- **Trade-offs:** Larger single-file build artifacts (`dist/kanban-mcp.mjs` ~1.5 MB, `dist/ui/index.html` ~609 KB / ~157 KB gzip) in exchange for trivial plugin installation and zero runtime dependency drift.
-- **Reversibility:** Easy. **Status:** Implemented & verified (`M5`, `M6-1`, `M6-4` bundle & zero-secret audit).
+- **Classification:** **Implemented (`M5` + `M6` + Antigravity Packaging Hardening)** — Engineering delivery requirement.
+- **Implemented Option:** Isolate the distributable Antigravity plugin inside `plugin/` (`plugin.json`, `mcp_config.json`, `assets/logo.svg`, `rules/AGENTS.md`, `skills/kanban-gravity-v2/`, `README.md`) cleanly separated from developer repository files (`src/`, `tests/`, `docs/`, root `AGENTS.md`). Bundle the MCP server CLI with `esbuild` into `plugin/dist/kanban-server.mjs`, guard startup with a cross-platform `plugin/dist/kanban-mcp.mjs` launcher that verifies Node `>= 22.13.0` before dynamically importing `node:sqlite`, and bundle the React 19 UI with Vite + `vite-plugin-singlefile` into `plugin/dist/ui/index.html` (served at `ui://kanban/app.html`), with zero external runtime `node_modules` or external CDN links. Ship `scripts/install-plugin.mjs` (`--copy` / `--link`) and `scripts/pack-plugin.mjs` for standalone `.zip` release archives validated with `agy plugin validate --strict`.
+- **Rationale:** Eliminates V1's fragile `node_modules` symlink, avoids leaking contributor files (`AGENTS.md`, `src/`, `tests/`) into user plugin installs, guarantees clear cross-platform Node version diagnostics, and satisfies strict Antigravity Marketplace validation.
+- **Alternatives:** Keep `plugin.json` at repository root (conflicts with developer `AGENTS.md` under `agy plugin validate --strict` and bloats `agy plugin install`) or wrap startup in a POSIX-only `bash` script (breaks native Windows).
+- **Trade-offs:** Larger single-file build artifacts (`plugin/dist/kanban-server.mjs` ~1.5 MB, `plugin/dist/ui/index.html` ~614 KB) and a build step before installing from source, in exchange for trivial plugin installation, strict Antigravity validation, and zero runtime dependency drift.
+- **Reversibility:** Easy. **Status:** Implemented & verified (`M5`, `M6-1`, `M6-4`, and `v2.0.0` packaging audit).
 
 ---
 

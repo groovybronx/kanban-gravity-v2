@@ -77,6 +77,7 @@ interface ToolMetaShape {
     readonly entrypoints?: ReadonlyArray<{
       readonly type: string;
       readonly title: string;
+      readonly hideFloatingComposer?: boolean;
     }>;
   };
 }
@@ -287,7 +288,10 @@ describe("M5 MCP Server Acceptance Suite (InMemoryTransport & Stdio Bundle)", ()
     expect(projectOpenMeta?.ui?.resourceUri).toBe(UI_APP_RESOURCE_URI);
     expect(projectOpenMeta?.["com.google.antigravity/ui"]?.entrypoints).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ type: "aux_pane" }),
+        expect.objectContaining({
+          type: "aux_pane",
+          hideFloatingComposer: true,
+        }),
         expect.objectContaining({ type: "global" }),
       ]),
     );
@@ -698,11 +702,11 @@ describe("M5 MCP Server Acceptance Suite (InMemoryTransport & Stdio Bundle)", ()
     expect(acked.instruction.state).toBe("acknowledged");
   });
 
-  it("dist/kanban-mcp.mjs self-contained bundle boots over stdio and serves 37 tools + ui://kanban/app.html", async () => {
-    const bundlePath = resolve(process.cwd(), "dist/kanban-mcp.mjs");
+  it("plugin/dist/kanban-mcp.mjs self-contained launcher & bundle boot over stdio and serve 37 tools + ui://kanban/app.html", async () => {
+    const bundlePath = resolve(process.cwd(), "plugin/dist/kanban-mcp.mjs");
     expect(
       existsSync(bundlePath),
-      "dist/kanban-mcp.mjs is missing. Run `npm run build` before `npm test`.",
+      "plugin/dist/kanban-mcp.mjs is missing. Run `npm run build` before `npm test`.",
     ).toBe(true);
 
     const tempDir = mkdtempSync(join(tmpdir(), "kanban-m5-stdio-smoke-"));
