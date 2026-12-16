@@ -1,28 +1,26 @@
-# Kanban Gravity V2 — Agent Rules
+# Kanban Gravity V2 — Agent Operating Rules
 
-## 1. Activation Scope
+## 1. Purpose & Mental Model
 
-- Engage Kanban Gravity V2 MCP tools when orienting in a tracked project, working on board tasks, capturing or promoting ideas, querying or proposing project memory, resuming interrupted work, or handling UI-dispatched instructions containing `instruction_acknowledge` or task keys.
-- Load the `kanban-gravity-v2` skill for multi-step workflows and detailed tool schemas.
-- Skip Kanban tool calls on trivial or unrelated chat questions.
+Kanban Gravity V2 is a local-first shared workspace between humans and AI agents combining **Board** (execution), **Ideas** (future exploration), **7-Theme Project Memory** (governed + operational knowledge), **Timeline** (significant milestones), and **Session Continuity** (resumable checkpoints).
 
-## 2. Session Continuity & Bounded Context
+**The Compounding Context Loop:** Nothing from Kanban Gravity enters your context automatically. When you call `session_start` or `project_get_context`, the server's `ContextAssembler` returns a token-bounded `ContextSnapshot` prioritized in strict order: `project_instructions` → latest `session_checkpoint` (with `freshness`) → `focused_task` → `approved`/`verified` `project_memory` → `active_tasks`, plus `availableCounts` for on-demand drill-down. Every task update, verified memory entry, and checkpoint you write directly powers the next session.
 
-- Always orient via `session_start` (for tracked execution on a task/project) or `project_get_context` (for read-only orientation).
-- Persist meaningful progress, decisions, blockers, and memory references with `session_checkpoint` before pausing, handing over, or switching tasks.
-- Finish tracked sessions cleanly via `session_end` using outcome `awaiting_review`, `paused`, `blocked`, or `failed`.
-- When acting on a user instruction dispatched from the Kanban Chat UI, acknowledge it via `instruction_acknowledge` once accepted.
+## 2. Activation Scope
 
-## 3. Single Workflow Stage Authority
+- **Engage** Kanban Gravity V2 MCP tools when orienting in a tracked project, working on board tasks, capturing or promoting ideas, querying or proposing durable project knowledge, resuming interrupted work, or handling UI-dispatched instructions containing `instruction_acknowledge` or task keys.
+- **Load the `kanban-gravity-v2` skill** for the complete mental model, entity decision matrix, end-to-end execution cycle, and full tool/theme schemas.
+- **Skip** Kanban tool calls on trivial, standalone, or unrelated chat questions — do not pollute the board, memory, or timeline with chatter.
 
-- `Task.columnId -> WorkflowColumn.role` (`backlog | active | review | done`) is the sole business stage authority; keep execution run state strictly separate.
-- Boards may customize column names and counts. Never guess a `columnId`: inspect columns first via `project_open` or `project_get_context`.
-- Search existing items (`task_search`, `idea_search`, `memory_query`) before creating new tasks, ideas, or memory entries to avoid duplicates.
-- When blocking a task via `task_update`, always supply a non-empty `blockerReason`.
+## 3. Three-Phase Execution Loop
 
-## 4. Human-in-the-Loop (HITL) & Governance Boundaries
+1. **Orient:** If `projectId` or columns are unknown, call `project_list` / `project_open`. Start tracked execution via `session_start` (or read-only orientation via `project_get_context`). Inspect `freshness` on any resumed checkpoint — if `stale`, re-verify repo/memory state before acting. Acknowledge UI-dispatched instructions immediately with `instruction_acknowledge`.
+2. **Execute & Compound:** Always search before creating (`task_search`, `idea_search`, `memory_query`). Keep active tasks accurate (`task_update`, `task_link_git`; always supply a non-empty `blockerReason` when blocking). Capture out-of-scope concepts as `Idea`s (`idea_capture`), and persist durable rules, architecture decisions, or diagnosed fixes via `memory_propose` / `memory_mutate` instead of leaving them buried in chat.
+3. **Hand Off:** Before pausing, switching tasks, or finishing, persist a concrete `session_checkpoint` (with `decisions`, `blockers`, `memoryRefs`, and `nextAction`), move completed work to a `review` column (`task_move`), record major milestones sparingly (`timeline_record`), and close cleanly with `session_end` (`awaiting_review`, `paused`, `blocked`, or `failed`).
 
-- **Never attempt to move a task into a `role: "done"` column** — terminal completion is human-only (`ui_task_complete`). Stop at `review` / `awaiting_review` and let the human verify and close.
-- **Never overwrite `approved` or governed memory entries** — propose updates via `memory_propose` or `memory_mutate(op: "correct")` so human review resolves changes and contradictions. Never treat `proposed`, `rejected`, or `superseded` memory entries as approved project policy.
-- **Never attempt to call any of the 12 `["app"]`-only UI tools** (`ui_project_create`, `ui_project_update`, `ui_project_archive`, `ui_workflow_save_columns`, `ui_pick_workspace`, `ui_run_shell_action`, `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_instruction_queue`, `ui_dispatch_transition`).
-- Use only the 25 V2 model tools — never reference legacy V1 tool names.
+## 4. Single Stage Authority & Human-in-the-Loop (HITL) Boundaries
+
+- **Single Stage Authority:** `Task.columnId -> WorkflowColumn.role` (`backlog | active | review | done`) is the sole business stage authority; keep `ExecutionRun.status` strictly separate. Never guess a `columnId` — inspect columns first via `project_open` or `project_get_context`.
+- **No Autonomous Closure:** **Never attempt to move a task into a `role: "done"` column** — terminal completion is human-only (`ui_task_complete`). Stop at `review` / `awaiting_review` and let the human verify and close.
+- **Memory Governance:** **Never overwrite `approved` or governed memory entries** — propose additions via `memory_propose` or staged corrections via `memory_mutate(op: "correct")` so human review resolves changes and contradictions. Never treat `proposed`, `rejected`, or `superseded` memory as approved project policy.
+- **Tool Boundary:** **Never attempt to call any of the 12 `["app"]`-only UI tools** (`ui_project_create`, `ui_project_update`, `ui_project_archive`, `ui_workflow_save_columns`, `ui_pick_workspace`, `ui_run_shell_action`, `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_instruction_queue`, `ui_dispatch_transition`). Use only the 25 V2 model tools.
