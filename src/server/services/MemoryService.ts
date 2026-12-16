@@ -227,7 +227,7 @@ export class MemoryService {
 
       if (dedup.canonicalCollision !== null && !input.allowConflictCreation) {
         throw new DuplicateOrConflictError(
-          `Memory entry with canonicalKey "${canonicalKey}" already exists ("${dedup.canonicalCollision.id}"). Use enrich/correct or set replacesEntryId/allowConflictCreation.`,
+          `Memory entry with canonicalKey "${canonicalKey}" already exists ("${dedup.canonicalCollision.id}"). Use enrich/correct or set replacesEntryId/forceCreate.`,
           {
             canonicalKey,
             existingEntryId: dedup.canonicalCollision.id,
@@ -242,7 +242,7 @@ export class MemoryService {
       ) {
         const top = dedup.duplicateCandidates[0]!;
         throw new DuplicateOrConflictError(
-          `Potential duplicate memory entry detected ("${top.entry.id}": "${top.entry.title}"). Use enrich/correct or set allowConflictCreation.`,
+          `Potential duplicate memory entry detected ("${top.entry.id}": "${top.entry.title}"). Use enrich/correct or set forceCreate.`,
           {
             canonicalKey,
             existingEntryId: top.entry.id,
