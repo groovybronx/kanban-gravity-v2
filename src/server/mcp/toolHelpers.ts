@@ -1,13 +1,37 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { encode as encodeToon } from "@toon-format/toon";
+import { z } from "zod";
 import { KanbanError, NotFoundError } from "../../shared/errors.js";
 import type { KanbanServerRuntime } from "./runtime.js";
 
-export function okToolResult(data: unknown): CallToolResult {
+export type McpOutputFormat = "toon" | "json";
+
+export const McpOutputFormatSchema = z
+  .enum(["toon", "json"])
+  .optional()
+  .describe(
+    "Output serialization format: 'toon' (default for agent callers, compact token-optimized) or 'json' (machine JSON, used by UI).",
+  );
+
+export function serializeToolPayload(
+  data: unknown,
+  format: McpOutputFormat = "json",
+): string {
+  if (format === "toon") {
+    return encodeToon(data);
+  }
+  return JSON.stringify(data);
+}
+
+export function okToolResult(
+  data: unknown,
+  format: McpOutputFormat = "json",
+): CallToolResult {
   return {
     content: [
       {
         type: "text",
-        text: JSON.stringify(data, null, 2),
+        text: serializeToolPayload(data, format),
       },
     ],
   };
@@ -20,17 +44,13 @@ export function errorToolResult(error: unknown): CallToolResult {
       content: [
         {
           type: "text",
-          text: JSON.stringify(
-            {
-              error: {
-                code: error.code,
-                message: error.message,
-                details: error.details ?? null,
-              },
+          text: JSON.stringify({
+            error: {
+              code: error.code,
+              message: error.message,
+              details: error.details ?? null,
             },
-            null,
-            2,
-          ),
+          }),
         },
       ],
     };
@@ -43,16 +63,12 @@ export function errorToolResult(error: unknown): CallToolResult {
     content: [
       {
         type: "text",
-        text: JSON.stringify(
-          {
-            error: {
-              code: "INTERNAL_ERROR",
-              message,
-            },
+        text: JSON.stringify({
+          error: {
+            code: "INTERNAL_ERROR",
+            message,
           },
-          null,
-          2,
-        ),
+        }),
       },
     ],
   };
@@ -60,10 +76,11 @@ export function errorToolResult(error: unknown): CallToolResult {
 
 export async function runToolSafely(
   fn: () => unknown,
+  options?: { readonly format?: McpOutputFormat },
 ): Promise<CallToolResult> {
   try {
     const result = await fn();
-    return okToolResult(result);
+    return okToolResult(result, options?.format ?? "json");
   } catch (error: unknown) {
     return errorToolResult(error);
   }

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { decode as decodeToon } from "@toon-format/toon";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,7 +59,11 @@ function parseResult<T>(result: CallToolResult): T {
   if (result.isError) {
     throw new Error(`Tool returned isError=true: ${first.text}`);
   }
-  return JSON.parse(first.text) as T;
+  try {
+    return JSON.parse(first.text) as T;
+  } catch {
+    return decodeToon(first.text) as T;
+  }
 }
 
 afterEach(async () => {

@@ -11,6 +11,7 @@ import { createKanbanServerRuntime } from "../../src/server/mcp/runtime.js";
 import { AppShell } from "../../src/ui/app/AppShell";
 import { ProjectModal } from "../../src/ui/components/ProjectModal";
 import {
+  enrichUiToolArgs,
   KanbanUiError,
   parseEnvelope,
   type McpToolCaller,
@@ -281,7 +282,10 @@ describe("ProjectModal & TU-3 Workspace Picker UI", () => {
         name: string,
         args?: Record<string, unknown>,
       ): Promise<TResult> => {
-        const res = await mcpClient.callTool({ name, arguments: args ?? {} });
+        const res = await mcpClient.callTool({
+          name,
+          arguments: enrichUiToolArgs(name, args ?? {}),
+        });
         return parseEnvelope<TResult>(res as unknown as ToolCallEnvelope);
       },
       getHostMode: () => "aux_pane",

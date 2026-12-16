@@ -2,6 +2,11 @@
 
 ## 1. Model-Accessible Tools (25)
 
+> **Output Format & Progressive Detail Defaults:**
+>
+> - All 25 model-accessible tools accept optional `format?: "toon" | "json"` and default to **`"toon"`** (compact Token-Oriented Object Notation) to keep responses inline (`<= 8 KB`) and minimize token usage. Pass `format: "json"` only when strict JSON is required.
+> - Search tools (`task_search`, `idea_search`, `timeline_query`, `memory_query`) default to compact **`detail: "index"`** (pass `detail: "full"` or `detail: "entry"` / `entryId` only for targeted drill-down).
+
 ### Project & Context (3)
 
 | Tool                  | Key Arguments                                                                   | Purpose                                                              |
@@ -18,17 +23,17 @@
 | `task_get`      | `projectId?`, `taskId`                                                                                                                                                                                                                                                                                   | Fetch full task, checklist, entity links, runs, and latest checkpoint. |
 | `task_update`   | `projectId?`, `taskId`, `title?`, `description?`, `acceptanceCriteria?`, `priority?`, `assignee?`, `dueDate?`, `addTags?`, `removeTags?`, `addLinkedFiles?`, `removeLinkedFiles?`, `addChecklistItems?`, `toggleChecklistItemIds?`, `removeChecklistItemIds?`, `blocked?`, `blockerReason?`, `archived?` | Atomically patch task fields, arrays, checklist items, or block state. |
 | `task_move`     | `projectId?`, `taskId`, `targetColumnId`, `targetOrder?`                                                                                                                                                                                                                                                 | Move/reorder across columns (`done` columns rejected for agents).      |
-| `task_search`   | `projectId?`, `query?`, `columnId?`, `stageRole?`, `blocked?`, `priority?`, `tag?`, `assignee?`, `includeArchived?`, `limit?`, `offset?`                                                                                                                                                                 | FTS5 + facet search across tasks.                                      |
+| `task_search`   | `projectId?`, `query?`, `columnId?`, `stageRole?`, `blocked?`, `priority?`, `tag?`, `assignee?`, `includeArchived?`, `detail?` (`"index"` default \| `"full"`), `limit?`, `offset?`, `format?`                                                                                                           | FTS5 + facet search across tasks (compact index by default).           |
 | `task_link_git` | `projectId?`, `taskId`, `files?`                                                                                                                                                                                                                                                                         | Read-only Git inspection linking branch/files to a task.               |
 
 ### Ideas (4)
 
-| Tool           | Key Arguments                                                                                                              | Purpose                                                             |
-| :------------- | :------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------ |
-| `idea_capture` | `projectId?`, `title`, `summary?`, `explorationNotes?`, `tags?`, `priority?`, `pinned?`                                    | Capture a new Idea outside Kanban board lanes.                      |
-| `idea_update`  | `projectId?`, `ideaId`, `title?`, `summary?`, `explorationNotes?`, `status?`, `priority?`, `tags?`, `pinned?`, `archived?` | Refine idea status/notes or archive/restore.                        |
-| `idea_search`  | `projectId?`, `query?`, `status?`, `tag?`, `pinnedOnly?`, `includeArchived?`, `limit?`, `offset?`                          | Search ideas by text, status, tags, or pinned flag.                 |
-| `idea_promote` | `projectId?`, `ideaId`, `targetColumnId?`, `tasks`                                                                         | Promote an Idea into `1..N` linked tasks with `derived_from` links. |
+| Tool           | Key Arguments                                                                                                                                           | Purpose                                                                        |
+| :------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
+| `idea_capture` | `projectId?`, `title`, `summary?`, `explorationNotes?`, `tags?`, `priority?`, `pinned?`                                                                 | Capture a new Idea outside Kanban board lanes.                                 |
+| `idea_update`  | `projectId?`, `ideaId`, `title?`, `summary?`, `explorationNotes?`, `status?`, `priority?`, `tags?`, `pinned?`, `archived?`                              | Refine idea status/notes or archive/restore.                                   |
+| `idea_search`  | `projectId?`, `query?`, `status?`, `tag?`, `pinnedOnly?`, `includeArchived?`, `detail?` (`"index"` default \| `"full"`), `limit?`, `offset?`, `format?` | Search ideas by text, status, tags, or pinned flag (compact index by default). |
+| `idea_promote` | `projectId?`, `ideaId`, `targetColumnId?`, `tasks`                                                                                                      | Promote an Idea into `1..N` linked tasks with `derived_from` links.            |
 
 ### Project Memory (4)
 
@@ -41,10 +46,10 @@
 
 ### Timeline (2)
 
-| Tool              | Key Arguments                                                                                                                     | Purpose                                                       |
-| :---------------- | :-------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------ |
-| `timeline_query`  | `projectId?`, `category?`, `significance?`, `actorType?`, `entityType?`, `entityId?`, `search?`, `limit?`, `offset?`, `cursor?`   | Query append-only project or entity timeline events.          |
-| `timeline_record` | `projectId?`, `category`, `eventType`, `significance?`, `summary`, `entityType?`, `entityId?`, `sessionId?`, `runId?`, `payload?` | Record a milestone or structured observation on the timeline. |
+| Tool              | Key Arguments                                                                                                                                                                         | Purpose                                                                         |
+| :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------ |
+| `timeline_query`  | `projectId?`, `category?`, `significance?`, `actorType?`, `entityType?`, `entityId?`, `search?`, `detail?` (`"index"` default \| `"full"`), `limit?`, `offset?`, `cursor?`, `format?` | Query append-only project or entity timeline events (compact index by default). |
+| `timeline_record` | `projectId?`, `category`, `eventType`, `significance?`, `summary`, `entityType?`, `entityId?`, `sessionId?`, `runId?`, `payload?`                                                     | Record a milestone or structured observation on the timeline.                   |
 
 ### Session & Communication (6)
 

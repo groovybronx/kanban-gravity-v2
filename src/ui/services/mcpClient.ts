@@ -1,4 +1,5 @@
 import { App } from "@modelcontextprotocol/ext-apps";
+import { decode as decodeToon } from "@toon-format/toon";
 import { KANBAN_GRAVITY_VERSION } from "../../shared/version.js";
 
 export interface KanbanUiErrorData {
@@ -126,19 +127,104 @@ function extractProjectIdFromArgs(args: unknown): string | null {
   return null;
 }
 
-function extractProjectIdFromResult(envelope: ToolCallEnvelope): string | null {
-  if (envelope.isError) return null;
-  try {
-    const parsed = parseEnvelope<unknown>(envelope);
-    if (!isRecord(parsed)) return null;
-    if (isRecord(parsed.project) && typeof parsed.project.id === "string") {
-      const id = parsed.project.id.trim();
-      return id.length > 0 ? id : null;
-    }
-  } catch {
-    return null;
+function readProjectIdFromPayload(payload: unknown): string | null {
+  if (
+    isRecord(payload) &&
+    isRecord(payload.project) &&
+    typeof payload.project.id === "string"
+  ) {
+    const id = payload.project.id.trim();
+    return id.length > 0 ? id : null;
   }
   return null;
+}
+
+function extractProjectIdFromResult(envelope: ToolCallEnvelope): string | null {
+  if (envelope.isError) return null;
+  if (envelope.structuredContent !== undefined) {
+    return readProjectIdFromPayload(envelope.structuredContent);
+  }
+
+  const textPart = envelope.content?.find(
+    (c) => c.type === "text" && typeof c.text === "string",
+  );
+  if (!textPart?.text) {
+    return null;
+  }
+
+  const trimmed = textPart.text.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsedJson: unknown = JSON.parse(trimmed);
+      return readProjectIdFromPayload(parsedJson);
+    } catch (jsonErr: unknown) {
+      const message =
+        jsonErr instanceof Error ? jsonErr.message : String(jsonErr);
+      console.warn(
+        `[KanbanUiClient] Failed to parse JSON tool result for initial project focus: ${message}`,
+      );
+      return null;
+    }
+  }
+
+  // Agent-initiated `project_open` calls serialize as TOON by default.
+  try {
+    const decodedToon: unknown = decodeToon(trimmed);
+    return readProjectIdFromPayload(decodedToon);
+  } catch (toonErr: unknown) {
+    const message =
+      toonErr instanceof Error ? toonErr.message : String(toonErr);
+    console.warn(
+      `[KanbanUiClient] Failed to decode TOON tool result for initial project focus: ${message}`,
+    );
+    return null;
+  }
+}
+
+const UI_AUDITED_SHARED_TOOLS = new Set<string>([
+  "task_create",
+  "task_update",
+  "task_move",
+  "idea_capture",
+  "idea_update",
+  "idea_promote",
+]);
+
+const UI_FULL_DETAIL_TOOLS = new Set<string>([
+  "task_search",
+  "idea_search",
+  "timeline_query",
+]);
+
+/**
+ * Enriches React UI tool arguments for shared ["model", "app"] tools:
+ * - Forces pure JSON output (`format: "json"`) so the UI never parses TOON.
+ * - Requests `detail: "full"` on search tools when omitted by UI views.
+ * - Tags shared mutation tools with audit-only `callerOrigin: "human_ui"`.
+ */
+export function enrichUiToolArgs(
+  name: string,
+  args: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const isSharedModelTool = !name.startsWith("ui_");
+  const effectiveArgs: Record<string, unknown> = { ...args };
+  if (isSharedModelTool && effectiveArgs["format"] === undefined) {
+    effectiveArgs["format"] = "json";
+  }
+  if (UI_FULL_DETAIL_TOOLS.has(name) && effectiveArgs["detail"] === undefined) {
+    effectiveArgs["detail"] = "full";
+  }
+  if (
+    UI_AUDITED_SHARED_TOOLS.has(name) &&
+    effectiveArgs["callerOrigin"] === undefined
+  ) {
+    effectiveArgs["callerOrigin"] = "human_ui";
+  }
+  return effectiveArgs;
 }
 
 export class ExtAppsMcpClient implements McpToolCaller {
@@ -214,25 +300,12 @@ export class ExtAppsMcpClient implements McpToolCaller {
     return caps.message ? "aux_pane" : "global";
   }
 
-  private static readonly UI_AUDITED_SHARED_TOOLS = new Set<string>([
-    "task_create",
-    "task_update",
-    "task_move",
-    "idea_capture",
-    "idea_update",
-    "idea_promote",
-  ]);
-
   async callTool<TResult>(
     name: string,
     args: Record<string, unknown> = {},
   ): Promise<TResult> {
     await this.ensureConnected();
-    const effectiveArgs =
-      ExtAppsMcpClient.UI_AUDITED_SHARED_TOOLS.has(name) &&
-      args["callerOrigin"] === undefined
-        ? { ...args, callerOrigin: "human_ui" }
-        : args;
+    const effectiveArgs = enrichUiToolArgs(name, args);
     const result = await this.app.callServerTool({
       name,
       arguments: effectiveArgs,

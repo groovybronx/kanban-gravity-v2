@@ -71,8 +71,8 @@ export class MemoryRetrievalService {
     return this.txManager.runReadOnly((db) => {
       this.projectRepo.requireById(db, projectId);
 
-      // Tier 3: On-demand revision history for a specific entry
-      if (input.includeRevisions && input.entryId) {
+      // Tier 2/3: Direct lookup by entryId (with optional revision history)
+      if (input.entryId) {
         const entry = this.memoryRepo.requireById(db, projectId, input.entryId);
         const revisions = this.memoryRepo.listRevisions(
           db,
@@ -112,7 +112,7 @@ export class MemoryRetrievalService {
           latestProvenance: latestRev?.provenance ?? null,
         };
         // Pack under the shared token budget: the item first, then conflicts,
-        // then revisions newest-first. Omitted sections set truncated.
+        // then revisions newest-first (when includeRevisions is requested).
         const itemTokens = estimateTokens(fullItem);
         const itemFits = itemTokens <= input.tokenBudget;
         let estimatedTokens = itemFits ? itemTokens : 0;
@@ -129,20 +129,22 @@ export class MemoryRetrievalService {
             keptConflicts.push(conflict);
             estimatedTokens += tokens;
           }
-          for (const rev of [...revisions].reverse()) {
-            const tokens = estimateTokens(rev);
-            if (estimatedTokens + tokens > input.tokenBudget) {
-              truncated = true;
-              continue;
+          if (input.includeRevisions) {
+            for (const rev of [...revisions].reverse()) {
+              const tokens = estimateTokens(rev);
+              if (estimatedTokens + tokens > input.tokenBudget) {
+                truncated = true;
+                continue;
+              }
+              keptRevisions.unshift(rev);
+              estimatedTokens += tokens;
             }
-            keptRevisions.unshift(rev);
-            estimatedTokens += tokens;
           }
         }
         return {
           detail: "entry",
           items: itemFits ? [fullItem] : [],
-          revisions: keptRevisions,
+          ...(input.includeRevisions ? { revisions: keptRevisions } : {}),
           openConflicts: keptConflicts,
           totalMatched: 1,
           estimatedTokens,

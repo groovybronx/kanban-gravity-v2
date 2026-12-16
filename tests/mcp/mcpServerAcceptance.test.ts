@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { decode as decodeToon } from "@toon-format/toon";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -200,7 +201,12 @@ function extractTextContent(result: CallToolResult): string {
 
 function parseOkToolJson<T>(result: CallToolResult): T {
   expect(result.isError).not.toBe(true);
-  return JSON.parse(extractTextContent(result)) as T;
+  const text = extractTextContent(result);
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return decodeToon(text) as T;
+  }
 }
 
 function parseErrorToolJson(result: CallToolResult): ErrorPayload {
