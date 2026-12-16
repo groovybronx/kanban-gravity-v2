@@ -29,6 +29,8 @@ const MODEL_AND_APP_VISIBILITY = {
   ui: { visibility: ["model", "app"] as const },
 };
 
+const AuditCallerOriginSchema = z.enum(["agent", "human_ui"]).optional();
+
 function agentIdFromExtra(extra: {
   readonly _meta?: Record<string, unknown>;
 }): string {
@@ -37,6 +39,21 @@ function agentIdFromExtra(extra: {
     return `agent:${convId}`;
   }
   return "agent:mcp_stdio";
+}
+
+/**
+ * Resolve audit-only actor attribution for shared ["model", "app"] mutation tools.
+ * NEVER use this for privileged authorization — AuthorizationService always
+ * receives an untrusted agent principal on model-visible tools (fail-closed).
+ */
+function resolveAuditActor(
+  extra: { readonly _meta?: Record<string, unknown> },
+  callerOrigin?: "agent" | "human_ui",
+): { readonly actorType: "agent" | "human"; readonly actorId: string } {
+  if (callerOrigin === "human_ui") {
+    return { actorType: "human", actorId: "human_ui" };
+  }
+  return { actorType: "agent", actorId: agentIdFromExtra(extra) };
 }
 
 export function registerModelTools(
@@ -236,12 +253,14 @@ export function registerModelTools(
         assignee: z.string().trim().min(1).max(120).nullable().optional(),
         dueDate: z.string().datetime({ offset: true }).nullable().optional(),
         idempotencyKey: z.string().min(1).max(128).optional(),
+        callerOrigin: AuditCallerOriginSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const actor = resolveAuditActor(extra, args.callerOrigin);
         const task = await runtime.taskService.createTask(projectId, {
           columnId: args.columnId,
           title: args.title,
@@ -253,8 +272,8 @@ export function registerModelTools(
           assignee: args.assignee,
           dueDate: args.dueDate,
           checklist: args.checklist?.map((text) => ({ text })),
-          actorType: "agent",
-          actorId: agentIdFromExtra(extra),
+          actorType: actor.actorType,
+          actorId: actor.actorId,
         });
         return { task, stageRole: task.stageRole };
       }),
@@ -356,13 +375,14 @@ export function registerModelTools(
         blocked: z.boolean().optional(),
         blockerReason: z.string().trim().min(1).max(2000).nullable().optional(),
         archived: z.boolean().optional(),
+        callerOrigin: AuditCallerOriginSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        const actorId = agentIdFromExtra(extra);
+        const actor = resolveAuditActor(extra, args.callerOrigin);
         let task = runtime.taskService.getTask(projectId, args.taskId);
 
         if (
@@ -422,8 +442,8 @@ export function registerModelTools(
             addLinkedFiles: args.addLinkedFiles,
             removeLinkedFiles: args.removeLinkedFiles,
             checklistOps: checklistOps.length > 0 ? checklistOps : undefined,
-            actorType: "agent",
-            actorId,
+            actorType: actor.actorType,
+            actorId: actor.actorId,
           });
         }
 
@@ -433,7 +453,7 @@ export function registerModelTools(
             args.taskId,
             args.blocked,
             args.blockerReason ?? null,
-            { actorType: "agent", actorId },
+            actor,
           );
         }
 
@@ -442,7 +462,7 @@ export function registerModelTools(
             projectId,
             args.taskId,
             args.archived,
-            { actorType: "agent", actorId },
+            actor,
           );
         }
 
@@ -461,13 +481,15 @@ export function registerModelTools(
         taskId: z.string().min(1),
         targetColumnId: z.string().min(1),
         targetOrder: z.number().int().min(0).optional(),
+        callerOrigin: AuditCallerOriginSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        const actorId = agentIdFromExtra(extra);
+        const agentActorId = agentIdFromExtra(extra);
+        const auditActor = resolveAuditActor(extra, args.callerOrigin);
         const before = runtime.taskService.getTask(projectId, args.taskId);
         const cols = runtime.workflowService.listColumns(projectId);
         const targetCol = cols.find((c) => c.id === args.targetColumnId);
@@ -476,7 +498,7 @@ export function registerModelTools(
           runtime.authorizationService.assertAuthorized({
             projectId,
             caller: runtime.authorizationService.createAgentPrincipal(
-              actorId,
+              agentActorId,
               "mcp_stdio",
             ),
             operation: "task_move_to_done",
@@ -491,8 +513,8 @@ export function registerModelTools(
           {
             targetColumnId: args.targetColumnId,
             sortOrder: args.targetOrder,
-            actorType: "agent",
-            actorId,
+            actorType: auditActor.actorType,
+            actorId: auditActor.actorId,
           },
         );
         return {
@@ -617,12 +639,14 @@ export function registerModelTools(
         tags: z.array(z.string().trim().min(1).max(64)).optional(),
         priority: TaskPrioritySchema.optional(),
         pinned: z.boolean().optional(),
+        callerOrigin: AuditCallerOriginSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const actor = resolveAuditActor(extra, args.callerOrigin);
         const idea = await runtime.ideaService.captureIdea(projectId, {
           title: args.title,
           summary: args.summary,
@@ -630,8 +654,8 @@ export function registerModelTools(
           tags: args.tags,
           priority: args.priority,
           pinned: args.pinned,
-          actorType: "agent",
-          actorId: agentIdFromExtra(extra),
+          actorType: actor.actorType,
+          actorId: actor.actorId,
         });
         return { idea };
       }),
@@ -654,12 +678,14 @@ export function registerModelTools(
         tags: z.array(z.string().trim().min(1).max(64)).optional(),
         pinned: z.boolean().optional(),
         archived: z.boolean().optional(),
+        callerOrigin: AuditCallerOriginSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const actor = resolveAuditActor(extra, args.callerOrigin);
         const idea = await runtime.ideaService.updateIdea(
           projectId,
           args.ideaId,
@@ -672,8 +698,8 @@ export function registerModelTools(
             tags: args.tags,
             pinned: args.pinned,
             archived: args.archived,
-            actorType: "agent",
-            actorId: agentIdFromExtra(extra),
+            actorType: actor.actorType,
+            actorId: actor.actorId,
           },
         );
         return { idea };
@@ -735,12 +761,14 @@ export function registerModelTools(
           )
           .min(1)
           .max(20),
+        callerOrigin: AuditCallerOriginSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args, extra) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const actor = resolveAuditActor(extra, args.callerOrigin);
         const draftColumnIds = [
           ...new Set(
             args.tasks
@@ -776,8 +804,8 @@ export function registerModelTools(
         return runtime.ideaService.promoteIdea(projectId, args.ideaId, {
           targetColumnId: resolvedTargetColumnId,
           tasks: normalizedTasks,
-          actorType: "agent",
-          actorId: agentIdFromExtra(extra),
+          actorType: actor.actorType,
+          actorId: actor.actorId,
         });
       }),
   );
@@ -909,6 +937,7 @@ export function registerModelTools(
           tags: args.tags,
           provenance: args.provenance,
           replacesEntryId: args.replacesEntryId,
+          allowConflictCreation: args.forceCreate,
           actorType: "agent",
           actorId: agentIdFromExtra(extra),
           channel: "agent_tool",

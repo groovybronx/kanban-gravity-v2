@@ -993,11 +993,43 @@ export class SessionService {
       });
       const updatedSession = this.sessionRepo.findById(db, session.id)!;
 
-      // Objective carry-over must stay within the same task.
+      // Carry-over omitted checkpoint fields from latestPrior within the same
+      // task/session so session_end never clobbers prior work state or freshness.
       const latestPrior =
         resolvedTaskId !== null
           ? this.checkpointRepo.findLatestByTask(db, projectId, resolvedTaskId)
           : this.checkpointRepo.findLatestBySession(db, session.id);
+      const completedWork =
+        input.completedWork ?? latestPrior?.completedWork ?? [];
+      const recentActions =
+        input.recentActions ?? latestPrior?.recentActions ?? [];
+      const decisions = input.decisions ?? latestPrior?.decisions ?? [];
+      const assumptions = input.assumptions ?? latestPrior?.assumptions ?? [];
+      const inheritedBlockers = input.blockers ?? latestPrior?.blockers ?? [];
+      const blockers =
+        input.outcome === "blocked" && inheritedBlockers.length === 0
+          ? [input.blockerReason ?? input.summary]
+          : inheritedBlockers;
+      const memoryRefs = input.memoryRefs ?? latestPrior?.memoryRefs ?? [];
+      const staleIfPaths =
+        input.staleIfPaths ?? latestPrior?.staleIfPaths ?? [];
+      const nextAction =
+        input.nextAction ??
+        (input.outcome === "awaiting_review"
+          ? "Await human review and approval"
+          : input.outcome === "failed"
+            ? "Inspect failure summary and start a retry run"
+            : (latestPrior?.nextAction ??
+              "Resume from checkpoint after verifying workspace state"));
+      const gitBranch =
+        input.gitBranch !== undefined
+          ? input.gitBranch
+          : (updatedRun?.gitBranch ?? latestPrior?.gitBranch ?? null);
+      const gitHeadSha =
+        input.gitHeadSha !== undefined
+          ? input.gitHeadSha
+          : (updatedRun?.gitCommitSha ?? latestPrior?.gitHeadSha ?? null);
+
       const checkpoint: SessionCheckpoint = {
         id: `chk_${randomUUID()}`,
         projectId,
@@ -1006,25 +1038,16 @@ export class SessionService {
         runId: updatedRun?.id ?? null,
         objective: input.objective ?? latestPrior?.objective ?? input.summary,
         currentState: input.summary,
-        completedWork: input.completedWork,
-        recentActions: input.recentActions,
-        decisions: input.decisions,
-        assumptions: input.assumptions,
-        blockers:
-          input.outcome === "blocked" && input.blockers.length === 0
-            ? [input.blockerReason ?? input.summary]
-            : input.blockers,
-        memoryRefs: input.memoryRefs,
-        nextAction:
-          input.nextAction ??
-          (input.outcome === "awaiting_review"
-            ? "Await human review and approval"
-            : input.outcome === "failed"
-              ? "Inspect failure summary and start a retry run"
-              : "Resume from checkpoint after verifying workspace state"),
-        gitBranch: input.gitBranch ?? updatedRun?.gitBranch ?? null,
-        gitHeadSha: input.gitHeadSha ?? updatedRun?.gitCommitSha ?? null,
-        staleIfPaths: input.staleIfPaths,
+        completedWork,
+        recentActions,
+        decisions,
+        assumptions,
+        blockers,
+        memoryRefs,
+        nextAction,
+        gitBranch,
+        gitHeadSha,
+        staleIfPaths,
         freshness: "unverified",
         stalenessReasons: [],
         idempotencyKey: input.idempotencyKey ?? null,
@@ -1037,7 +1060,7 @@ export class SessionService {
         sessionId: session.id,
         runId: updatedRun?.id ?? null,
         toolName: "session_end",
-        memoryRefEntryIds: input.memoryRefs.map((ref) => ref.entryId),
+        memoryRefEntryIds: (input.memoryRefs ?? []).map((ref) => ref.entryId),
         createdAt: nowIso,
       });
 

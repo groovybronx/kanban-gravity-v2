@@ -533,6 +533,9 @@ export function MemoryEntryDrawer({
                   rev.previousPayload,
                   rev.payload,
                 );
+                const isGovernanceOnlyRevision =
+                  rev.previousPayload !== null &&
+                  diffs.every((row) => row.kind === "unchanged");
                 return (
                   <article
                     key={rev.id}
@@ -578,31 +581,45 @@ export function MemoryEntryDrawer({
                       {rev.changeReason}
                     </div>
 
-                    <div className="revision-diff-list">
-                      {diffs.map((row) => (
-                        <div
-                          key={row.key}
-                          className={`diff-row diff-${row.kind}`}
-                        >
-                          <div className="diff-key mono">
-                            {row.key}{" "}
-                            <span className="diff-kind-tag">{row.kind}</span>
+                    {isGovernanceOnlyRevision ? (
+                      <div
+                        className="revision-governance-only"
+                        style={{
+                          fontSize: 12,
+                          color: "var(--text-muted)",
+                          fontStyle: "italic",
+                        }}
+                      >
+                        Status/governance transition only — no payload fields
+                        changed.
+                      </div>
+                    ) : (
+                      <div className="revision-diff-list">
+                        {diffs.map((row) => (
+                          <div
+                            key={row.key}
+                            className={`diff-row diff-${row.kind}`}
+                          >
+                            <div className="diff-key mono">
+                              {row.key}{" "}
+                              <span className="diff-kind-tag">{row.kind}</span>
+                            </div>
+                            {row.before !== null ? (
+                              <div className="diff-before">
+                                <span className="diff-label">Before:</span>{" "}
+                                <span className="mono">{row.before}</span>
+                              </div>
+                            ) : null}
+                            {row.after !== null ? (
+                              <div className="diff-after">
+                                <span className="diff-label">After:</span>{" "}
+                                <span className="mono">{row.after}</span>
+                              </div>
+                            ) : null}
                           </div>
-                          {row.before !== null ? (
-                            <div className="diff-before">
-                              <span className="diff-label">Before:</span>{" "}
-                              <span className="mono">{row.before}</span>
-                            </div>
-                          ) : null}
-                          {row.after !== null ? (
-                            <div className="diff-after">
-                              <span className="diff-label">After:</span>{" "}
-                              <span className="mono">{row.after}</span>
-                            </div>
-                          ) : null}
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </article>
                 );
               })

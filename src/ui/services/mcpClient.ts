@@ -214,12 +214,29 @@ export class ExtAppsMcpClient implements McpToolCaller {
     return caps.message ? "aux_pane" : "global";
   }
 
+  private static readonly UI_AUDITED_SHARED_TOOLS = new Set<string>([
+    "task_create",
+    "task_update",
+    "task_move",
+    "idea_capture",
+    "idea_update",
+    "idea_promote",
+  ]);
+
   async callTool<TResult>(
     name: string,
     args: Record<string, unknown> = {},
   ): Promise<TResult> {
     await this.ensureConnected();
-    const result = await this.app.callServerTool({ name, arguments: args });
+    const effectiveArgs =
+      ExtAppsMcpClient.UI_AUDITED_SHARED_TOOLS.has(name) &&
+      args["callerOrigin"] === undefined
+        ? { ...args, callerOrigin: "human_ui" }
+        : args;
+    const result = await this.app.callServerTool({
+      name,
+      arguments: effectiveArgs,
+    });
     return parseEnvelope<TResult>(result);
   }
 

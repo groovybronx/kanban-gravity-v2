@@ -372,7 +372,9 @@ export class ContextAssembler {
         }
       }
 
-      // 3. Pack under strict tokenBudget
+      // 3. Pack under strict tokenBudget (falling back to project defaultTokenBudget)
+      const effectiveTokenBudget =
+        input.tokenBudget ?? project.settings.defaultTokenBudget;
       let tokenEstimate = 0;
       let omittedCount = 0;
       const bundleItems: ProvidedContextBundleItem[] = [];
@@ -380,7 +382,7 @@ export class ContextAssembler {
 
       for (const candidate of candidates) {
         const tokens = estimateContextTokens(candidate.serializedContent);
-        if (tokenEstimate + tokens > input.tokenBudget) {
+        if (tokenEstimate + tokens > effectiveTokenBudget) {
           omittedCount += 1;
           continue;
         }
@@ -412,7 +414,7 @@ export class ContextAssembler {
         runId,
         taskId,
         triggerType: input.triggerType,
-        tokenBudget: input.tokenBudget,
+        tokenBudget: effectiveTokenBudget,
         tokenEstimate,
         truncated,
         availableCounts,
@@ -426,7 +428,7 @@ export class ContextAssembler {
         projectId,
         triggerType: input.triggerType,
         estimatorContract: CONTEXT_TOKEN_ESTIMATOR_CONTRACT,
-        tokenBudget: input.tokenBudget,
+        tokenBudget: effectiveTokenBudget,
         tokenEstimate,
         truncated,
         omittedCount,

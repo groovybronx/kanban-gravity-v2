@@ -56,7 +56,7 @@ Consult the authoritative document before planning or modifying code:
 
 ### Workflow Rules
 
-- **Branch & PR Discipline:** Never commit directly to `main`. Create a dedicated branch per milestone or cohesive change and open a Pull Request to `main`.
+- **Branch & PR Discipline:** Never commit directly to `main` or `develop`. Create a dedicated branch from `develop` per milestone or cohesive change and open a Pull Request to `develop` (the default branch); `main` holds the stable release baseline and only receives validated merges from `develop`.
 - **Gate Discipline:** Track V2.0 Maintenance/Hardening and Cap V2.1+ work in [ROADMAP.md](./ROADMAP.md); do not start a gated workstream while its blocking `POD-*` or `TU-*` gate is unresolved.
 - **Doc Sync & Milestone Records:** Update [PRD.md](./PRD.md), [ROADMAP.md](./ROADMAP.md), and affected `docs/governance/` records in the same PR when behavior, decisions, or probes change. Store milestone plans and walkthroughs in `docs/milestones/` using project-relative links.
 
