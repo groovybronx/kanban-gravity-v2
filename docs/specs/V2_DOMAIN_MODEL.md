@@ -1,6 +1,7 @@
 # Kanban Gravity V2 — Definitive Domain Model
 
-> **Maturity Status:** `Specification Complete: Yes` | `Product Owner Approved: Partial (POD-03 Approved 2026-12-12; POD-10 Superseded 2026-12-14; POD-01, POD-02, POD-04–POD-09, POD-11–POD-13 Proposed)` | `Technically Validated: Partial (TU-1–TU-4 Open)` | `Implementation Authorized: No`  
+> **Maturity Status (`2026-12-16`):** `Specification Complete: Yes` | `Product Owner Approved: Yes` (`POD-01`–`POD-09`, `POD-11`–`POD-13` Approved; `POD-10` Superseded `2026-12-14` by Greenfield V2 DB) | `Technically Validated: TU-1 ✅, TU-2 M1 gate ✅ (D5 open), TU-3 ✅, TU-4 open` | **Implementation Status: V2.0 Implemented (`M1`–`M3`, `M5`, `M6`)**  
+> **Companion Product Document:** [PRD.md](../../PRD.md)  
 > **Purpose:** Establish one unambiguous, contradiction-free domain model separating **business state**, **agent execution state**, **durable project knowledge**, **temporary session context**, and **historical events**.
 
 ---

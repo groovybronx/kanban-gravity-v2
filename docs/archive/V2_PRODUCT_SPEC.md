@@ -1,6 +1,8 @@
 # Kanban Gravity V2 — Consolidated Product Specification
 
-> **Specification Maturity:** Specification Complete: Yes | Product Owner Approved: Partial (`POD-03` Option A Approved `2026-12-12`; `POD-10` Superseded `2026-12-14`; `POD-01`, `POD-02`, `POD-04`–`POD-09`, `POD-11`–`POD-13` `Proposed` in [V2_PRODUCT_OWNER_DECISIONS.md](../governance/V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](../governance/V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
+> **ARCHIVED (`2026-12-16`):** Superseded by the canonical root [PRD.md](../../PRD.md), which absorbs 100% of this specification's functional rules without loss. Retained here as a read-only historical artifact.
+
+> **Specification Maturity (Historical Snapshot):** Specification Complete: Yes | Product Owner Approved: Partial (`POD-03` Option A Approved `2026-12-12`; `POD-10` Superseded `2026-12-14`; `POD-01`, `POD-02`, `POD-04`–`POD-09`, `POD-11`–`POD-13` `Proposed` in [V2_PRODUCT_OWNER_DECISIONS.md](../governance/V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: Partial (pending `TU-1`–`TU-4` in [V2_OPEN_QUESTIONS.md](../governance/V2_OPEN_QUESTIONS.md)) | **Implementation Authorized: No**  
 > **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>  
 > **Supersedes:** V1 functional assumptions in `docs/PRD.md` (from `groovybronx/kanban-gravity`)
 
