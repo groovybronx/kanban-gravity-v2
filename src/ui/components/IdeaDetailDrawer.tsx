@@ -7,6 +7,7 @@ import type {
   WorkflowColumn,
 } from "../services/domainTypes";
 import type { McpToolCaller } from "../services/mcpClient";
+import { EntityKeyBadge } from "./EntityKeyBadge";
 import { ModalDialog } from "./ModalDialog";
 
 export interface IdeaDetailDrawerProps {
@@ -15,6 +16,7 @@ export interface IdeaDetailDrawerProps {
   readonly idea: Idea;
   readonly columns: ReadonlyArray<WorkflowColumn>;
   readonly onClose: () => void;
+  readonly onNavigateTask?: (taskId: string) => void;
   readonly onMutated: () => Promise<void>;
   readonly onNotify: (message: string, isError?: boolean) => void;
 }
@@ -37,6 +39,7 @@ export function IdeaDetailDrawer({
   idea,
   columns,
   onClose,
+  onNavigateTask,
   onMutated,
   onNotify,
 }: IdeaDetailDrawerProps): React.ReactElement {
@@ -48,6 +51,7 @@ export function IdeaDetailDrawer({
   const [status, setStatus] = useState<IdeaStatus>(idea.status);
   const [priority, setPriority] = useState<TaskPriority>(idea.priority);
   const [pinned, setPinned] = useState(idea.pinned);
+  const [tagsInput, setTagsInput] = useState(idea.tags.join(", "));
   const [promoteTitle, setPromoteTitle] = useState(idea.title);
   const [promoteColumnId, setPromoteColumnId] = useState<string>(
     columns.find((c) => c.role !== "done")?.id ?? "",
@@ -68,6 +72,14 @@ export function IdeaDetailDrawer({
     if (!title.trim() || busy) return;
     setBusy(true);
     try {
+      const parsedTags = Array.from(
+        new Set(
+          tagsInput
+            .split(",")
+            .map((t) => t.trim())
+            .filter((t) => t.length > 0),
+        ),
+      );
       const payload: Record<string, unknown> = {
         projectId,
         ideaId: idea.id,
@@ -76,6 +88,7 @@ export function IdeaDetailDrawer({
         explorationNotes,
         priority,
         pinned,
+        tags: parsedTags,
       };
       if (canEditStatus && status !== idea.status) {
         payload.status = status;
@@ -156,7 +169,10 @@ export function IdeaDetailDrawer({
       <aside className="detail-drawer">
         <div className="row-between">
           <div>
-            <strong>{idea.title}</strong>
+            <div className="row-wrap" style={{ gap: 6, alignItems: "center" }}>
+              <EntityKeyBadge id={idea.id} size="md" stopPropagation={false} />
+              <strong>{idea.title}</strong>
+            </div>
             <div className="row-wrap" style={{ marginTop: 4 }}>
               <span className="badge indigo">{idea.status}</span>
               <span className={`badge ${idea.priority}`}>{idea.priority}</span>
@@ -228,6 +244,20 @@ export function IdeaDetailDrawer({
 
           <label className="stack-sm">
             <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+              Tags (comma-separated)
+            </span>
+            <input
+              type="text"
+              className="field-input"
+              aria-label="Idea tags"
+              placeholder="e.g. ux, roadmap, performance"
+              value={tagsInput}
+              onChange={(e) => setTagsInput(e.target.value)}
+            />
+          </label>
+
+          <label className="stack-sm">
+            <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
               Summary
             </span>
             <textarea
@@ -265,6 +295,42 @@ export function IdeaDetailDrawer({
             </button>
           </div>
         </form>
+
+        {(idea.entityLinks?.length ?? 0) > 0 ? (
+          <div className="timeline-item stack-sm">
+            <strong style={{ fontSize: 12 }}>Linked Entities</strong>
+            {idea.entityLinks?.map((link) => {
+              const isSourceCurrent =
+                link.sourceType === "idea" && link.sourceId === idea.id;
+              const peerType = isSourceCurrent
+                ? link.targetType
+                : link.sourceType;
+              const peerId = isSourceCurrent ? link.targetId : link.sourceId;
+              return (
+                <div
+                  key={link.id}
+                  className="row-between"
+                  style={{ gap: 6, flexWrap: "wrap" }}
+                >
+                  <div className="row-wrap" style={{ gap: 6 }}>
+                    <span className="badge">{link.relation}</span>
+                    <EntityKeyBadge id={link.sourceId} />
+                    <span style={{ color: "var(--text-muted)" }}>→</span>
+                    <EntityKeyBadge id={link.targetId} />
+                  </div>
+                  {peerType === "task" && onNavigateTask ? (
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTask(peerId)}
+                    >
+                      Open {peerId}
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
 
         {isArchived ? (
           <div className="timeline-item stack-sm">

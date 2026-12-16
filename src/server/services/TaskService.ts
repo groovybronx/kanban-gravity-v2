@@ -512,9 +512,13 @@ export class TaskService {
         input.targetColumnId,
       );
 
-      // Done Gate (non-negotiable): entering a terminal "done" column requires explicit human action AND confirmation.
+      // Done Gate (non-negotiable): entering OR exiting a terminal "done" column
+      // requires explicit human action AND confirmation.
+      const isEnteringDone = targetColumn.role === "done";
+      const isReopeningFromDone =
+        existing.stageRole === "done" && targetColumn.role !== "done";
       if (
-        targetColumn.role === "done" &&
+        (isEnteringDone || isReopeningFromDone) &&
         (input.actorType !== "human" || !input.confirmDoneMove)
       ) {
         throw new DoneGateViolationError(taskId, targetColumn.id);
@@ -559,11 +563,16 @@ export class TaskService {
       this.timelineService.recordInTx(db, {
         projectId,
         category: "task",
-        eventType: "TaskMoved",
-        significance: targetColumn.role === "done" ? "milestone" : "normal",
+        eventType: isReopeningFromDone ? "TaskReopened" : "TaskMoved",
+        significance:
+          targetColumn.role === "done" || isReopeningFromDone
+            ? "milestone"
+            : "normal",
         actorType: input.actorType,
         actorId: input.actorId,
-        summary: `Task ${taskId} moved to "${targetColumn.title}" (${targetColumn.role}).`,
+        summary: isReopeningFromDone
+          ? `Task ${taskId} reopened from done to "${targetColumn.title}" (${targetColumn.role}).`
+          : `Task ${taskId} moved to "${targetColumn.title}" (${targetColumn.role}).`,
         entityType: "task",
         entityId: taskId,
         payload: {
@@ -571,6 +580,7 @@ export class TaskService {
           toColumnId: targetColumn.id,
           fromRole: existing.stageRole,
           toRole: targetColumn.role,
+          reopenedFromDone: isReopeningFromDone,
           wipWarning: wipWarning !== null,
         },
       });

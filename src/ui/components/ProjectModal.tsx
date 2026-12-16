@@ -189,7 +189,7 @@ export function ProjectModal({
       disableEscape={submitting || pickingWorkspace}
       onClose={onClose}
     >
-      <form className="modal-panel" onSubmit={(e) => void handleSubmit(e)}>
+      <form className="modal-card wide" onSubmit={(e) => void handleSubmit(e)}>
         <div
           style={{
             display: "flex",
@@ -284,7 +284,7 @@ export function ProjectModal({
               flexDirection: "column",
               gap: 8,
               padding: 10,
-              background: "var(--bg-surface-1)",
+              background: "var(--surface-control)",
               border: "1px solid var(--border-subtle)",
               borderRadius: "var(--radius-sm)",
             }}

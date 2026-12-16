@@ -12,6 +12,7 @@ import type {
   WorkflowColumnRole,
 } from "../services/domainTypes";
 import type { McpToolCaller, ProjectSummary } from "../services/mcpClient";
+import { EntityKeyBadge } from "./EntityKeyBadge";
 
 export type TaskDrawerTab = "details" | "links" | "history";
 
@@ -406,7 +407,7 @@ export function OverviewView({
               >
                 <div>
                   <span className="badge red">Blocked Task</span>{" "}
-                  <strong>{task.title}</strong>
+                  <EntityKeyBadge id={task.id} /> <strong>{task.title}</strong>
                   {task.blockerReason ? (
                     <div style={{ color: "var(--text-muted)", fontSize: 11 }}>
                       {task.blockerReason}
@@ -429,6 +430,7 @@ export function OverviewView({
               >
                 <div>
                   <span className="badge amber">Awaiting Review</span>{" "}
+                  <EntityKeyBadge id={run.taskId} />{" "}
                   <span className="mono">{run.id}</span>
                 </div>
                 <button

@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   Idea,
   IdeaSearchResponse,
@@ -11,7 +11,9 @@ import type {
 } from "../services/domainTypes";
 import type { McpToolCaller, ProjectSummary } from "../services/mcpClient";
 import { ColumnManagerModal } from "./ColumnManagerModal";
+import { EntityKeyBadge } from "./EntityKeyBadge";
 import { IdeaDetailDrawer } from "./IdeaDetailDrawer";
+import { IncompleteChecklistModal } from "./IncompleteChecklistModal";
 import type { TaskDrawerTab } from "./OverviewView";
 import { TaskDetailDrawer } from "./TaskDetailDrawer";
 
@@ -21,6 +23,8 @@ export interface WorkViewProps {
   readonly initialTaskId?: string | null;
   readonly initialTaskTab?: TaskDrawerTab;
   readonly onClearInitialTask?: () => void;
+  readonly initialIdeaId?: string | null;
+  readonly onClearInitialIdea?: () => void;
   readonly onProjectMutated: () => Promise<void>;
   readonly onNotify: (message: string, isError?: boolean) => void;
 }
@@ -49,12 +53,16 @@ export function WorkView({
   initialTaskId = null,
   initialTaskTab = "details",
   onClearInitialTask,
+  initialIdeaId = null,
+  onClearInitialIdea,
   onProjectMutated,
   onNotify,
 }: WorkViewProps): React.ReactElement {
   const [subView, setSubView] = useState<WorkSubView>("board");
   const [boardMode, setBoardMode] = useState<BoardDisplayMode>("lanes");
   const [ideaFilter, setIdeaFilter] = useState<IdeaFilter>("all");
+  const [ideaTagFilter, setIdeaTagFilter] = useState("");
+  const [ideaPinnedOnly, setIdeaPinnedOnly] = useState(false);
 
   const [columns, setColumns] = useState<ReadonlyArray<WorkflowColumn>>([]);
   const [tasks, setTasks] = useState<ReadonlyArray<Task>>([]);
@@ -79,6 +87,15 @@ export function WorkView({
 
   const [newIdeaTitle, setNewIdeaTitle] = useState("");
   const [ideaSubmitting, setIdeaSubmitting] = useState(false);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dropTargetColumnId, setDropTargetColumnId] = useState<string | null>(
+    null,
+  );
+  const [pendingDoneMove, setPendingDoneMove] = useState<{
+    readonly task: Task;
+    readonly targetColumn: WorkflowColumn;
+  } | null>(null);
+  const [confirmingDoneMove, setConfirmingDoneMove] = useState(false);
 
   const draggedTaskIdRef = useRef<string | null>(null);
   const loadSeqRef = useRef(0);
@@ -86,6 +103,10 @@ export function WorkView({
   const archivedSeqRef = useRef(0);
   const ideaFilterRef = useRef<IdeaFilter>(ideaFilter);
   ideaFilterRef.current = ideaFilter;
+  const ideaTagFilterRef = useRef(ideaTagFilter);
+  ideaTagFilterRef.current = ideaTagFilter;
+  const ideaPinnedOnlyRef = useRef(ideaPinnedOnly);
+  ideaPinnedOnlyRef.current = ideaPinnedOnly;
   const boardModeRef = useRef<BoardDisplayMode>(boardMode);
   boardModeRef.current = boardMode;
 
@@ -96,6 +117,29 @@ export function WorkView({
       setSelectedTaskTab(initialTaskTab);
     }
   }, [initialTaskId, initialTaskTab]);
+
+  useEffect(() => {
+    if (!initialIdeaId) return;
+    setSubView("ideas");
+    const match = ideas.find((i) => i.id === initialIdeaId);
+    if (match) {
+      setSelectedIdea(match);
+    }
+  }, [initialIdeaId, ideas]);
+
+  const availableIdeaTags = useMemo(() => {
+    const tagSet = new Set<string>();
+    for (const idea of ideas) {
+      for (const t of idea.tags) {
+        if (t.trim().length > 0) tagSet.add(t);
+      }
+    }
+    const trimmedActive = ideaTagFilter.trim();
+    if (trimmedActive.length > 0) {
+      tagSet.add(trimmedActive);
+    }
+    return [...tagSet].sort((a, b) => a.localeCompare(b));
+  }, [ideas, ideaTagFilter]);
 
   const fetchAllActiveTasks = useCallback(async (): Promise<
     ReadonlyArray<Task>
@@ -125,16 +169,25 @@ export function WorkView({
   }, [client, project.id]);
 
   const loadIdeas = useCallback(
-    async (filter: IdeaFilter, offset: number, append: boolean) => {
+    async (
+      filter: IdeaFilter,
+      tag: string,
+      pinnedOnly: boolean,
+      offset: number,
+      append: boolean,
+    ) => {
       const seq = ++ideaSeqRef.current;
       if (append) {
         setLoadingIdeasMore(true);
       }
       try {
+        const trimmedTag = tag.trim();
         const res = await client.callTool<IdeaSearchResponse>("idea_search", {
           projectId: project.id,
           includeArchived: filter === "archived",
           status: filter === "all" ? undefined : filter,
+          tag: trimmedTag.length > 0 ? trimmedTag : undefined,
+          pinnedOnly: pinnedOnly ? true : undefined,
           limit: IDEA_PAGE_SIZE,
           offset,
         });
@@ -142,6 +195,10 @@ export function WorkView({
         const incoming = res.ideas ?? [];
         setIdeas((prev) => (append ? [...prev, ...incoming] : incoming));
         setIdeasTotal(res.total ?? incoming.length);
+        setSelectedIdea((prev) => {
+          if (!prev) return null;
+          return incoming.find((i) => i.id === prev.id) ?? prev;
+        });
       } catch (err) {
         if (seq !== ideaSeqRef.current) return;
         onNotify(
@@ -228,7 +285,13 @@ export function WorkView({
       setActiveIdeasCount(
         activeIdeaCountData.total ?? openData.counts?.ideas ?? 0,
       );
-      await loadIdeas(ideaFilterRef.current, 0, false);
+      await loadIdeas(
+        ideaFilterRef.current,
+        ideaTagFilterRef.current,
+        ideaPinnedOnlyRef.current,
+        0,
+        false,
+      );
       if (boardModeRef.current === "archived") {
         await loadArchivedTasks(0, false);
       }
@@ -249,8 +312,8 @@ export function WorkView({
   }, [loadWorkData, project.projectRevision]);
 
   useEffect(() => {
-    void loadIdeas(ideaFilter, 0, false);
-  }, [ideaFilter, loadIdeas]);
+    void loadIdeas(ideaFilter, ideaTagFilter, ideaPinnedOnly, 0, false);
+  }, [ideaFilter, ideaTagFilter, ideaPinnedOnly, loadIdeas]);
 
   useEffect(() => {
     if (boardMode === "archived") {
@@ -258,7 +321,7 @@ export function WorkView({
     }
   }, [boardMode, loadArchivedTasks]);
 
-  const handleMoveTask = useCallback(
+  const executeMoveTask = useCallback(
     async (task: Task, targetColumn: WorkflowColumn): Promise<void> => {
       if (task.columnId === targetColumn.id) return;
       try {
@@ -269,6 +332,14 @@ export function WorkView({
             targetColumnId: targetColumn.id,
           });
           onNotify(`Completed "${task.title}"`);
+        } else if (task.stageRole === "done") {
+          await client.callTool("ui_task_complete", {
+            projectId: project.id,
+            taskId: task.id,
+            targetColumnId: targetColumn.id,
+            action: "reopen",
+          });
+          onNotify(`Reopened "${task.title}" to ${targetColumn.title}`);
         } else {
           await client.callTool("task_move", {
             projectId: project.id,
@@ -288,6 +359,32 @@ export function WorkView({
     },
     [client, project.id, loadWorkData, onProjectMutated, onNotify],
   );
+
+  const handleMoveTask = useCallback(
+    async (task: Task, targetColumn: WorkflowColumn): Promise<void> => {
+      if (task.columnId === targetColumn.id) return;
+      if (
+        targetColumn.role === "done" &&
+        task.checklist.some((item) => !item.done)
+      ) {
+        setPendingDoneMove({ task, targetColumn });
+        return;
+      }
+      await executeMoveTask(task, targetColumn);
+    },
+    [executeMoveTask],
+  );
+
+  const handleConfirmIncompleteDoneMove = async (): Promise<void> => {
+    if (!pendingDoneMove || confirmingDoneMove) return;
+    setConfirmingDoneMove(true);
+    try {
+      await executeMoveTask(pendingDoneMove.task, pendingDoneMove.targetColumn);
+      setPendingDoneMove(null);
+    } finally {
+      setConfirmingDoneMove(false);
+    }
+  };
 
   const handleCardKeyDown = (
     event: React.KeyboardEvent,
@@ -462,14 +559,36 @@ export function WorkView({
                 <section
                   key={col.id}
                   aria-label={`Column ${col.title}`}
-                  className={`kanban-lane${wipExceeded ? " wip-exceeded" : ""}`}
-                  onDragOver={(e) => e.preventDefault()}
+                  className={`kanban-lane${wipExceeded ? " wip-exceeded" : ""}${dropTargetColumnId === col.id ? " drop-target" : ""}`}
+                  onDragEnter={(e) => {
+                    e.preventDefault();
+                    setDropTargetColumnId(col.id);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (e.dataTransfer) {
+                      e.dataTransfer.dropEffect = "move";
+                    }
+                    if (dropTargetColumnId !== col.id) {
+                      setDropTargetColumnId(col.id);
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    const related = e.relatedTarget as Node | null;
+                    if (!e.currentTarget.contains(related)) {
+                      setDropTargetColumnId((prev) =>
+                        prev === col.id ? null : prev,
+                      );
+                    }
+                  }}
                   onDrop={(e) => {
                     e.preventDefault();
                     const droppedId =
                       e.dataTransfer?.getData("text/plain") ||
                       draggedTaskIdRef.current;
                     draggedTaskIdRef.current = null;
+                    setDraggedTaskId(null);
+                    setDropTargetColumnId(null);
                     if (!droppedId) return;
                     const task = tasks.find((t) => t.id === droppedId);
                     if (task) void handleMoveTask(task, col);
@@ -520,10 +639,19 @@ export function WorkView({
                           tabIndex={0}
                           draggable
                           aria-label={`Task ${task.title}`}
-                          className={`task-card${task.blocked ? " blocked" : ""}`}
+                          className={`task-card${task.blocked ? " blocked" : ""}${draggedTaskId === task.id ? " dragging" : ""}`}
                           onDragStart={(e) => {
                             draggedTaskIdRef.current = task.id;
-                            e.dataTransfer?.setData("text/plain", task.id);
+                            setDraggedTaskId(task.id);
+                            if (e.dataTransfer) {
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", task.id);
+                            }
+                          }}
+                          onDragEnd={() => {
+                            draggedTaskIdRef.current = null;
+                            setDraggedTaskId(null);
+                            setDropTargetColumnId(null);
                           }}
                           onKeyDown={(e) =>
                             handleCardKeyDown(e, task, colIndex)
@@ -533,11 +661,14 @@ export function WorkView({
                             setSelectedTaskId(task.id);
                           }}
                         >
-                          <div style={{ fontWeight: 500 }}>{task.title}</div>
-                          <div className="row-wrap">
+                          <div className="row-between" style={{ gap: 6 }}>
+                            <EntityKeyBadge id={task.id} />
                             <span className={`badge ${task.priority}`}>
                               {task.priority}
                             </span>
+                          </div>
+                          <div style={{ fontWeight: 500 }}>{task.title}</div>
+                          <div className="row-wrap">
                             {task.blocked ? (
                               <span className="badge red">Blocked</span>
                             ) : null}
@@ -589,7 +720,12 @@ export function WorkView({
                           setSelectedTaskId(task.id);
                         }}
                       >
-                        <td>{task.title}</td>
+                        <td>
+                          <div className="row-wrap" style={{ gap: 6 }}>
+                            <EntityKeyBadge id={task.id} />
+                            <span>{task.title}</span>
+                          </div>
+                        </td>
                         <td>
                           {col?.title ?? task.stageRole}{" "}
                           <span className="badge">{task.stageRole}</span>
@@ -648,7 +784,12 @@ export function WorkView({
                           setSelectedTaskId(task.id);
                         }}
                       >
-                        <td>{task.title}</td>
+                        <td>
+                          <div className="row-wrap" style={{ gap: 6 }}>
+                            <EntityKeyBadge id={task.id} />
+                            <span>{task.title}</span>
+                          </div>
+                        </td>
                         <td>
                           {col?.title ??
                             task.legacyColumnTitle ??
@@ -680,20 +821,74 @@ export function WorkView({
         )
       ) : (
         <div className="stack-md" aria-label="Ideas Library">
-          <div className="row-between">
-            <div className="row-wrap" role="group" aria-label="Idea filters">
-              {IDEA_FILTERS.map((f) => (
+          <div className="stack-sm">
+            <div className="row-between ideas-filter-bar">
+              <div className="row-wrap" role="group" aria-label="Idea filters">
+                {IDEA_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={ideaFilter === f.id}
+                    className={ideaFilter === f.id ? "primary" : undefined}
+                    onClick={() => setIdeaFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
                 <button
-                  key={f.id}
                   type="button"
-                  aria-pressed={ideaFilter === f.id}
-                  className={ideaFilter === f.id ? "primary" : undefined}
-                  onClick={() => setIdeaFilter(f.id)}
+                  aria-pressed={ideaPinnedOnly}
+                  className={ideaPinnedOnly ? "primary" : undefined}
+                  onClick={() => setIdeaPinnedOnly((prev) => !prev)}
                 >
-                  {f.label}
+                  Pinned only
                 </button>
-              ))}
+              </div>
+              <div className="row-wrap" style={{ gap: 6 }}>
+                <input
+                  type="text"
+                  className="field-input"
+                  style={{ width: 170 }}
+                  aria-label="Filter ideas by tag"
+                  placeholder="Filter by tag..."
+                  value={ideaTagFilter}
+                  onChange={(e) => setIdeaTagFilter(e.target.value)}
+                />
+                {ideaTagFilter.trim().length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setIdeaTagFilter("")}
+                    aria-label="Clear tag filter"
+                  >
+                    Clear tag
+                  </button>
+                ) : null}
+              </div>
             </div>
+            {availableIdeaTags.length > 0 ? (
+              <div
+                className="row-wrap"
+                role="group"
+                aria-label="Idea tag chips"
+                style={{ gap: 6 }}
+              >
+                {availableIdeaTags.map((tag) => {
+                  const active =
+                    ideaTagFilter.trim().toLowerCase() === tag.toLowerCase();
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      aria-pressed={active}
+                      className={`tag-chip${active ? " active" : ""}`}
+                      onClick={() => setIdeaTagFilter(active ? "" : tag)}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </div>
 
           <form
@@ -728,6 +923,7 @@ export function WorkView({
                 <div key={idea.id} className="glass-panel stack-sm">
                   <div className="row-between">
                     <div className="row-wrap">
+                      <EntityKeyBadge id={idea.id} />
                       <strong>{idea.title}</strong>
                       <span className="badge indigo">{idea.status}</span>
                       <span className={`badge ${idea.priority}`}>
@@ -767,13 +963,41 @@ export function WorkView({
                       {idea.summary}
                     </div>
                   ) : null}
+                  {idea.tags.length > 0 ? (
+                    <div className="row-wrap" style={{ gap: 4 }}>
+                      {idea.tags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={`tag-chip${ideaTagFilter.trim().toLowerCase() === tag.toLowerCase() ? " active" : ""}`}
+                          onClick={() =>
+                            setIdeaTagFilter((prev) =>
+                              prev.trim().toLowerCase() === tag.toLowerCase()
+                                ? ""
+                                : tag,
+                            )
+                          }
+                        >
+                          #{tag}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ))}
               {ideas.length < ideasTotal ? (
                 <button
                   type="button"
                   disabled={loadingIdeasMore}
-                  onClick={() => void loadIdeas(ideaFilter, ideas.length, true)}
+                  onClick={() =>
+                    void loadIdeas(
+                      ideaFilter,
+                      ideaTagFilter,
+                      ideaPinnedOnly,
+                      ideas.length,
+                      true,
+                    )
+                  }
                 >
                   {loadingIdeasMore ? "Loading..." : "Load More Ideas"}
                 </button>
@@ -792,6 +1016,22 @@ export function WorkView({
           columns={columns}
           initialTab={selectedTaskTab}
           onClose={closeTaskDrawer}
+          onNavigateTask={(targetTaskId) => {
+            setSelectedIdea(null);
+            setSubView("board");
+            setSelectedTaskTab("details");
+            setSelectedTaskId(targetTaskId);
+          }}
+          onNavigateIdea={(targetIdeaId) => {
+            closeTaskDrawer();
+            setSubView("ideas");
+            const match = ideas.find((i) => i.id === targetIdeaId);
+            if (match) {
+              setSelectedIdea(match);
+            } else {
+              onNotify(`Idea ${targetIdeaId} is not in the current filter.`);
+            }
+          }}
           onMutated={async () => {
             await loadWorkData();
             await onProjectMutated();
@@ -807,12 +1047,35 @@ export function WorkView({
           projectId={project.id}
           idea={selectedIdea}
           columns={columns}
-          onClose={() => setSelectedIdea(null)}
+          onClose={() => {
+            setSelectedIdea(null);
+            onClearInitialIdea?.();
+          }}
+          onNavigateTask={(targetTaskId) => {
+            setSelectedIdea(null);
+            onClearInitialIdea?.();
+            setSubView("board");
+            setSelectedTaskTab("details");
+            setSelectedTaskId(targetTaskId);
+          }}
           onMutated={async () => {
             await loadWorkData();
             await onProjectMutated();
           }}
           onNotify={onNotify}
+        />
+      ) : null}
+
+      {pendingDoneMove ? (
+        <IncompleteChecklistModal
+          taskId={pendingDoneMove.task.id}
+          taskTitle={pendingDoneMove.task.title}
+          uncheckedItems={pendingDoneMove.task.checklist.filter(
+            (item) => !item.done,
+          )}
+          submitting={confirmingDoneMove}
+          onCancel={() => setPendingDoneMove(null)}
+          onConfirm={() => void handleConfirmIncompleteDoneMove()}
         />
       ) : null}
 

@@ -238,6 +238,7 @@ export interface Idea {
   readonly priority: TaskPriority;
   readonly tags: ReadonlyArray<string>;
   readonly pinned: boolean;
+  readonly entityLinks?: ReadonlyArray<EntityLink>;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly archivedAt: string | null;
