@@ -190,6 +190,33 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
     expect(endChkA["taskId"]).toBe(taskA.id);
     expect(endChkA["runId"]).toBe(runA["id"]);
 
+    // 3b. Retrying the identical no-runId Task A checkpoint immediately after
+    //     ending Task A with keepSessionActive: true must still replay idempotently
+    const chkA1ReplayAfterEnd = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId: String(sessionA["id"]),
+          objective: "Complete Wave Task A",
+          currentState: "Implemented Task A logic",
+          nextAction: "Move Task A to review",
+          idempotencyKey: "kbg34-chk-a-1",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(chkA1ReplayAfterEnd.ok).toBe(true);
+    expect(chkA1ReplayAfterEnd.data?.["idempotentHit"]).toBe(true);
+    expect(
+      (chkA1ReplayAfterEnd.data?.["checkpoint"] as Record<string, unknown>)[
+        "id"
+      ],
+    ).toBe(checkpointA1["id"]);
+    expect(
+      (chkA1ReplayAfterEnd.data?.["run"] as Record<string, unknown>)["id"],
+    ).toBe(runA["id"]);
+
     // 4. Resume the SAME session on Task B
     const startB = parseJsonTool(
       (await client.callTool({
@@ -210,6 +237,66 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
     expect(sessionB["activeTaskId"]).toBe(taskB.id);
     expect(runB["taskId"]).toBe(taskB.id);
     expect(runB["id"]).not.toBe(runA["id"]);
+
+    // 4b. Retrying the identical no-runId Task A checkpoint after starting Task B
+    //     must still replay idempotently, while explicit different runId/taskId conflict
+    const chkA1ReplayOnTaskB = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId: String(sessionA["id"]),
+          objective: "Complete Wave Task A",
+          currentState: "Implemented Task A logic",
+          nextAction: "Move Task A to review",
+          idempotencyKey: "kbg34-chk-a-1",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(chkA1ReplayOnTaskB.ok).toBe(true);
+    expect(chkA1ReplayOnTaskB.data?.["idempotentHit"]).toBe(true);
+    expect(
+      (chkA1ReplayOnTaskB.data?.["checkpoint"] as Record<string, unknown>)[
+        "id"
+      ],
+    ).toBe(checkpointA1["id"]);
+
+    const chkA1ConflictRun = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId: String(sessionA["id"]),
+          runId: String(runB["id"]),
+          objective: "Complete Wave Task A",
+          currentState: "Implemented Task A logic",
+          nextAction: "Move Task A to review",
+          idempotencyKey: "kbg34-chk-a-1",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(chkA1ConflictRun.ok).toBe(false);
+    expect(chkA1ConflictRun.error?.code).toBe("CONFLICT");
+
+    const chkA1ConflictTask = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId: String(sessionA["id"]),
+          taskId: taskB.id,
+          objective: "Complete Wave Task A",
+          currentState: "Implemented Task A logic",
+          nextAction: "Move Task A to review",
+          idempotencyKey: "kbg34-chk-a-1",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(chkA1ConflictTask.ok).toBe(false);
+    expect(chkA1ConflictTask.error?.code).toBe("CONFLICT");
 
     // 5. End Task B and close the session (keepSessionActive omitted)
     const endB = parseJsonTool(
@@ -267,6 +354,36 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
     expect(latestChkB["taskId"]).toBe(taskB.id);
     expect(latestChkB["runId"]).toBe(runB["id"]);
     expect(latestChkB["currentState"]).toBe("Task B ready for review");
+
+    // 7. Verify timeline events distinguish keepSessionActive: true vs full session end
+    const timeline = runtime.timelineService.listEvents(project.id, {
+      category: "session",
+      limit: 20,
+    });
+    const runEndEvent = timeline.items.find(
+      (ev) =>
+        ev.runId === runA["id"] && ev.eventType === "run_ended_awaiting_review",
+    );
+    expect(runEndEvent).toBeDefined();
+    expect(runEndEvent?.summary).toContain("session kept active");
+    const runEndPayload = JSON.parse(
+      runEndEvent?.payloadJson ?? "{}",
+    ) as Record<string, unknown>;
+    expect(runEndPayload["keepSessionActive"]).toBe(true);
+
+    const sessionEndEvent = timeline.items.find(
+      (ev) =>
+        ev.runId === runB["id"] &&
+        ev.eventType === "session_ended_awaiting_review",
+    );
+    expect(sessionEndEvent).toBeDefined();
+    expect(sessionEndEvent?.summary).toContain(
+      `Session ${String(sessionA["id"])} ended`,
+    );
+    const sessionEndPayload = JSON.parse(
+      sessionEndEvent?.payloadJson ?? "{}",
+    ) as Record<string, unknown>;
+    expect(sessionEndPayload["keepSessionActive"]).toBeUndefined();
   });
 
   it("warns on unbound session_start, supports explicit taskId on session_checkpoint, and rejects invalid taskId or keepSessionActive without a run", async () => {
@@ -299,6 +416,9 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
     expect(unboundStart.data?.["warning"]).toEqual(
       expect.stringContaining("without taskId"),
     );
+    expect(unboundStart.data?.["warning"]).toEqual(
+      expect.stringContaining("session_checkpoint"),
+    );
     const sessionId = String(
       (unboundStart.data?.["session"] as Record<string, unknown>)["id"],
     );
@@ -314,6 +434,7 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
           objective: "Record triage note for Task A",
           currentState: "Scoped Task A",
           nextAction: "Bind run on Task A",
+          idempotencyKey: "kbg34-runless-task-a",
           format: "json",
         },
       })) as CallToolResult,
@@ -322,6 +443,43 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
     expect(
       (explicitChk.data?.["checkpoint"] as Record<string, unknown>)["taskId"],
     ).toBe(taskA.id);
+
+    // 2b. Replaying the runless task-bound checkpoint with the same taskId hits idempotently,
+    //     while a taskless request reusing the same key must fail with CONFLICT
+    const explicitChkReplay = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId,
+          taskId: taskA.id,
+          objective: "Record triage note for Task A",
+          currentState: "Scoped Task A",
+          nextAction: "Bind run on Task A",
+          idempotencyKey: "kbg34-runless-task-a",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(explicitChkReplay.ok).toBe(true);
+    expect(explicitChkReplay.data?.["idempotentHit"]).toBe(true);
+
+    const tasklessReplayConflict = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId,
+          objective: "Unrelated taskless checkpoint",
+          currentState: "No task",
+          nextAction: "Should conflict",
+          idempotencyKey: "kbg34-runless-task-a",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(tasklessReplayConflict.ok).toBe(false);
+    expect(tasklessReplayConflict.error?.code).toBe("CONFLICT");
 
     // 3. Unknown taskId on session_checkpoint fails loudly with NOT_FOUND
     const badTaskChk = parseJsonTool(
@@ -385,5 +543,73 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
     );
     expect(mismatchedChk.ok).toBe(false);
     expect(mismatchedChk.error?.code).toBe("VALIDATION_ERROR");
+
+    // 5b. Even after binding the session to Task A, a taskless retry of the earlier
+    //     runless task-bound checkpoint key must still conflict (session.activeTaskId
+    //     is not treated as proof of the original request scope)
+    const tasklessReplayAfterBind = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId,
+          nextAction: "Should still conflict",
+          idempotencyKey: "kbg34-runless-task-a",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(tasklessReplayAfterBind.ok).toBe(false);
+    expect(tasklessReplayAfterBind.error?.code).toBe("CONFLICT");
+
+    // 6. When activeTaskId is set but its active run is not "running" (e.g. blocked),
+    //    omitting runId on session_checkpoint saves an unbound checkpoint and emits a warning
+    const blockedEnd = parseJsonTool(
+      (await client.callTool({
+        name: "session_end",
+        arguments: {
+          projectId: project.id,
+          sessionId,
+          outcome: "blocked",
+          summary: "Waiting on external dependency",
+          blockerReason: "External API down",
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(blockedEnd.ok).toBe(true);
+
+    const unboundActiveTaskChk = parseJsonTool(
+      (await client.callTool({
+        name: "session_checkpoint",
+        arguments: {
+          projectId: project.id,
+          sessionId,
+          objective: "Follow-up note while run is blocked",
+          currentState: "Still waiting",
+          nextAction: "Retry once dependency recovers",
+          touchedFiles: ["src/ignored.ts"],
+          format: "json",
+        },
+      })) as CallToolResult,
+    );
+    expect(unboundActiveTaskChk.ok).toBe(true);
+    expect(unboundActiveTaskChk.data?.["run"]).toBeNull();
+    expect(
+      (unboundActiveTaskChk.data?.["checkpoint"] as Record<string, unknown>)[
+        "runId"
+      ],
+    ).toBeNull();
+    expect(
+      (unboundActiveTaskChk.data?.["checkpoint"] as Record<string, unknown>)[
+        "taskId"
+      ],
+    ).toBe(taskA.id);
+    expect(unboundActiveTaskChk.data?.["warning"]).toEqual(
+      expect.stringContaining("without run binding"),
+    );
+    expect(unboundActiveTaskChk.data?.["warning"]).toEqual(
+      expect.stringContaining("blocked"),
+    );
   });
 });

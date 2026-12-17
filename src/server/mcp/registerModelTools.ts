@@ -5,15 +5,17 @@ import {
   ActorTypeSchema,
   CheckpointActionSchema,
   CheckpointDecisionSchema,
+  CheckpointMemoryRefSchema,
   CheckpointStalePathSchema,
   ContextTriggerTypeSchema,
   ConversationScopeTypeSchema,
+  CreateCheckpointInputSchema,
+  EndSessionInputSchema,
   IdeaStatusSchema,
   InstructionDispatchStateSchema,
   MemoryProvenanceSchema,
   MemoryReliabilitySchema,
   MemoryStatusSchema,
-  SessionEndOutcomeSchema,
   TaskLinkInputSchema,
   TaskPrioritySchema,
   TimelineCategorySchema,
@@ -1476,7 +1478,7 @@ export function registerModelTools(
               : {
                   run: null,
                   warning:
-                    "Session started without taskId: no ExecutionRun was created and checkpoints will not appear in any Task's History & Agent tab until bound via session_start({ resumeSessionId, taskId }).",
+                    "Session started without taskId: no ExecutionRun was created. To create a run and run-linked checkpoints for a task, bind via session_start({ resumeSessionId, taskId }). Alternatively, pass taskId directly to session_checkpoint to make an individual checkpoint task-visible without creating a run.",
                 }),
             ...(cleanCheckpoint !== null
               ? { checkpoint: cleanCheckpoint }
@@ -1504,38 +1506,42 @@ export function registerModelTools(
     },
   );
 
+  const checkpointSharedShape = CreateCheckpointInputSchema.shape;
+  const endSessionSharedShape = EndSessionInputSchema.shape;
+
   server.registerTool(
     "session_checkpoint",
     {
       title: "Save Session Checkpoint",
       description:
         "Persist a structured SessionCheckpoint, update run heartbeat, and record agent-reported memory references.",
+      // Built from CreateCheckpointInputSchema.shape so shared fields (sessionId,
+      // runId, taskId, touchedFiles) stay single-source-of-truth. MCP-specific
+      // overrides below add payload size bounds (.max) and optional defaults
+      // for model callers (objective/currentState default in the handler).
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
-        sessionId: z.string().min(1),
-        runId: z.string().min(1).optional(),
-        taskId: z.string().min(1).optional(),
+        sessionId: checkpointSharedShape.sessionId,
+        runId: checkpointSharedShape.runId,
+        taskId: checkpointSharedShape.taskId,
+        // MCP-bounded & optional (defaults to "Continue task" / "In progress" in handler)
         objective: z.string().trim().min(1).max(2000).optional(),
         currentState: z.string().trim().min(1).max(4000).optional(),
+        // MCP-bounded per-item lengths and optional (omitted defaults to [] in service)
         completedWork: z.array(z.string().trim().min(1).max(1000)).optional(),
         recentActions: z.array(CheckpointActionSchema).optional(),
         decisions: z.array(CheckpointDecisionSchema).optional(),
         assumptions: z.array(z.string().trim().min(1).max(1000)).optional(),
         blockers: z.array(z.string().trim().min(1).max(1000)).optional(),
-        memoryRefs: z
-          .array(
-            z.object({
-              entryId: z.string().min(1),
-              revisionNumber: z.number().int().min(1),
-            }),
-          )
-          .optional(),
+        memoryRefs: z.array(CheckpointMemoryRefSchema).optional(),
+        // MCP-bounded length
         nextAction: z.string().trim().min(1).max(2000),
         gitBranch: z.string().trim().min(1).max(200).nullable().optional(),
         gitHeadSha: z.string().trim().min(1).max(64).nullable().optional(),
         staleIfPaths: z.array(CheckpointStalePathSchema).optional(),
-        touchedFiles: z.array(z.string().min(1)).optional(),
-        idempotencyKey: z.string().min(1).max(128).optional(),
+        touchedFiles: checkpointSharedShape.touchedFiles,
+        // MCP-bounded key length
+        idempotencyKey: z.string().trim().min(1).max(128).optional(),
         format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
@@ -1574,18 +1580,22 @@ export function registerModelTools(
       title: "End Session",
       description:
         "Finish a session/run with outcome awaiting_review, paused, blocked, or failed (never marks task done).",
+      // Built from EndSessionInputSchema.shape so shared fields (sessionId,
+      // runId, keepSessionActive, outcome, touchedFiles) stay single-source-of-truth.
+      // Text fields keep explicit MCP payload size bounds (.max).
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
-        sessionId: z.string().min(1),
-        runId: z.string().min(1).optional(),
-        keepSessionActive: z.boolean().optional(),
-        outcome: SessionEndOutcomeSchema,
+        sessionId: endSessionSharedShape.sessionId,
+        runId: endSessionSharedShape.runId,
+        keepSessionActive: endSessionSharedShape.keepSessionActive,
+        outcome: endSessionSharedShape.outcome,
+        // MCP-bounded text lengths
         summary: z.string().trim().min(1).max(4000),
         result: z.string().max(8000).nullable().optional(),
         error: z.string().max(4000).nullable().optional(),
         blockerReason: z.string().max(2000).nullable().optional(),
         nextAction: z.string().trim().min(1).max(2000).optional(),
-        touchedFiles: z.array(z.string().min(1)).optional(),
+        touchedFiles: endSessionSharedShape.touchedFiles,
         format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,

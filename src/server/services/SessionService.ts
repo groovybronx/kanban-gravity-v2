@@ -76,6 +76,7 @@ export interface CheckpointResult {
   readonly checkpoint: SessionCheckpoint;
   readonly run: ExecutionRun | null;
   readonly idempotentHit: boolean;
+  readonly warning?: string;
 }
 
 export interface EndSessionResult {
@@ -670,25 +671,10 @@ export class SessionService {
         );
       }
 
-      // Auto-resolve the session's active running execution when runId is omitted,
-      // mirroring endSession() so checkpoints stay bound to the active run and
-      // refresh its heartbeat/lease.
-      let effectiveRunId: string | undefined = input.runId;
-      if (effectiveRunId === undefined && session.activeTaskId !== null) {
-        const currentRun = this.runRepo.findActiveByTask(
-          db,
-          projectId,
-          session.activeTaskId,
-        );
-        if (
-          currentRun !== null &&
-          currentRun.sessionId === session.id &&
-          currentRun.status === "running"
-        ) {
-          effectiveRunId = currentRun.id;
-        }
-      }
-
+      // Check idempotency against the original request scope BEFORE auto-resolving
+      // the session's current active run, so an identical no-runId retry still
+      // replays cleanly after its run ends with keepSessionActive: true or after
+      // the session moves on to another task.
       if (input.idempotencyKey !== undefined) {
         const existingMatch =
           this.checkpointRepo.findByIdempotencyKeyWithOperation(
@@ -698,14 +684,26 @@ export class SessionService {
           );
         if (existingMatch !== null) {
           const { checkpoint: existing, operationKind } = existingMatch;
+          const runMismatch =
+            input.runId !== undefined && existing.runId !== input.runId;
+          // For runless checkpoints, compare task scope symmetrically (including
+          // omitted taskId) without consulting session.activeTaskId so a task-bound
+          // runless checkpoint cannot be replayed by a taskless request.
+          // For run-bound checkpoints, reject any explicit taskId mismatch while
+          // allowing an identical no-runId/no-taskId retry to replay.
+          const taskMismatch =
+            existing.runId === null
+              ? existing.taskId !== (input.taskId ?? null)
+              : input.taskId !== undefined && existing.taskId !== input.taskId;
+
           if (
             operationKind !== "checkpoint" ||
             existing.sessionId !== session.id ||
-            existing.runId !== (effectiveRunId ?? null) ||
-            (input.taskId !== undefined && existing.taskId !== input.taskId)
+            runMismatch ||
+            taskMismatch
           ) {
             throw new ConflictError(
-              `Idempotency key "${input.idempotencyKey}" was already used for a different operation, session, or run.`,
+              `Idempotency key "${input.idempotencyKey}" was already used for a different operation, session, task, or run.`,
               {
                 projectId,
                 sessionId: session.id,
@@ -722,6 +720,35 @@ export class SessionService {
             run: existingRun,
             idempotentHit: true,
           };
+        }
+      }
+
+      // Auto-resolve the session's active running execution when runId is omitted,
+      // mirroring endSession() so checkpoints stay bound to the active run and
+      // refresh its heartbeat/lease. Surface a non-blocking warning if the session
+      // has an activeTaskId but no matching running run exists.
+      let effectiveRunId: string | undefined = input.runId;
+      let unboundRunWarning: string | undefined;
+      if (effectiveRunId === undefined && session.activeTaskId !== null) {
+        const currentRun = this.runRepo.findActiveByTask(
+          db,
+          projectId,
+          session.activeTaskId,
+        );
+        if (
+          currentRun !== null &&
+          currentRun.sessionId === session.id &&
+          currentRun.status === "running"
+        ) {
+          effectiveRunId = currentRun.id;
+        } else {
+          const reason =
+            currentRun === null
+              ? "no active ExecutionRun was found"
+              : currentRun.sessionId !== session.id
+                ? `active ExecutionRun "${currentRun.id}" belongs to a different session`
+                : `active ExecutionRun "${currentRun.id}" is "${currentRun.status}" (not "running")`;
+          unboundRunWarning = `Checkpoint saved without run binding for active task "${session.activeTaskId}" because ${reason}; run heartbeat refresh and touchedFiles recording were skipped.`;
         }
       }
 
@@ -852,7 +879,14 @@ export class SessionService {
         },
       });
 
-      return { checkpoint, run: updatedRun, idempotentHit: false };
+      return {
+        checkpoint,
+        run: updatedRun,
+        idempotentHit: false,
+        ...(unboundRunWarning !== undefined
+          ? { warning: unboundRunWarning }
+          : {}),
+      };
     });
   }
 
@@ -1119,7 +1153,9 @@ export class SessionService {
       this.timelineService.recordInTx(db, {
         projectId,
         category: "session",
-        eventType: `session_ended_${input.outcome}`,
+        eventType: keepSessionActive
+          ? `run_ended_${input.outcome}`
+          : `session_ended_${input.outcome}`,
         significance:
           input.outcome === "awaiting_review" || input.outcome === "failed"
             ? "milestone"
@@ -1127,7 +1163,9 @@ export class SessionService {
         actorType: "agent",
         actorId: session.agentIdentity,
         summary: truncateSummary(
-          `Session ${session.id} ended (${input.outcome}): ${input.summary}`,
+          keepSessionActive && updatedRun !== null
+            ? `Run ${updatedRun.id} ended (${input.outcome}); session kept active: ${input.summary}`
+            : `Session ${session.id} ended (${input.outcome}): ${input.summary}`,
         ),
         entityType: updatedRun !== null ? "run" : "session",
         entityId: updatedRun !== null ? updatedRun.id : session.id,
@@ -1137,6 +1175,7 @@ export class SessionService {
           outcome: input.outcome,
           checkpointId: checkpoint.id,
           runStatus: updatedRun?.status ?? null,
+          ...(keepSessionActive ? { keepSessionActive: true } : {}),
         },
       });
 
