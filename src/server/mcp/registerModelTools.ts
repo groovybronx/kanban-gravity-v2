@@ -1473,11 +1473,7 @@ export function registerModelTools(
             session: stripEmptyFields(started.session),
             ...(started.run !== null
               ? { run: stripEmptyFields(started.run) }
-              : {
-                  run: null,
-                  warning:
-                    "Session started without taskId: no ExecutionRun was created and checkpoints will not appear in any Task's History & Agent tab until bound via session_start({ resumeSessionId, taskId }).",
-                }),
+              : { run: null }),
             ...(cleanCheckpoint !== null
               ? { checkpoint: cleanCheckpoint }
               : { checkpoint: null }),
@@ -1514,7 +1510,6 @@ export function registerModelTools(
         projectId: z.string().min(1).optional(),
         sessionId: z.string().min(1),
         runId: z.string().min(1).optional(),
-        taskId: z.string().min(1).optional(),
         objective: z.string().trim().min(1).max(2000).optional(),
         currentState: z.string().trim().min(1).max(4000).optional(),
         completedWork: z.array(z.string().trim().min(1).max(1000)).optional(),
@@ -1534,7 +1529,6 @@ export function registerModelTools(
         gitBranch: z.string().trim().min(1).max(200).nullable().optional(),
         gitHeadSha: z.string().trim().min(1).max(64).nullable().optional(),
         staleIfPaths: z.array(CheckpointStalePathSchema).optional(),
-        touchedFiles: z.array(z.string().min(1)).optional(),
         idempotencyKey: z.string().min(1).max(128).optional(),
         format: McpOutputFormatSchema,
       }),
@@ -1547,7 +1541,6 @@ export function registerModelTools(
           return runtime.sessionService.checkpoint(projectId, {
             sessionId: args.sessionId,
             runId: args.runId,
-            taskId: args.taskId,
             objective: args.objective ?? "Continue task",
             currentState: args.currentState ?? "In progress",
             completedWork: args.completedWork,
@@ -1560,7 +1553,6 @@ export function registerModelTools(
             gitBranch: args.gitBranch,
             gitHeadSha: args.gitHeadSha,
             staleIfPaths: args.staleIfPaths,
-            touchedFiles: args.touchedFiles,
             idempotencyKey: args.idempotencyKey,
           });
         },
@@ -1578,14 +1570,12 @@ export function registerModelTools(
         projectId: z.string().min(1).optional(),
         sessionId: z.string().min(1),
         runId: z.string().min(1).optional(),
-        keepSessionActive: z.boolean().optional(),
         outcome: SessionEndOutcomeSchema,
         summary: z.string().trim().min(1).max(4000),
         result: z.string().max(8000).nullable().optional(),
         error: z.string().max(4000).nullable().optional(),
         blockerReason: z.string().max(2000).nullable().optional(),
         nextAction: z.string().trim().min(1).max(2000).optional(),
-        touchedFiles: z.array(z.string().min(1)).optional(),
         format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
@@ -1597,14 +1587,12 @@ export function registerModelTools(
           return runtime.sessionService.endSession(projectId, {
             sessionId: args.sessionId,
             runId: args.runId,
-            keepSessionActive: args.keepSessionActive,
             outcome: args.outcome,
             summary: args.summary,
             result: args.result,
             error: args.error,
             blockerReason: args.blockerReason,
             nextAction: args.nextAction,
-            touchedFiles: args.touchedFiles,
           });
         },
         { format: resolveFormat(args.format) },

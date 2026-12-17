@@ -853,46 +853,4 @@ describe("WorkView", () => {
       action: "reopen",
     });
   });
-
-  it("populates History & Agent with Latest Checkpoint and Execution Runs for a task-bound session (KBG-34)", async () => {
-    const { client } = createWorkClient();
-    const user = userEvent.setup();
-
-    const view = render(
-      <WorkView
-        client={client}
-        project={PROJECT}
-        onProjectMutated={vi.fn(async () => undefined)}
-        onNotify={vi.fn()}
-      />,
-    );
-
-    const card = await view.findByRole("button", { name: "Task Build Board" });
-    await user.click(card);
-
-    const drawer = await view.findByRole("dialog", { name: "Task Details" });
-    await user.click(
-      within(drawer).getByRole("tab", { name: "History & Agent" }),
-    );
-
-    expect(
-      await within(drawer).findByText("Implement WorkView"),
-    ).toBeInTheDocument();
-    expect(within(drawer).getByText("Run CI")).toBeInTheDocument();
-    expect(within(drawer).getByText("freshness: fresh")).toBeInTheDocument();
-    expect(within(drawer).getByText("run-9")).toBeInTheDocument();
-    expect(within(drawer).getByText("awaiting_review")).toBeInTheDocument();
-    expect(
-      within(drawer).getByText("Board implementation complete"),
-    ).toBeInTheDocument();
-    expect(
-      within(drawer).getByRole("button", { name: "Approve Run" }),
-    ).toBeInTheDocument();
-    expect(
-      within(drawer).queryByText("No session checkpoint recorded yet."),
-    ).not.toBeInTheDocument();
-    expect(
-      within(drawer).queryByText("No execution runs yet."),
-    ).not.toBeInTheDocument();
-  });
 });

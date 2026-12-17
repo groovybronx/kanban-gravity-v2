@@ -310,7 +310,6 @@ export const CreateCheckpointInputSchema = z
   .object({
     sessionId: z.string().min(1),
     runId: z.string().min(1).optional(),
-    taskId: z.string().min(1).optional(),
     expectedFencingToken: z.number().int().positive().optional(),
     objective: z.string().trim().min(1),
     currentState: z.string().trim().min(1),
@@ -334,7 +333,6 @@ export const EndSessionInputSchema = z
   .object({
     sessionId: z.string().min(1),
     runId: z.string().min(1).optional(),
-    keepSessionActive: z.boolean().optional(),
     expectedFencingToken: z.number().int().positive().optional(),
     outcome: SessionEndOutcomeSchema,
     summary: z.string().trim().min(1),
