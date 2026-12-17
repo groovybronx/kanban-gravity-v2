@@ -2,7 +2,7 @@
 
 **Kanban Gravity V2** (`groovybronx/kanban-gravity-v2`) is a local-first Antigravity MCP App plugin for structured task management, dynamic 7-theme project memory, resumable agent session continuity, and human-supervised workflows.
 
-> **Baseline:** V2.0 (`M1`–`M3`, `M5`, `M6`; `M4` descoped) is shipped on `main`. Active `develop` includes `V2.0.1` Lots 1–3 (backend hardening, dual-format TOON/JSON + flat `ContextSnapshot v2 <= 8 KB` + `detail: "index"`, and Work/Board/Ideas UX + human-only Done reopen). Greenfield V2 codebase — never introduce V1 shims or `--legacy-aliases` (`POD-11`).
+
 
 ---
 

@@ -6,6 +6,7 @@ import {
   ForbiddenApprovalError,
   InvalidStateError,
   NotFoundError,
+  ValidationError,
 } from "../../shared/errors.js";
 import {
   CreateCheckpointInputSchema,
@@ -669,6 +670,25 @@ export class SessionService {
         );
       }
 
+      // Auto-resolve the session's active running execution when runId is omitted,
+      // mirroring endSession() so checkpoints stay bound to the active run and
+      // refresh its heartbeat/lease.
+      let effectiveRunId: string | undefined = input.runId;
+      if (effectiveRunId === undefined && session.activeTaskId !== null) {
+        const currentRun = this.runRepo.findActiveByTask(
+          db,
+          projectId,
+          session.activeTaskId,
+        );
+        if (
+          currentRun !== null &&
+          currentRun.sessionId === session.id &&
+          currentRun.status === "running"
+        ) {
+          effectiveRunId = currentRun.id;
+        }
+      }
+
       if (input.idempotencyKey !== undefined) {
         const existingMatch =
           this.checkpointRepo.findByIdempotencyKeyWithOperation(
@@ -681,7 +701,8 @@ export class SessionService {
           if (
             operationKind !== "checkpoint" ||
             existing.sessionId !== session.id ||
-            existing.runId !== (input.runId ?? null)
+            existing.runId !== (effectiveRunId ?? null) ||
+            (input.taskId !== undefined && existing.taskId !== input.taskId)
           ) {
             throw new ConflictError(
               `Idempotency key "${input.idempotencyKey}" was already used for a different operation, session, or run.`,
@@ -707,16 +728,16 @@ export class SessionService {
       let updatedRun: ExecutionRun | null = null;
       let resolvedTaskId: string | null = session.activeTaskId;
 
-      if (input.runId !== undefined) {
-        const run = this.runRepo.findById(db, input.runId);
+      if (effectiveRunId !== undefined) {
+        const run = this.runRepo.findById(db, effectiveRunId);
         if (
           run === null ||
           run.projectId !== projectId ||
           run.sessionId !== session.id
         ) {
           throw new NotFoundError(
-            `Run "${input.runId}" was not found for session "${session.id}".`,
-            { projectId, sessionId: session.id, runId: input.runId },
+            `Run "${effectiveRunId}" was not found for session "${session.id}".`,
+            { projectId, sessionId: session.id, runId: effectiveRunId },
           );
         }
         if (run.status !== "running") {
@@ -729,6 +750,18 @@ export class SessionService {
           throw new ConflictError(
             `Stale owner boot "${this.bootId}" cannot checkpoint run "${run.id}".`,
             { runId: run.id, callerBootId: this.bootId },
+          );
+        }
+        if (input.taskId !== undefined && input.taskId !== run.taskId) {
+          throw new ValidationError(
+            `Checkpoint taskId "${input.taskId}" does not match active run "${run.id}" task "${run.taskId}".`,
+            {
+              projectId,
+              sessionId: session.id,
+              runId: run.id,
+              requestedTaskId: input.taskId,
+              runTaskId: run.taskId,
+            },
           );
         }
 
@@ -751,6 +784,15 @@ export class SessionService {
         }
         updatedRun = this.runRepo.findById(db, run.id);
         resolvedTaskId = run.taskId;
+      } else if (input.taskId !== undefined) {
+        const task = this.taskRepo.findById(db, projectId, input.taskId);
+        if (task === null) {
+          throw new NotFoundError(
+            `Task "${input.taskId}" was not found in project "${projectId}".`,
+            { projectId, taskId: input.taskId },
+          );
+        }
+        resolvedTaskId = task.id;
       }
 
       const checkpoint: SessionCheckpoint = {
@@ -898,6 +940,13 @@ export class SessionService {
         }
       }
 
+      if (input.keepSessionActive === true && effectiveRunId === undefined) {
+        throw new InvalidStateError(
+          `Cannot use keepSessionActive: true on session "${session.id}" because no active ExecutionRun is being ended.`,
+          { sessionId: session.id, outcome: input.outcome },
+        );
+      }
+
       if (effectiveRunId !== undefined) {
         const run = this.runRepo.findById(db, effectiveRunId);
         if (
@@ -979,8 +1028,10 @@ export class SessionService {
         resolvedTaskId = run.taskId;
       }
 
-      const nextSessionStatus: AgentSessionStatus =
-        input.outcome === "paused" || input.outcome === "blocked"
+      const keepSessionActive = input.keepSessionActive === true;
+      const nextSessionStatus: AgentSessionStatus = keepSessionActive
+        ? "active"
+        : input.outcome === "paused" || input.outcome === "blocked"
           ? "paused"
           : "completed";
       const endedAt = nextSessionStatus === "completed" ? nowIso : null;
@@ -990,6 +1041,7 @@ export class SessionService {
         status: nextSessionStatus,
         endedAt,
         lastHeartbeatAt: nowIso,
+        ...(keepSessionActive ? { activeTaskId: null } : {}),
       });
       const updatedSession = this.sessionRepo.findById(db, session.id)!;
 

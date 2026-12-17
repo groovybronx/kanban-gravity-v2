@@ -186,7 +186,9 @@ erDiagram
 - **Responsibility:** Represents an AI agent's working session across one or more tasks or turns, enabling continuity across interruptions.
 - **Ownership:** `SessionService`.
 - **Attributes:** `id` (`sess-*`), `projectId` (FK), `agentIdentity` (`string`), `externalConversationId` (`string | null`), `status` (`active | paused | completed | abandoned`), `activeTaskId` (`string | null`, FK → `tasks`), `bootId` (`string`, server process instance ID for crash detection), `startedAt`, `lastHeartbeatAt`, `endedAt`.
-- **Invariants:** Technical entity; never surfaced as a primary Kanban workflow tab.
+- **Invariants:**
+  - Technical entity; never surfaced as a primary Kanban workflow tab.
+  - Supports multi-task waves within a single session: ending an active `ExecutionRun` with `keepSessionActive: true` finalizes that run (e.g., `awaiting_review`) while keeping `AgentSession.status = "active"` and clearing `activeTaskId = null` so the next `session_start({ resumeSessionId, taskId })` cleanly binds the next task and creates a fresh `ExecutionRun`.
 
 ### 3.11 `ExecutionRun`
 
@@ -206,7 +208,7 @@ erDiagram
 - **Responsibility:** Structured resumability snapshot captured during or at the end/interruption of work.
 - **Ownership:** `SessionService`.
 - **Attributes:** `id` (`chk-*`), `projectId` (FK), `sessionId` (FK), `taskId` (FK, nullable), `runId` (FK, nullable), `objective`, `currentState`, `completedWorkJson`, `recentActionsJson`, `decisionsJson`, `assumptionsJson`, `blockersJson`, `memoryRefsJson` (`[{ entryId, revisionNumber }]`), `nextAction`, `gitBranch`, `gitHeadSha`, `staleIfPathsJson` (`[{ path, mtimeMs?, sha256? }]`), `freshness` (`valid | stale | unverified`), `createdAt`.
-- **Invariants:** Append-only per session; restored checkpoints must be validated against current workspace/task/memory state before trusting.
+- **Invariants:** Append-only per session; restored checkpoints must be validated against current workspace/task/memory state before trusting. When `runId` is omitted on a task-bound session, `session_checkpoint` auto-resolves the session's active `running` `ExecutionRun` (refreshing its heartbeat/lease and populating `runId` & `taskId`); an explicit `taskId` is validated against the project and must not contradict an active run's task.
 
 ### 3.13 `ContextSnapshot` (+ `ContextRetrievalEvent`)
 
