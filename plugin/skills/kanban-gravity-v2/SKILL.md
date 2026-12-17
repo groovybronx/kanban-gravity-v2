@@ -96,7 +96,7 @@ Before concluding, pausing, or switching tasks:
 1. Call `session_checkpoint` with concrete `objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, and `nextAction` so the next session can resume with zero guesswork.
 2. If the task meets its `acceptanceCriteria`, move it to a `review` column (`task_move`). **Never attempt to move a task into a `done` column.**
 3. Record major project milestones sparingly with `timeline_record` (skip routine edits).
-4. Close the task's execution cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`.
+4. Close the task's execution cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`. Note that `session_end` does **not** move the task's board column — always call `task_move` explicitly (step 2) to advance the task to `review`.
    - **Multi-task waves in one session:** pass `keepSessionActive: true` to `session_end` to finalize the current task's `ExecutionRun` + final `SessionCheckpoint` while keeping the `AgentSession` active (`activeTaskId = null`), then bind the next task via `session_start({ resumeSessionId, taskId: nextTaskId, agentIdentity })`. Omit `keepSessionActive` on the final task to close the session.
 
 ---
@@ -109,5 +109,5 @@ Before concluding, pausing, or switching tasks:
 - **Do not guess `columnId` values or invent a competing task status** — always inspect columns and rely strictly on `WorkflowColumn.role`.
 - **Do not attempt terminal human-only actions** — never move tasks to `done`, never overwrite `approved` memory, and never call any of the 12 `["app"]`-only `ui_*` tools.
 - **Do not run blind orientation cascades** — never call `task_search`, `idea_search`, `timeline_query`, and `memory_query` all at once when `session_start` / `project_get_context` already covers your context. Keep `detail: "index"` and default TOON output unless full bodies are specifically needed.
-- **Do not run tracked task work in a task-less session** — omitting `taskId` on `session_start` leaves `run = null` and produces empty _Execution Runs_ / _Latest Checkpoint_ panels in the Task drawer. Always bind `taskId` on `session_start` (and use `keepSessionActive: true` on `session_end` when chaining tasks).
+- **Do not run tracked task work in a task-less session** — omitting `taskId` on `session_start` leaves `run = null`, so no `ExecutionRun` or run-linked checkpoints are created. Always bind `taskId` on `session_start` for tracked task work (and use `keepSessionActive: true` on `session_end` when chaining tasks). Passing `taskId` directly to `session_checkpoint` on an unbound session makes that individual checkpoint task-visible without creating an `ExecutionRun`.
 - **Do not touch Kanban tools on trivial unrelated questions** — keep project data clean and high-signal.
