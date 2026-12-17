@@ -96,7 +96,7 @@ Before concluding, pausing, or switching tasks:
 1. Call `session_checkpoint` with concrete `objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, and `nextAction` so the next session can resume with zero guesswork.
 2. If the task meets its `acceptanceCriteria`, move it to a `review` column (`task_move`). **Never attempt to move a task into a `done` column.**
 3. Record major project milestones sparingly with `timeline_record` (skip routine edits).
-4. Close the task's execution cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`.
+4. Close the task's execution cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`. Note that `session_end` does **not** move the task's board column — always call `task_move` explicitly (step 2) to advance the task to `review`.
    - **Multi-task waves in one session:** pass `keepSessionActive: true` to `session_end` to finalize the current task's `ExecutionRun` + final `SessionCheckpoint` while keeping the `AgentSession` active (`activeTaskId = null`), then bind the next task via `session_start({ resumeSessionId, taskId: nextTaskId, agentIdentity })`. Omit `keepSessionActive` on the final task to close the session.
 
 ---
