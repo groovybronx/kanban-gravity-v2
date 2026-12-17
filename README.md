@@ -1,118 +1,110 @@
 # Kanban Gravity V2
 
-**Kanban Gravity V2** is a local-first Antigravity MCP App plugin for structured task management, dynamic 7-theme project memory, resumable agent session continuity, and human-supervised workflows.
-
-> **Current Stage (`2026-12-16`):** **V2.0 Implementation Complete (`M1`–`M3`, `M5`, `M6`; `M4` Descoped)** — Self-contained 37-tool MCP server (`25` model + `12` `["app"]`-only UI tools), React 19 4-tab UI (`Overview | Work | Project Memory | Chat`), local-first SQLite + FTS5 engine, and full CI test suite (`29/29` test files, `162/162` tests passing).
->
-> **Repository Separation:** This repository (`groovybronx/kanban-gravity-v2`) is the sole target for V2 development. The legacy V1 plugin lives in `groovybronx/kanban-gravity` (read-only reference). See [AGENTS.md](./AGENTS.md).
+**Kanban Gravity V2** is a local-first, persistent project workspace shared by humans and AI agents inside **Antigravity**. Built as a self-contained MCP App plugin (SQLite + FTS5 backend, 37-tool MCP server, React 19 UI, and packaged agent rules/skills), it keeps the **Kanban Board** as the central operational interface while backing it with structured project memory, preserved ideas, an uncapped timeline, and resumable agent session continuity.
 
 ---
 
-## Start Here
+## Five Core Capabilities
 
-- **Product Requirements Document (PRD):** [PRD.md](./PRD.md) — Authoritative product source of truth (vision, Board & Tasks, Ideas, Memory, Timeline, 4-tab UX, user journeys, release scope & guardrails).
-- **Agent & Contributor Contract:** [AGENTS.md](./AGENTS.md) — V1/V2 separation, **PRD-First Alignment** rule, documentation map, and PR workflow rules.
-- **Visual Design System:** [DESIGN.md](./DESIGN.md) — Atmospheric color tokens, glassmorphism surfaces, typography, semantic mapping, and component patterns.
-- **Roadmap & Maintenance:** [ROADMAP.md](./ROADMAP.md) — V2.0 shipped baseline, open V2.0 Maintenance/Hardening items (`D5`, `TU-4`, `ADR-05`), and Cap V2.1+ backlog.
+1. **Board & Tasks (`Work → Board`)**
+   - **Single Stage Authority:** `Task.columnId → WorkflowColumn.role` (`backlog | active | review | done`) is the sole source of truth for business stage — eliminating dual-state drift between board columns and separate status flags.
+   - Customizable workflow columns (rename, reorder, add, safe delete with atomic task reassignment), advisory WIP limits, drag-and-drop & keyboard progression, transversal blockers (`blocked` + `blockerReason` across any column), individually addressable checklist items (with an incomplete-checklist confirmation guard before `Done`), copyable key badges (`KBG-12`), Git branch/commit linking, and typed `EntityLink` relationships.
+2. **Ideas (`Work → Ideas`)**
+   - Dedicated exploration inbox (`captured | exploring | promoted | archived`) kept strictly outside active Kanban lanes and WIP limits.
+   - Server-side filtering by status, `#tag`, and pinned state.
+   - Phased promotion (`idea_promote`) into `1..N` linked tasks (`derived_from`) while preserving the original Idea, its exploration notes, timeline, and conversation history.
+3. **Dynamic Project Memory (`Project Memory`)**
+   - Structured, evolving knowledge across **7 built-in themes**:
+     - *5 Governed themes* (human approval required for `approved` authority): `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`.
+     - *2 Operational themes* (agent-verifiable with evidence): `reference`, `troubleshooting`.
+   - 4-layer deduplication & conflict detection, immutable `MemoryRevision` history with provenance diffs, human Approval & Contradiction Queue, and layered SQLite FTS5 retrieval.
+4. **Uncapped Contextual Timeline (`Overview` & Entity Drawers)**
+   - Append-only ledger of significant project events (tasks, ideas, memory governance, sessions/runs, milestones) with cursor pagination — free of chat transcript noise or fixed array caps.
+5. **Resumable Session Continuity & Scoped Chat (`Chat` & `History & Agent`)**
+   - Tracked `AgentSession`, `ExecutionRun`, and `SessionCheckpoint` records with Git/file staleness validation so interrupted or multi-session agent work resumes without repeating completed steps.
+   - **Token-efficient MCP v2 wire contract:** compact **TOON** serialization by default for the 25 agent tools (pure **JSON** for the UI), flat `ContextSnapshot v2` bounded to `<= 8 KB` inline, and `detail: "index"` search defaults.
+   - Project-wide and entity-scoped (`Task` / `Idea`) Chat threads with tracked `InstructionDispatch` states and explicit `Resend` / `Mark Acknowledged` recovery.
 
 ---
 
-## Quick Start
+## Interface & Human-Agent Trust Boundary
 
-Requires **Node.js `>= 22.13.0`**.
+- **4-Tab React 19 MCP App (`aux_pane` & `global`):**
+  - **Overview:** Project health, workspace/Git status, **Attention Queue** (awaiting-review runs, blockers, proposed memory, open conflicts, pending instructions), and filterable Project Timeline.
+  - **Work:** Board (`Lanes` / `List`), Ideas inbox, and tabbed Task/Idea detail drawers (`Details`, `Links & Git`, `History & Agent`).
+  - **Project Memory:** Theme explorer, entry inspector with revision diffs, and Review & Contradiction Queue.
+  - **Chat:** `Project General` and entity-scoped threads with instruction delivery tracking.
+  - Header utilities: Global FTS5 Search (`Cmd/Ctrl+K`), Quick Capture (`Task / Idea / Memory`), and Project & Workflow Settings (with native OS workspace picker + manual fallback).
+- **Strict 37-Tool Split (Fail-Closed):**
+  - **25 model-accessible tools** (`project_*`, `task_*`, `idea_*`, `memory_*`, `timeline_*`, `session_*`, `conversation_*`, `instruction_acknowledge`) paired with packaged runtime rules ([plugin/rules/AGENTS.md](./plugin/rules/AGENTS.md)) and workflow skills ([plugin/skills/kanban-gravity-v2/SKILL.md](./plugin/skills/kanban-gravity-v2/SKILL.md)).
+  - **12 `["app"]`-only privileged UI tools (`ui_*`):** reserved strictly for human actions in the UI — closing tasks to `Done`, reopening tasks from `Done`, approving/rejecting governed memory, resolving conflicts, approving runs, mutating/deleting workflow columns, archiving projects, and running `shell_command` stage actions.
+
+---
+
+## Installation (Antigravity Plugin from GitHub)
+
+### Requirements
+
+- **Node.js `>= 22.13.0`** (uses built-in `node:sqlite` with `WAL` mode and `FTS5` — zero runtime `node_modules`).
+- **Antigravity** (`agy` CLI).
+
+### Install from This Repository
 
 ```bash
+git clone https://github.com/groovybronx/kanban-gravity-v2.git
+cd kanban-gravity-v2
 npm ci
-npm run build            # Builds plugin/dist/ui/index.html + plugin/dist/kanban-server.mjs + plugin/dist/kanban-mcp.mjs
-npm run validate:plugin  # Runs `agy plugin validate --strict ./plugin`
-npm run typecheck        # Strict TypeScript check (server + UI)
-npm run lint             # ESLint check
-npm test                 # Full Vitest suite (unit, integration, acceptance, jsdom UI, packaging audit, FTS5 benchmark)
+npm run build
 ```
 
-### Installing into Antigravity
+Then install the built `plugin/` bundle into Antigravity (choose one):
 
-- **Clean local copy (recommended for daily use):**
+- **Via Antigravity CLI** (`agy plugin install` takes a local plugin directory):
+
+  ```bash
+  agy plugin install ./plugin
+  agy plugin enable kanban-gravity-v2
+  ```
+
+- **Via the included installer script** (clean self-contained copy into `~/.gemini/config/plugins/kanban-gravity-v2` with automatic strict validation):
 
   ```bash
   npm run install:plugin
   ```
 
-- **Live development symlink (`~/.gemini/config/plugins/kanban-gravity-v2 -> ./plugin`):**
+- **Live development symlink** (`~/.gemini/config/plugins/kanban-gravity-v2 -> ./plugin`):
 
   ```bash
   npm run install:plugin -- --link
   ```
 
-- **Native Antigravity CLI install (after `npm run build`):**
+- **From a GitHub Release `.zip`:** Download and extract the release archive, then run `agy plugin install <extracted-plugin-dir>`.
 
-  ```bash
-  agy plugin install ./plugin
-  ```
-
-- **Build a distributable `.zip` release archive (`release/kanban-gravity-v2-v2.0.0.zip`):**
-
-  ```bash
-  npm run pack:plugin
-  ```
+All local data is stored in Antigravity's `${PLUGIN_DATA}` directory (`SQLite WAL`, `PRAGMA foreign_keys = ON`).
 
 ---
 
-## Repository Structure
+## Development & Packaging
 
-```text
-.
-├── README.md                  # Human entry point (this file)
-├── PRD.md                     # Authoritative Product Requirements Document
-├── AGENTS.md                  # Contributor working rules (PRD-First Alignment) & documentation map
-├── DESIGN.md                  # Visual design system & UI component contract
-├── ROADMAP.md                 # V2.0 shipped baseline, Maintenance/Hardening & Cap V2.1+
-├── plugin/                    # Self-contained Antigravity plugin bundle (`agy plugin validate --strict ./plugin`)
-│   ├── plugin.json            # Plugin manifest (v2.0.0, displayName, logo, suggestedPrompts)
-│   ├── mcp_config.json        # MCP server launch config (`kanban` -> `${PLUGIN_ROOT}/dist/kanban-mcp.mjs`)
-│   ├── README.md              # End-user plugin documentation
-│   ├── assets/logo.svg        # 128x128 square SVG icon (light & dark theme contrast)
-│   ├── rules/AGENTS.md        # Always-on V2 runtime agent guardrails (25 model tools)
-│   ├── skills/kanban-gravity-v2/ # Agent workflow playbooks & references/mcp-tools.md
-│   └── dist/                  # Generated self-contained bundles (gitignored; included in release .zip)
-├── scripts/                   # Local plugin installer (`install-plugin.mjs`) & zip packager (`pack-plugin.mjs`)
-├── src/                       # Server (SQLite, services, MCP, Node pre-check launcher) & React 19 UI source
-├── tests/                     # Automated Vitest test suites (server, MCP, UI, packaging audit, benchmarks)
-├── docs/
-│   ├── specs/                 # Technical specs (Domain Model, Memory, Target Architecture)
-│   ├── governance/            # Living governance (POD-*, ADR-*, Open Questions)
-│   ├── milestones/            # Approved implementation plans & walkthroughs (M1–M6, V2.1+)
-│   └── archive/               # Read-only pre-V2 gates, superseded V2_PRODUCT_SPEC & legacy V1 docs
-└── experiments/               # Isolated empirical probes & evidence (TU-1, TU-2, TU-3)
+```bash
+npm run build            # Builds plugin/dist/ui/index.html, plugin/dist/kanban-server.mjs, plugin/dist/kanban-mcp.mjs
+npm run validate:plugin  # Runs `agy plugin validate --strict ./plugin`
+npm run pack:plugin      # Builds and validates a distributable release .zip in release/
+npm run typecheck        # Strict TypeScript check (server + UI)
+npm run lint             # ESLint check
+npm test                 # Full Vitest suite (unit, service, MCP InMemoryTransport, jsdom UI, packaging audit, FTS5 benchmark)
 ```
 
 ---
 
-## Documentation Index
+## Documentation
 
-### Core Product & Technical Specifications
-
-| Document                                                              | Role                                                                                                                                             |
-| :-------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
-| [PRD.md](./PRD.md)                                                    | **Product Requirements Document** — Vision, Personas, Board & Tasks, Ideas, Memory, Timeline, 4-tab UX, User Journeys, Scope & Guardrails        |
-| [DESIGN.md](./DESIGN.md)                                              | **Visual Design System** — Atmospheric surfaces, glassmorphism tokens, typography, semantic badges, and component patterns                       |
-| [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md)                   | Dynamic Project Memory — 7 built-in themes, `(status, reliability)` governance, 4-layer dedup, FTS5 retrieval                                    |
-| [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md)                 | Definitive Domain Model — 14 entities, state separation matrix, `EntityLink`, lifecycle state machines                                           |
-| [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md)   | Target Technical Architecture — Modular monolith, SQLite WAL concurrency, Session Continuity, Authorization, 37-tool MCP, Acceptance `#1`–`#13`  |
-
-### Living Governance (`docs/governance/`)
-
-| Document                                                                         | Role                                                                                           |
-| :------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- |
-| [V2_PRODUCT_OWNER_DECISIONS.md](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md) | Product Owner decision register (`POD-01`–`POD-13`)                                            |
-| [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md)   | Architecture Decision Records (`ADR-01`–`ADR-12`)                                              |
-| [V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md)                   | Resolved pre-V2 questions (`OQ-1`–`OQ-5`) & open post-V2.0 probes (`TU-2 D5`, `TU-4`, `ADR-05`) |
-
-### Milestones, Empirical Evidence & Archive
-
-| Path / Document                                                          | Role                                                                                     |
-| :----------------------------------------------------------------------- | :--------------------------------------------------------------------------------------- |
-| [docs/milestones/](./docs/milestones/)                                   | Persisted milestone implementation plans & walkthroughs (`M1`–`M3`, `M5`–`M6`, V2.1+)    |
-| [TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md) | Isolated multi-process SQLite contention, `SIGKILL` recovery, and lease/fencing protocol |
-| [experiments/tu-2/README.md](./experiments/tu-2/README.md)               | Disposable TU-2 harness usage, safety boundaries, and archived `reports/*.json`          |
-| [docs/archive/](./docs/archive/)                                         | Read-only pre-V2 readiness/review gates, superseded `V2_PRODUCT_SPEC.md`, and `legacy/*` |
+| Document | Role |
+| :--- | :--- |
+| [PRD.md](./PRD.md) | Authoritative Product Requirements Document (vision, capabilities, 4-tab UX, user journeys, guardrails) |
+| [DESIGN.md](./DESIGN.md) | Visual design system (glassmorphism tokens, typography, component patterns) |
+| [ROADMAP.md](./ROADMAP.md) | Shipped V2.0 baseline, V2.0.1 hardening waves, technical probes (`TU-1`–`TU-4`, `ADR-05`), and V2.1+ backlog |
+| [AGENTS.md](./AGENTS.md) | Repository operating manual, architecture map, and unified task lifecycle |
+| [docs/specs/](./docs/specs/) | Technical specifications (`V2_DOMAIN_MODEL.md`, `V2_MEMORY_SPEC.md`, `V2_TARGET_ARCHITECTURE.md`) |
+| [docs/governance/](./docs/governance/) | Living governance registers (`POD-01`–`POD-13`, `ADR-01`–`ADR-12`, `V2_OPEN_QUESTIONS.md`) |
+| [docs/milestones/](./docs/milestones/) | Approved task/milestone implementation plans and walkthroughs |
