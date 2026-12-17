@@ -14,6 +14,7 @@ import {
   MemoryReliabilitySchema,
   MemoryStatusSchema,
   SessionEndOutcomeSchema,
+  TaskLinkInputSchema,
   TaskPrioritySchema,
   TimelineCategorySchema,
   TimelineEntityTypeSchema,
@@ -310,7 +311,7 @@ export function registerModelTools(
     {
       title: "Create Task",
       description:
-        "Create a new Task in a non-done workflow column with optional checklist and linked files.",
+        "Create a new Task in a non-done workflow column with optional checklist, linked files, and linked memory IDs.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         columnId: z.string().min(1).optional(),
@@ -320,6 +321,7 @@ export function registerModelTools(
         priority: TaskPrioritySchema.optional(),
         tags: z.array(z.string().trim().min(1).max(64)).optional(),
         linkedFiles: z.array(z.string().trim().min(1)).optional(),
+        linkedMemoryIds: z.array(z.string().trim().min(1)).optional(),
         checklist: z.array(z.string().trim().min(1).max(500)).optional(),
         assignee: z.string().trim().min(1).max(120).nullable().optional(),
         dueDate: z.string().datetime({ offset: true }).nullable().optional(),
@@ -342,6 +344,7 @@ export function registerModelTools(
             priority: args.priority,
             tags: args.tags,
             linkedFiles: args.linkedFiles,
+            linkedMemoryIds: args.linkedMemoryIds,
             assignee: args.assignee,
             dueDate: args.dueDate,
             checklist: args.checklist?.map((text) => ({ text })),
@@ -453,7 +456,7 @@ export function registerModelTools(
     {
       title: "Update Task",
       description:
-        "Safely update task fields, append/remove tags or linked files, toggle checklist items, block/unblock, or archive/restore.",
+        "Safely update task fields, append/remove tags, linked files, or entity links, toggle checklist items, block/unblock, or archive/restore.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
         taskId: z.string().min(1),
@@ -472,6 +475,8 @@ export function registerModelTools(
           .optional(),
         toggleChecklistItemIds: z.array(z.string().min(1)).optional(),
         removeChecklistItemIds: z.array(z.string().min(1)).optional(),
+        addLinks: z.array(TaskLinkInputSchema).optional(),
+        removeLinks: z.array(z.string().trim().min(1)).optional(),
         blocked: z.boolean().optional(),
         blockerReason: z.string().trim().min(1).max(2000).nullable().optional(),
         archived: z.boolean().optional(),
@@ -511,7 +516,9 @@ export function registerModelTools(
             args.removeLinkedFiles !== undefined ||
             args.addChecklistItems !== undefined ||
             args.toggleChecklistItemIds !== undefined ||
-            args.removeChecklistItemIds !== undefined;
+            args.removeChecklistItemIds !== undefined ||
+            args.addLinks !== undefined ||
+            args.removeLinks !== undefined;
 
           if (hasFieldPatch) {
             const checklistOps: Array<
@@ -548,6 +555,8 @@ export function registerModelTools(
                 removeLinkedFiles: args.removeLinkedFiles,
                 checklistOps:
                   checklistOps.length > 0 ? checklistOps : undefined,
+                addLinks: args.addLinks,
+                removeLinks: args.removeLinks,
                 actorType: actor.actorType,
                 actorId: actor.actorId,
               },

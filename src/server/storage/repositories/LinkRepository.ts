@@ -238,7 +238,7 @@ export class LinkRepository {
     return rows.map((row) => mapLinkRow(row));
   }
 
-  public deleteById(
+  public requireById(
     db: DatabaseSync,
     projectId: string,
     linkId: string,
@@ -255,7 +255,15 @@ export class LinkRepository {
         },
       );
     }
-    const existing = mapLinkRow(row);
+    return mapLinkRow(row);
+  }
+
+  public deleteById(
+    db: DatabaseSync,
+    projectId: string,
+    linkId: string,
+  ): EntityLink {
+    const existing = this.requireById(db, projectId, linkId);
     db.prepare("DELETE FROM entity_links WHERE project_id = ? AND id = ?;").run(
       projectId,
       linkId,

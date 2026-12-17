@@ -100,9 +100,17 @@ export async function createKanbanServerRuntime(options: {
   const timelineService = new TimelineService(txManager);
   const projectService = new ProjectService(txManager, timelineService);
   const workflowService = new WorkflowService(txManager, timelineService);
-  const taskService = new TaskService(txManager, timelineService);
-  const ideaService = new IdeaService(txManager, timelineService, taskService);
   const entityLinkService = new EntityLinkService(txManager, timelineService);
+  const taskService = new TaskService(
+    txManager,
+    timelineService,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    entityLinkService,
+  );
+  const ideaService = new IdeaService(txManager, timelineService, taskService);
 
   const projectRepo = new ProjectRepository();
   const taskRepo = new TaskRepository();

@@ -75,7 +75,7 @@ Use the right entity for the right kind of information so the Board, Memory, and
 
 1. Before creating a task or idea, search first (`task_search` / `idea_search`) to prevent duplicates.
 2. Move the task you are actively working on into an `active` column (`task_move`), respecting `WorkflowColumn.role` as the sole business stage authority.
-3. Update progress incrementally via `task_update` using atomic array helpers (`addChecklistItems`, `toggleChecklistItemIds`, `addLinkedFiles`, `addTags`, `removeTags`).
+3. Update progress incrementally via `task_update` using atomic array helpers (`addChecklistItems`, `toggleChecklistItemIds`, `addLinkedFiles`, `addTags`, `removeTags`, `addLinks`, `removeLinks`). Link relevant project memory on `task_create` via `linkedMemoryIds` or anytime via `task_update(addLinks: [{ targetType, targetId, relation }])` (relations: `derived_from`, `implements`, `relates_to`, `blocks`, `evidences`, `depends_on`, `refines`).
 4. If blocked, set `blocked: true` with a concrete, non-empty `blockerReason` — never leave a task silently stalled.
 5. Link verified Git branch and modified files with `task_link_git`.
 6. If a new out-of-scope idea emerges mid-task, capture it with `idea_capture` rather than cluttering active Board lanes (an Idea can later be promoted into `1..N` linked tasks via `idea_promote` while keeping `derived_from` lineage intact).

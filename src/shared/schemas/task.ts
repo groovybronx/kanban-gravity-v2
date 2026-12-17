@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   ActorTypeSchema,
+  EntityLinkRelationSchema,
+  EntityTypeSchema,
   IsoTimestampSchema,
   TaskPrioritySchema,
   WorkflowRoleSchema,
@@ -81,6 +83,15 @@ export const ChecklistOperationSchema = z.discriminatedUnion("op", [
 ]);
 export type ChecklistOperation = z.input<typeof ChecklistOperationSchema>;
 
+export const TaskLinkInputSchema = z
+  .object({
+    targetType: EntityTypeSchema,
+    targetId: z.string().trim().min(1),
+    relation: EntityLinkRelationSchema.default("relates_to"),
+  })
+  .strict();
+export type TaskLinkInput = z.input<typeof TaskLinkInputSchema>;
+
 export const CreateTaskInputSchema = z
   .object({
     columnId: z.string().min(1).optional(),
@@ -90,6 +101,7 @@ export const CreateTaskInputSchema = z
     priority: TaskPrioritySchema.default("medium"),
     tags: z.array(z.string().trim().min(1).max(64)).default([]),
     linkedFiles: z.array(z.string().trim().min(1).max(512)).default([]),
+    linkedMemoryIds: z.array(z.string().trim().min(1)).optional(),
     assignee: z.string().trim().min(1).max(120).nullable().default(null),
     dueDate: IsoTimestampSchema.nullable().default(null),
     checklist: z
@@ -126,6 +138,8 @@ export const UpdateTaskInputSchema = z
     assignee: z.string().trim().min(1).max(120).nullable().optional(),
     dueDate: IsoTimestampSchema.nullable().optional(),
     checklistOps: z.array(ChecklistOperationSchema).optional(),
+    addLinks: z.array(TaskLinkInputSchema).optional(),
+    removeLinks: z.array(z.string().trim().min(1)).optional(),
     actorType: ActorTypeSchema.default("human"),
     actorId: z.string().min(1).default("human"),
   })
