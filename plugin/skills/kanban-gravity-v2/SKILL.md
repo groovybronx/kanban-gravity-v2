@@ -61,7 +61,7 @@ Use the right entity for the right kind of information so the Board, Memory, and
 ### Phase 1: Orient & Triage Freshness (Frugal-First Rule)
 
 1. If `projectId` is unknown, call `project_list` (or `project_open` to inspect active workflow columns and exact `columnId` values — **never guess a `columnId`**).
-2. For tracked work, call `session_start({ projectId, taskId?, resumeSessionId? })`. For read-only orientation, call `project_get_context`.
+2. For tracked task work, call `session_start({ projectId, taskId, agentIdentity })` — **always pass `taskId`** so an `ExecutionRun` is attached to the task and checkpoints appear in _Task → History & Agent_. (If you first orient at project level with `project_get_context` or a task-less `session_start`, bind the task before editing via `session_start({ resumeSessionId, taskId, agentIdentity })`.)
 3. **Frugal Orientation Rule (`<= 2` calls on resume):** Do **not** launch a blind cascade of `task_search` + `idea_search` + `timeline_query` + `memory_query` on session start when `ContextSnapshot v2` already covers the active checkpoint, focused task, approved memory, and active tasks. Only drill down selectively when `availableCounts` or `truncated: true` shows specific missing context — and keep default `detail: "index"` before fetching single full records via `task_get` or `memory_query({ entryId })`.
 4. If acting on a prompt dispatched from the Kanban Chat UI, call `instruction_acknowledge({ projectId, instructionId, sessionId })` immediately.
 5. **Inspect the returned `ContextSnapshot v2`:**
@@ -96,7 +96,8 @@ Before concluding, pausing, or switching tasks:
 1. Call `session_checkpoint` with concrete `objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, and `nextAction` so the next session can resume with zero guesswork.
 2. If the task meets its `acceptanceCriteria`, move it to a `review` column (`task_move`). **Never attempt to move a task into a `done` column.**
 3. Record major project milestones sparingly with `timeline_record` (skip routine edits).
-4. Close the session cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`.
+4. Close the task's execution cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`.
+   - **Multi-task waves in one session:** pass `keepSessionActive: true` to `session_end` to finalize the current task's `ExecutionRun` + final `SessionCheckpoint` while keeping the `AgentSession` active (`activeTaskId = null`), then bind the next task via `session_start({ resumeSessionId, taskId: nextTaskId, agentIdentity })`. Omit `keepSessionActive` on the final task to close the session.
 
 ---
 
@@ -108,4 +109,5 @@ Before concluding, pausing, or switching tasks:
 - **Do not guess `columnId` values or invent a competing task status** — always inspect columns and rely strictly on `WorkflowColumn.role`.
 - **Do not attempt terminal human-only actions** — never move tasks to `done`, never overwrite `approved` memory, and never call any of the 12 `["app"]`-only `ui_*` tools.
 - **Do not run blind orientation cascades** — never call `task_search`, `idea_search`, `timeline_query`, and `memory_query` all at once when `session_start` / `project_get_context` already covers your context. Keep `detail: "index"` and default TOON output unless full bodies are specifically needed.
+- **Do not run tracked task work in a task-less session** — omitting `taskId` on `session_start` leaves `run = null` and produces empty _Execution Runs_ / _Latest Checkpoint_ panels in the Task drawer. Always bind `taskId` on `session_start` (and use `keepSessionActive: true` on `session_end` when chaining tasks).
 - **Do not touch Kanban tools on trivial unrelated questions** — keep project data clean and high-signal.
