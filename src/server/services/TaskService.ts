@@ -29,6 +29,7 @@ import {
   type TaskRowRecord,
 } from "../storage/repositories/TaskRepository.js";
 import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
+import { EntityLinkService } from "./EntityLinkService.js";
 import { type TimelineService } from "./TimelineService.js";
 import {
   assertProjectWritable,
@@ -90,6 +91,7 @@ export class TaskService {
   private readonly workflowRepo: WorkflowRepository;
   private readonly taskRepo: TaskRepository;
   private readonly linkRepo: LinkRepository;
+  private readonly entityLinkService: EntityLinkService;
 
   public constructor(
     txManager: SqliteTransactionManager,
@@ -98,6 +100,7 @@ export class TaskService {
     workflowRepo: WorkflowRepository = new WorkflowRepository(),
     taskRepo: TaskRepository = new TaskRepository(),
     linkRepo: LinkRepository = new LinkRepository(),
+    entityLinkService?: EntityLinkService,
   ) {
     this.txManager = txManager;
     this.timelineService = timelineService;
@@ -105,6 +108,9 @@ export class TaskService {
     this.workflowRepo = workflowRepo;
     this.taskRepo = taskRepo;
     this.linkRepo = linkRepo;
+    this.entityLinkService =
+      entityLinkService ??
+      new EntityLinkService(txManager, timelineService, projectRepo, linkRepo);
   }
 
   /**
@@ -189,6 +195,24 @@ export class TaskService {
       };
       this.taskRepo.insertChecklistItem(db, item);
       checklist.push(item);
+    }
+
+    if (
+      input.linkedMemoryIds !== undefined &&
+      input.linkedMemoryIds.length > 0
+    ) {
+      const uniqueMemoryIds = [...new Set(input.linkedMemoryIds)];
+      for (const memoryId of uniqueMemoryIds) {
+        this.entityLinkService.createLinkInTx(db, projectId, {
+          sourceType: "task",
+          sourceId: taskId,
+          targetType: "memory",
+          targetId: memoryId,
+          relation: "relates_to",
+          actorType: input.actorType,
+          actorId: input.actorId,
+        });
+      }
     }
 
     if (options?.emitTimeline !== false) {
@@ -386,6 +410,35 @@ export class TaskService {
         this.applyChecklistOps(db, projectId, taskId, input.checklistOps);
       }
 
+      let removedLinkCount = 0;
+      if (input.removeLinks !== undefined && input.removeLinks.length > 0) {
+        const uniqueRemoveIds = [...new Set(input.removeLinks)];
+        for (const linkId of uniqueRemoveIds) {
+          this.entityLinkService.deleteLinkInTx(db, projectId, linkId, {
+            actorType: input.actorType,
+            actorId: input.actorId,
+            expectedEntity: { entityType: "task", entityId: taskId },
+          });
+          removedLinkCount += 1;
+        }
+      }
+
+      let addedLinkCount = 0;
+      if (input.addLinks !== undefined && input.addLinks.length > 0) {
+        for (const linkSpec of input.addLinks) {
+          this.entityLinkService.createLinkInTx(db, projectId, {
+            sourceType: "task",
+            sourceId: taskId,
+            targetType: linkSpec.targetType,
+            targetId: linkSpec.targetId,
+            relation: linkSpec.relation,
+            actorType: input.actorType,
+            actorId: input.actorId,
+          });
+          addedLinkCount += 1;
+        }
+      }
+
       this.timelineService.recordInTx(db, {
         projectId,
         category: "task",
@@ -399,6 +452,8 @@ export class TaskService {
         payload: {
           checklistOpCount: input.checklistOps?.length ?? 0,
           tagCount: updatedRow.tags.length,
+          addedLinkCount,
+          removedLinkCount,
         },
       });
 
