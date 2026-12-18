@@ -1,7 +1,11 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { encode as encodeToon } from "@toon-format/toon";
 import { z } from "zod";
-import { KanbanError, NotFoundError } from "../../shared/errors.js";
+import {
+  KanbanError,
+  NotFoundError,
+  ValidationError,
+} from "../../shared/errors.js";
 import type { KanbanServerRuntime } from "./runtime.js";
 
 export type McpOutputFormat = "toon" | "json";
@@ -89,18 +93,53 @@ export async function runToolSafely(
 export function resolveProjectId(
   runtime: KanbanServerRuntime,
   explicitProjectId?: string,
+  workspacePath?: string,
 ): string {
   if (explicitProjectId !== undefined && explicitProjectId.trim().length > 0) {
     return explicitProjectId;
   }
+
   const projects = runtime.projectService.listProjects({
     includeArchived: false,
   });
-  const first = projects[0];
-  if (first === undefined) {
+
+  if (workspacePath !== undefined && workspacePath.trim().length > 0) {
+    const matched = runtime.projectService.findProjectByWorkspacePath(
+      workspacePath,
+      { includeArchived: false },
+    );
+    if (matched !== null) {
+      return matched.id;
+    }
+    throw new NotFoundError(
+      `No active project matches workspacePath "${workspacePath}". Pass an explicit projectId or verify the project's configured workspacePath.`,
+      {
+        workspacePath,
+        availableProjects: projects.map(
+          (project) =>
+            `${project.id} (${project.name} [${project.keyPrefix}] — ${project.workspacePath ?? "no workspace"})`,
+        ),
+      },
+    );
+  }
+
+  if (projects.length === 0) {
     throw new NotFoundError(
       "No active project found. Create a project first via ui_project_create.",
     );
   }
-  return first.id;
+
+  if (projects.length === 1) {
+    return projects[0]!.id;
+  }
+
+  throw new ValidationError(
+    `Multiple active projects exist (${projects.length}). Pass projectId explicitly (or workspacePath on project_open, project_get_context, or session_start) to avoid cross-project ambiguity.`,
+    {
+      availableProjects: projects.map(
+        (project) =>
+          `${project.id} (${project.name} [${project.keyPrefix}] — ${project.workspacePath ?? "no workspace"})`,
+      ),
+    },
+  );
 }

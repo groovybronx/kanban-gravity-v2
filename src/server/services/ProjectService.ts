@@ -21,6 +21,7 @@ import { ProjectRepository } from "../storage/repositories/ProjectRepository.js"
 import { WorkflowRepository } from "../storage/repositories/WorkflowRepository.js";
 import { type TimelineService } from "./TimelineService.js";
 import { assertProjectWritable, parseInput } from "./validation.js";
+import { findExactWorkspaceMatch } from "./workspaceMatcher.js";
 
 export interface CreateProjectResult {
   readonly project: Project;
@@ -157,6 +158,16 @@ export class ProjectService {
     return this.txManager.runReadOnly((db) =>
       this.projectRepo.list(db, options),
     );
+  }
+
+  public findProjectByWorkspacePath(
+    workspacePath: string,
+    options?: {
+      readonly includeArchived?: boolean;
+    },
+  ): Project | null {
+    const projects = this.listProjects(options);
+    return findExactWorkspaceMatch(projects, workspacePath);
   }
 
   public async updateProject(

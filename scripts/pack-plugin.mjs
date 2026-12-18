@@ -21,6 +21,7 @@ const RELEASE_DIR = resolve(REPO_ROOT, "release");
 const REQUIRED_DIST_FILES = [
   "dist/kanban-mcp.mjs",
   "dist/kanban-server.mjs",
+  "dist/kanban-hook.mjs",
   "dist/ui/index.html",
 ];
 

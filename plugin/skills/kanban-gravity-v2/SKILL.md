@@ -60,8 +60,8 @@ Use the right entity for the right kind of information so the Board, Memory, and
 
 ### Phase 1: Orient & Triage Freshness (Frugal-First Rule)
 
-1. If `projectId` is unknown, call `project_list` (or `project_open` to inspect active workflow columns and exact `columnId` values — **never guess a `columnId`**).
-2. For tracked task work, call `session_start({ projectId, taskId, agentIdentity })` — **always pass `taskId`** so an `ExecutionRun` is attached to the task and checkpoints appear in _Task → History & Agent_. (If you first orient at project level with `project_get_context` or a task-less `session_start`, bind the task before editing via `session_start({ resumeSessionId, taskId, agentIdentity })`.)
+1. If the `SessionStart` hook already injected `projectId` for the active workspace, use it directly (skip `project_list`). Otherwise pass `workspacePath` to `project_open` / `project_get_context` / `session_start` (strict exact normalized match) or call `project_list` when multiple projects exist. Always inspect active workflow columns via `project_open` before moving tasks — **never guess a `columnId`**.
+2. For tracked task work, call `session_start({ projectId, taskId, agentIdentity, externalConversationId })` — **always pass `taskId`** so an `ExecutionRun` is attached to the task and checkpoints appear in _Task → History & Agent_, and pass `externalConversationId` (or rely on host `_meta`) so the `Stop` hook can correlate active runs cleanly. (If you first orient at project level with `project_get_context` or a task-less `session_start`, bind the task before editing via `session_start({ resumeSessionId, taskId, agentIdentity })`.)
 3. **Frugal Orientation Rule (`<= 2` calls on resume):** Do **not** launch a blind cascade of `task_search` + `idea_search` + `timeline_query` + `memory_query` on session start when `ContextSnapshot v2` already covers the active checkpoint, focused task, approved memory, and active tasks. Only drill down selectively when `availableCounts` or `truncated: true` shows specific missing context — and keep default `detail: "index"` before fetching single full records via `task_get` or `memory_query({ entryId })`.
 4. If acting on a prompt dispatched from the Kanban Chat UI, call `instruction_acknowledge({ projectId, instructionId, sessionId })` immediately.
 5. **Inspect the returned `ContextSnapshot v2`:**
@@ -111,3 +111,28 @@ Before concluding, pausing, or switching tasks:
 - **Do not run blind orientation cascades** — never call `task_search`, `idea_search`, `timeline_query`, and `memory_query` all at once when `session_start` / `project_get_context` already covers your context. Keep `detail: "index"` and default TOON output unless full bodies are specifically needed.
 - **Do not run tracked task work in a task-less session** — omitting `taskId` on `session_start` leaves `run = null`, so no `ExecutionRun` or run-linked checkpoints are created. Always bind `taskId` on `session_start` for tracked task work (and use `keepSessionActive: true` on `session_end` when chaining tasks). Passing `taskId` directly to `session_checkpoint` on an unbound session makes that individual checkpoint task-visible without creating an `ExecutionRun`.
 - **Do not touch Kanban tools on trivial unrelated questions** — keep project data clean and high-signal.
+
+---
+
+## 5. Scenario Playbooks
+
+### Tracked Workspace Startup (Hook-Assisted)
+
+1. Read the `SessionStart` system notice (`projectId`, board summary, latest checkpoint, pending UI instructions).
+2. If pending UI instructions are listed, call `instruction_acknowledge` immediately and inspect the target task via `task_get`.
+3. Call `session_start({ projectId, taskId, agentIdentity, externalConversationId })` to bind the run and pull `ContextSnapshot v2` (`<= 2` calls total).
+
+### Mid-Session Human UI Updates (`PreInvocation` Notice)
+
+1. When `PreInvocation` notifies you of a new UI Chat instruction, call `instruction_acknowledge` and incorporate the human's direction.
+2. When notified of a memory `approved` or `rejected` decision, query that entry (`memory_query({ entryId })`) if it affects your active work; never treat a `rejected` entry as policy.
+
+### Out-of-Scope Discovery Mid-Task
+
+1. Do **not** expand the current task's scope or clutter active Board lanes.
+2. Search existing ideas (`idea_search`), then call `idea_capture` with concise `summary` and `explorationNotes`, and return immediately to the active task.
+
+### Clean Stop & Handoff
+
+1. Save a concrete `session_checkpoint` (with `decisions`, `memoryRefs`, `nextAction`), move completed tasks to `review` via `task_move`, and call `session_end`.
+2. If the `Stop` hook fires with a handoff reminder, persist the missing `session_checkpoint` before concluding the turn.

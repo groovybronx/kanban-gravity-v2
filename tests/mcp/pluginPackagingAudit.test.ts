@@ -134,6 +134,34 @@ describe("Antigravity plugin packaging, manifest, and launcher contract", () => 
     ]);
   });
 
+  it("ships valid plugin/hooks.json wiring SessionStart, PreInvocation, and Stop to dist/kanban-hook.mjs", () => {
+    const hooksPath = join(PLUGIN_ROOT, "hooks.json");
+    expect(existsSync(hooksPath)).toBe(true);
+
+    const parsed = JSON.parse(readFileSync(hooksPath, "utf8")) as Record<
+      string,
+      Record<
+        string,
+        ReadonlyArray<{
+          readonly type?: string;
+          readonly command?: string;
+          readonly timeout?: number;
+        }>
+      >
+    >;
+    const bridge = parsed["kanban-gravity-bridge"];
+    expect(bridge).toBeDefined();
+
+    for (const eventName of ["SessionStart", "PreInvocation", "Stop"]) {
+      const handlers = bridge?.[eventName];
+      expect(Array.isArray(handlers)).toBe(true);
+      expect(handlers).toHaveLength(1);
+      expect(handlers?.[0]?.type).toBe("command");
+      expect(handlers?.[0]?.command).toBe("node ./dist/kanban-hook.mjs");
+      expect(handlers?.[0]?.timeout).toBeLessThanOrEqual(10);
+    }
+  });
+
   it("ships concise V2 runtime rules and progressive-disclosure skill files inside plugin/", () => {
     const rulesPath = join(PLUGIN_ROOT, "rules", "AGENTS.md");
     const skillPath = join(

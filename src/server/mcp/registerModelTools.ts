@@ -24,6 +24,7 @@ import {
   WorkflowRoleSchema,
 } from "../../shared/schemas/index.js";
 import type { KanbanServerRuntime } from "./runtime.js";
+import { findExactWorkspaceMatch } from "../services/workspaceMatcher.js";
 import {
   buildFlatContextSnapshotV2,
   projectFlatMemoryEntryItem,
@@ -121,9 +122,14 @@ function resolveAuditActor(
   return { actorType: "agent", actorId: agentIdFromExtra(extra) };
 }
 
+export interface RegisterModelToolsOptions {
+  readonly resolveHostWorkspacePaths?: () => Promise<ReadonlyArray<string>>;
+}
+
 export function registerModelTools(
   server: McpServer,
   runtime: KanbanServerRuntime,
+  options?: RegisterModelToolsOptions,
 ): void {
   // =========================================================================
   // Namespace: project_* (3)
@@ -137,6 +143,7 @@ export function registerModelTools(
         "Open or focus the Kanban Gravity UI and return a lightweight project overview.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         format: McpOutputFormatSchema,
       }),
       _meta: {
@@ -162,7 +169,11 @@ export function registerModelTools(
           const projects = runtime.projectService.listProjects({
             includeArchived: false,
           });
-          if (projects.length === 0 && args.projectId === undefined) {
+          if (
+            projects.length === 0 &&
+            args.projectId === undefined &&
+            args.workspacePath === undefined
+          ) {
             return {
               project: null,
               columns: [],
@@ -179,7 +190,11 @@ export function registerModelTools(
               },
             };
           }
-          const projectId = resolveProjectId(runtime, args.projectId);
+          const projectId = resolveProjectId(
+            runtime,
+            args.projectId,
+            args.workspacePath,
+          );
           const project = runtime.projectService.getProject(projectId);
           const columns = runtime.workflowService.listColumns(projectId);
           const tasks = runtime.taskService.listTasks(projectId, {});
@@ -235,19 +250,42 @@ export function registerModelTools(
       description: "List Kanban Gravity projects with summary metadata.",
       inputSchema: z.object({
         includeArchived: z.boolean().optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
     },
     (args) =>
       runToolSafely(
-        () => {
+        async () => {
           const projects = runtime.projectService.listProjects({
             includeArchived: args.includeArchived,
           });
+          let matchedProject =
+            args.workspacePath !== undefined
+              ? runtime.projectService.findProjectByWorkspacePath(
+                  args.workspacePath,
+                  { includeArchived: args.includeArchived },
+                )
+              : null;
+          if (
+            args.workspacePath === undefined &&
+            options?.resolveHostWorkspacePaths !== undefined
+          ) {
+            const hostPaths = await options.resolveHostWorkspacePaths();
+            if (hostPaths.length > 0) {
+              matchedProject = findExactWorkspaceMatch(projects, hostPaths);
+            }
+          }
           return {
             activeProjectId:
-              projects.find((p) => p.archivedAt === null)?.id ?? null,
+              matchedProject?.id ??
+              (projects.filter((p) => p.archivedAt === null).length === 1
+                ? projects.find((p) => p.archivedAt === null)?.id ?? null
+                : null),
+            ...(args.workspacePath !== undefined || matchedProject !== null
+              ? { matchedProjectId: matchedProject?.id ?? null }
+              : {}),
             projects,
           };
         },
@@ -263,6 +301,7 @@ export function registerModelTools(
         "Assemble bounded, traceable project/task context (flat ContextSnapshot v2 <= 8 KB inline) and persist a ContextSnapshot.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         taskId: z.string().min(1).optional(),
         sessionId: z.string().min(1).optional(),
         runId: z.string().min(1).optional(),
@@ -276,7 +315,11 @@ export function registerModelTools(
       const format = resolveFormat(args.format);
       return runToolSafely(
         async () => {
-          const projectId = resolveProjectId(runtime, args.projectId);
+          const projectId = resolveProjectId(
+            runtime,
+            args.projectId,
+            args.workspacePath,
+          );
           const assembled = await runtime.contextAssembler.assembleContext(
             projectId,
             {
@@ -1406,6 +1449,7 @@ export function registerModelTools(
         "Start or resume an AgentSession and ExecutionRun, validate checkpoint freshness, and assemble flat ContextSnapshot v2 (<= 8 KB inline).",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         taskId: z.string().min(1).optional(),
         resumeSessionId: z.string().min(1).optional(),
         agentIdentity: z.string().trim().min(1).max(160),
@@ -1421,7 +1465,11 @@ export function registerModelTools(
       const format = resolveFormat(args.format);
       return runToolSafely(
         async () => {
-          const projectId = resolveProjectId(runtime, args.projectId);
+          const projectId = resolveProjectId(
+            runtime,
+            args.projectId,
+            args.workspacePath,
+          );
           const hostConvId =
             typeof extra._meta?.["antigravity.google/conversation_id"] ===
             "string"
