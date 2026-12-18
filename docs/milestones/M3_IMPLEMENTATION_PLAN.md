@@ -77,7 +77,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ### Phase 1 — Domain model, schemas, and migrations
 
-**Scope**
+#### Scope
 
 - Define Zod schemas and typed domain models for `AgentSession`, `ExecutionRun`, `SessionCheckpoint`, `ContextSnapshot`, and `ContextRetrievalEvent`.
 - Define lifecycle enums, ownership fields, timestamps, lease/heartbeat fields, checkpoint freshness, staleness reasons, and attribution confidence.
@@ -85,7 +85,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - Add repositories with explicit transaction boundaries; do not put policy decisions in repositories.
 - Add migration rollback/failure tests using the existing storage test conventions.
 
-**Candidate code locations**
+#### Candidate code locations
 
 - `src/shared/schemas/session.ts` (or the established shared-schema convention)
 - `src/server/storage/migrations/0003_m3_session_continuity.ts`
@@ -94,7 +94,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - `src/server/storage/repositories/SessionCheckpointRepository.ts`
 - `src/server/storage/repositories/ContextSnapshotRepository.ts`
 
-**Exit criteria**
+#### Exit criteria
 
 - Fresh database migration and upgrade from the latest M2 schema both pass.
 - Foreign-key, uniqueness, invalid-state, and transaction rollback tests pass.
@@ -102,7 +102,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ### Phase 2 — Session lifecycle and continuity
 
-**Scope**
+#### Scope
 
 - Implement `SessionService` operations for session start, checkpoint, and end.
 - Create a durable checkpoint at pause, blocked, awaiting-review, and failed boundaries; allow explicit checkpoints at meaningful milestones.
@@ -112,14 +112,14 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - Treat failed runs as terminal; retries create a new run linked by `parentRunId` and inherit the latest valid checkpoint/failure summary.
 - Emit Timeline events for meaningful lifecycle transitions.
 
-**Safety invariants**
+#### Safety invariants
 
 - Lease expiry alone must never interrupt a process.
 - A stale owner/fencing token must not mutate a run after ownership has moved.
 - Ambiguous process identity must fail closed and surface an operational diagnostic, not guess.
 - Checkpoint writes and corresponding lifecycle transitions must be atomic.
 
-**Exit criteria**
+#### Exit criteria
 
 - Pause/restart/resume, blocked resume, failed retry, stale-owner rejection, and concurrent sibling-process tests pass.
 - No double ownership or lost committed checkpoint is observed under the supported concurrency model.
@@ -127,7 +127,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ### Phase 3 — Context transparency
 
-**Scope**
+#### Scope
 
 - Implement a deterministic `ContextAssembler` for `session_start` and `project_get_context`.
 - Assemble ranked candidates from project instructions, tasks, memory, checkpoints, and other approved context sources.
@@ -137,7 +137,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - Record agent-declared memory references as `agent_reported_reference`; never label those as system-observed use.
 - Provide scoped query/read paths for inspecting snapshots and retrieval events without exposing private host transcripts or chain-of-thought.
 
-**Exit criteria**
+#### Exit criteria
 
 - Snapshot contents exactly match the serialized context bundle.
 - Available, Provided, Retrieved, and Agent-Reported Referenced states remain distinct in storage and API responses.
@@ -147,7 +147,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ### Phase 4 — Freshness and safe restoration
 
-**Scope**
+#### Scope
 
 - On resume, validate checkpoint freshness against:
   - Git HEAD and declared stale paths (existence and modification metadata);
@@ -158,7 +158,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - Implement a read-only `GitService` for branch, HEAD, and path metadata.
 - Keep filesystem inspection bounded to the configured workspace and reject path traversal/out-of-workspace paths.
 
-**Exit criteria**
+#### Exit criteria
 
 - Each drift source independently marks a checkpoint stale with the correct reason.
 - A fresh checkpoint remains resumable.
@@ -167,7 +167,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ### Phase 5 — Authorization and supervision
 
-**Scope**
+#### Scope
 
 - Implement `AuthorizationService` as a server-side policy boundary used by services before state mutation.
 - Define explicit actor, operation, resource, and decision inputs; do not trust agent-supplied `actorType`, role, permission, or channel claims.
@@ -181,7 +181,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - Apply the approved POD-08 supervision profile. If POD-08 remains pending, keep the default profile explicitly unresolved rather than silently choosing one.
 - Record authorization denials and privileged approvals in an auditable event trail without leaking credentials.
 
-**Exit criteria**
+#### Exit criteria
 
 - Direct service calls and MCP calls are both covered by authorization tests.
 - Forged actor metadata, replayed requests, missing credentials, wrong origin, expired credentials, and unauthorized operations are rejected.
@@ -190,7 +190,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ### Phase 6 — Integration, resilience, and release
 
-**Scope**
+#### Scope
 
 - Integrate session, context, memory, task, timeline, authorization, GitService, and existing actionRunner boundaries.
 - Harden actionRunner invocation so command execution cannot be reached through model-accessible paths; preserve existing environment allowlist, timeout, process-group termination, and output caps, and test any changed behavior.
@@ -199,7 +199,7 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 - Keep timing-sensitive benchmarks separate from required PR checks unless stable thresholds and environments are agreed.
 - Update roadmap, architecture decisions, implementation walkthrough, and known limitations.
 
-**Exit criteria**
+#### Exit criteria
 
 - Acceptance criteria #8, #9, #11, and #12 have explicit test-to-requirement traceability.
 - Required CI is green on the final M3 head commit.
@@ -209,19 +209,19 @@ Approval of POD-12 Option A does not lift the pruning hold: implement no destruc
 
 ## 5. Test matrix
 
-| Area                 | Required scenarios                                                                                                                                    |
+| Area | Required scenarios |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Migration/storage    | Fresh install, M2 upgrade, FK constraints, rollback, corruption/failure path                                                                          |
-| Session lifecycle    | Start, checkpoint, pause, blocked, awaiting review, end, failed                                                                                       |
-| Ownership            | Heartbeat, lease expiry, fencing, stale owner, two live sibling processes, same-millisecond renewal vs. recovery ordering (monotonic `heartbeat_seq`) |
-| Process identity     | PID reuse with changed process-start identity (TU-2 D5), unavailable identity fail-closed                                                             |
-| Recovery             | Process restart, confirmed dead owner, live owner protection, retry parent linkage                                                                    |
-| Checkpoint freshness | Git HEAD/path drift, task drift, memory revision drift, fresh checkpoint                                                                              |
-| Context              | Exact provided payload, token budget, truncation, retrieval event, agent-reported reference                                                           |
-| Authorization        | Direct service bypass attempts, forged actor, model approval denial, done/delete/shell denial                                                         |
-| Human channel        | Host isolation/confirmation or IPC authentication, origin, replay, expiry, missing secret                                                             |
-| Git/action runner    | Read-only Git behavior, workspace path confinement, shell invocation policy                                                                           |
-| Integration          | Agent handover, interruption and resume, audit inspection, timeline consistency                                                                       |
+| Migration/storage | Fresh install, M2 upgrade, FK constraints, rollback, corruption/failure path |
+| Session lifecycle | Start, checkpoint, pause, blocked, awaiting review, end, failed |
+| Ownership | Heartbeat, lease expiry, fencing, stale owner, two live sibling processes, same-millisecond renewal vs. recovery ordering (monotonic `heartbeat_seq`) |
+| Process identity | PID reuse with changed process-start identity (TU-2 D5), unavailable identity fail-closed |
+| Recovery | Process restart, confirmed dead owner, live owner protection, retry parent linkage |
+| Checkpoint freshness | Git HEAD/path drift, task drift, memory revision drift, fresh checkpoint |
+| Context | Exact provided payload, token budget, truncation, retrieval event, agent-reported reference |
+| Authorization | Direct service bypass attempts, forged actor, model approval denial, done/delete/shell denial |
+| Human channel | Host isolation/confirmation or IPC authentication, origin, replay, expiry, missing secret |
+| Git/action runner | Read-only Git behavior, workspace path confinement, shell invocation policy |
+| Integration | Agent handover, interruption and resume, audit inspection, timeline consistency |
 
 ## 6. Suggested delivery order and PR strategy
 
@@ -254,10 +254,10 @@ M3 is complete only when all of the following are true:
 
 ## 8. Open risks
 
-| Risk                                                              | Required response                                                                                                                                     |
+| Risk | Required response |
 | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Antigravity does not provide a trustworthy human identity channel | Keep sensitive operations blocked; do not weaken the trust model                                                                                      |
-| Process identity cannot be established on a platform              | Fail closed for automatic interruption/recovery on that platform; document limitation                                                                 |
-| Token estimator differs from host tokenizer                       | State estimator contract and test conservatively; do not claim exact host token counts                                                                |
-| Context snapshots grow without a retention decision               | Preserve data; defer destructive pruning until `TU-4` validates thresholds and the PO selects them (POD-12 Option A approval alone is not sufficient) |
-| Existing roadmap/ADR status is inconsistent                       | Reconcile documents before marking milestone status complete                                                                                          |
+| Antigravity does not provide a trustworthy human identity channel | Keep sensitive operations blocked; do not weaken the trust model |
+| Process identity cannot be established on a platform | Fail closed for automatic interruption/recovery on that platform; document limitation |
+| Token estimator differs from host tokenizer | State estimator contract and test conservatively; do not claim exact host token counts |
+| Context snapshots grow without a retention decision | Preserve data; defer destructive pruning until `TU-4` validates thresholds and the PO selects them (POD-12 Option A approval alone is not sufficient) |
+| Existing roadmap/ADR status is inconsistent | Reconcile documents before marking milestone status complete |

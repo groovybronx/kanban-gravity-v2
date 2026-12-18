@@ -35,29 +35,29 @@ Ces fichiers constituent notre **corpus local de référence fourni par le Produ
 
 ### 2.2 Documentation officielle Antigravity live
 
-- MCP — documentation générale : https://antigravity.google/docs/mcp/
-- MCP — Antigravity IDE : https://antigravity.google/docs/ide/mcp
-- Getting Started : https://antigravity.google/docs/getting-started/
-- SDK API reference : https://antigravity.google/docs/sdk/reference/
-- SDK sessions and context : https://antigravity.google/docs/sdk/sessions/
-- SDK quickstart : https://antigravity.google/docs/sdk/quickstart/
+- MCP — documentation générale : <https://antigravity.google/docs/mcp/>
+- MCP — Antigravity IDE : <https://antigravity.google/docs/ide/mcp>
+- Getting Started : <https://antigravity.google/docs/getting-started/>
+- SDK API reference : <https://antigravity.google/docs/sdk/reference/>
+- SDK sessions and context : <https://antigravity.google/docs/sdk/sessions/>
+- SDK quickstart : <https://antigravity.google/docs/sdk/quickstart/>
 
 La documentation live distingue explicitement les surfaces Antigravity et décrit les options de configuration propres à chacune.
 
 ### 2.3 Dépôt public Google
 
-- Dépôt : https://github.com/google-antigravity/antigravity-sdk-python
+- Dépôt : <https://github.com/google-antigravity/antigravity-sdk-python>
 - Fichier `google/antigravity/agent.py` consulté au commit `97c5c53d0741c601ea8c2401497cad3b5ee8dc98` :
-  https://github.com/google-antigravity/antigravity-sdk-python/blob/97c5c53d0741c601ea8c2401497cad3b5ee8dc98/google/antigravity/agent.py
-- Architecture SDK : https://github.com/google-antigravity/antigravity-sdk-python/blob/main/skills/google-antigravity-sdk/references/architecture.md
-- Intégration MCP SDK : https://github.com/google-antigravity/antigravity-sdk-python/blob/main/skills/google-antigravity-sdk/references/mcp_integration.md
-- API Conversation : https://github.com/google-antigravity/antigravity-sdk-python/blob/main/google/antigravity/conversation/conversation.py
+  <https://github.com/google-antigravity/antigravity-sdk-python/blob/97c5c53d0741c601ea8c2401497cad3b5ee8dc98/google/antigravity/agent.py>
+- Architecture SDK : <https://github.com/google-antigravity/antigravity-sdk-python/blob/main/skills/google-antigravity-sdk/references/architecture.md>
+- Intégration MCP SDK : <https://github.com/google-antigravity/antigravity-sdk-python/blob/main/skills/google-antigravity-sdk/references/mcp_integration.md>
+- API Conversation : <https://github.com/google-antigravity/antigravity-sdk-python/blob/main/google/antigravity/conversation/conversation.py>
 
 **Limite de portée :** ce dépôt public est celui du Python SDK. Il n'est pas le code source de l'application Antigravity IDE ni de son Language Server. Il documente le comportement du SDK, pas le partage multi-fenêtres de l'IDE.
 
 ### 2.4 Spécification MCP
 
-- Spécification : https://modelcontextprotocol.io/specification
+- Spécification : <https://modelcontextprotocol.io/specification>
 - Les règles de protocole (`initialize`, `clientInfo`, capacités `roots`, `roots/list`, transport `stdio`) définissent ce qu'un client MCP peut envoyer, pas les valeurs ni les choix d'implémentation propres à Antigravity.
 
 ---
@@ -123,6 +123,7 @@ Les tests visent **Antigravity IDE uniquement**, avec un serveur MCP de diagnost
 **Question :** deux fenêtres Antigravity IDE utilisant le même serveur MCP configuré lancent-elles un processus serveur partagé ou des processus distincts ?
 
 **Procédure minimale :**
+
 1. Démarrer une fenêtre IDE avec le serveur MCP de diagnostic et relever le processus serveur (PID, PPID, commande, heure de démarrage).
 2. Ouvrir une seconde fenêtre IDE avec le même workspace et la même configuration.
 3. Relever à nouveau les processus, leurs parents et les connexions/canaux observables.
@@ -135,6 +136,7 @@ Les tests visent **Antigravity IDE uniquement**, avec un serveur MCP de diagnost
 **Question :** quelles informations Antigravity IDE transmet-il réellement au serveur ?
 
 **Procédure minimale :**
+
 1. Journaliser la requête `initialize` reçue par le serveur de diagnostic.
 2. Conserver `clientInfo` et les capacités annoncées, en particulier `roots`.
 3. Observer séparément si le client envoie ensuite `roots/list` et quelles racines sont retournées.
@@ -147,6 +149,7 @@ Les tests visent **Antigravity IDE uniquement**, avec un serveur MCP de diagnost
 **Question :** que devient le serveur MCP lorsqu'une seule fenêtre IDE est fermée alors qu'une seconde reste ouverte ?
 
 **Procédure minimale :**
+
 1. Avec les deux fenêtres ouvertes et fonctionnelles, fermer proprement une seule fenêtre.
 2. Observer séparément EOF sur stdin, signal reçu, code de sortie, PID encore vivant et évolution de l'arbre de processus.
 3. Depuis la fenêtre sœur, appeler de nouveau l'outil de diagnostic.

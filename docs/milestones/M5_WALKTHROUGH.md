@@ -34,23 +34,23 @@
 
 ## 2. Verification Results (`2026-12-15`)
 
-| Check      | Command                | Result                                           |
+| Check | Command | Result |
 | :--------- | :--------------------- | :----------------------------------------------- |
-| ESLint     | `npm run lint`         | **Passed** (`0` errors)                          |
-| Prettier   | `npm run format:check` | **Passed**                                       |
-| TypeScript | `npm run typecheck`    | **Passed** (`0` errors)                          |
-| Build      | `npm run build`        | **Passed** (`dist/kanban-mcp.mjs` self-contained)|
-| Test Suite | `npm test`             | **Passed** (`18/18` test files, `109/109` tests) |
+| ESLint | `npm run lint` | **Passed** (`0` errors) |
+| Prettier | `npm run format:check` | **Passed** |
+| TypeScript | `npm run typecheck` | **Passed** (`0` errors) |
+| Build | `npm run build` | **Passed** (`dist/kanban-mcp.mjs` self-contained) |
+| Test Suite | `npm test` | **Passed** (`18/18` test files, `109/109` tests) |
 
 ### Acceptance Criteria Traceability (`#1`, `#11`, `POD-09`, `POD-11`, `ADR-12`)
 
-| Criterion / Decision | Verification Evidence                                                                                                              |
+| Criterion / Decision | Verification Evidence |
 | :------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
-| **Acceptance `#1`**  | `tests/mcp/mcpServerAcceptance.test.ts` — concurrent `task_update` (checklist toggle + tag append) and stage authority over MCP    |
-| **Acceptance `#11`** | `tests/mcp/mcpServerAcceptance.test.ts` — `task_move(done)` & approved memory mutation guards over `InMemoryTransport`             |
-| **`POD-09` Option A**| 12 `ui_*` tools strictly `_meta.ui.visibility: ["app"]`; `AuthorizationService` unconditionally enforces server-side boundaries    |
-| **`POD-11` Clean**   | Exact 37 tools verified; zero V1 `kanban_*` aliases registered                                                                     |
-| **`ADR-12` Bundle**  | `dist/kanban-mcp.mjs` boots over real `StdioClientTransport` (`initialize` + 37 `tools/list` + `ui://kanban/app.html`)            |
+| **Acceptance `#1`** | `tests/mcp/mcpServerAcceptance.test.ts` — concurrent `task_update` (checklist toggle + tag append) and stage authority over MCP |
+| **Acceptance `#11`** | `tests/mcp/mcpServerAcceptance.test.ts` — `task_move(done)` & approved memory mutation guards over `InMemoryTransport` |
+| **`POD-09` Option A** | 12 `ui_*` tools strictly `_meta.ui.visibility: ["app"]`; `AuthorizationService` unconditionally enforces server-side boundaries |
+| **`POD-11` Clean** | Exact 37 tools verified; zero V1 `kanban_*` aliases registered |
+| **`ADR-12` Bundle** | `dist/kanban-mcp.mjs` boots over real `StdioClientTransport` (`initialize` + 37 `tools/list` + `ui://kanban/app.html`) |
 
 ---
 
