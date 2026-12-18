@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.ui.json --noEmit",
     "build:ui": "vite build",
-    "build:server": "tsc -p tsconfig.build.json && esbuild src/server/mcp/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-server.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && esbuild src/server/mcp/launcher.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-mcp.mjs",
+    "build:server": "tsc -p tsconfig.build.json && esbuild src/server/mcp/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-server.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" && esbuild src/server/mcp/launcher.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-mcp.mjs && esbuild src/server/hooks/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/dist/kanban-hook.mjs",
     "build": "npm run build:ui && npm run build:server",
     "validate:plugin": "agy plugin validate --strict ./plugin",
     "install:plugin": "node scripts/install-plugin.mjs",

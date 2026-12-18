@@ -137,6 +137,7 @@ export function registerModelTools(
         "Open or focus the Kanban Gravity UI and return a lightweight project overview.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         format: McpOutputFormatSchema,
       }),
       _meta: {
@@ -162,7 +163,11 @@ export function registerModelTools(
           const projects = runtime.projectService.listProjects({
             includeArchived: false,
           });
-          if (projects.length === 0 && args.projectId === undefined) {
+          if (
+            projects.length === 0 &&
+            args.projectId === undefined &&
+            args.workspacePath === undefined
+          ) {
             return {
               project: null,
               columns: [],
@@ -179,7 +184,11 @@ export function registerModelTools(
               },
             };
           }
-          const projectId = resolveProjectId(runtime, args.projectId);
+          const projectId = resolveProjectId(
+            runtime,
+            args.projectId,
+            args.workspacePath,
+          );
           const project = runtime.projectService.getProject(projectId);
           const columns = runtime.workflowService.listColumns(projectId);
           const tasks = runtime.taskService.listTasks(projectId, {});
@@ -235,6 +244,7 @@ export function registerModelTools(
       description: "List Kanban Gravity projects with summary metadata.",
       inputSchema: z.object({
         includeArchived: z.boolean().optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         format: McpOutputFormatSchema,
       }),
       _meta: MODEL_AND_APP_VISIBILITY,
@@ -245,9 +255,21 @@ export function registerModelTools(
           const projects = runtime.projectService.listProjects({
             includeArchived: args.includeArchived,
           });
+          const matchedProject =
+            args.workspacePath !== undefined
+              ? runtime.projectService.findProjectByWorkspacePath(
+                  args.workspacePath,
+                  { includeArchived: args.includeArchived },
+                )
+              : null;
           return {
             activeProjectId:
-              projects.find((p) => p.archivedAt === null)?.id ?? null,
+              matchedProject?.id ??
+              projects.find((p) => p.archivedAt === null)?.id ??
+              null,
+            ...(args.workspacePath !== undefined
+              ? { matchedProjectId: matchedProject?.id ?? null }
+              : {}),
             projects,
           };
         },
@@ -263,6 +285,7 @@ export function registerModelTools(
         "Assemble bounded, traceable project/task context (flat ContextSnapshot v2 <= 8 KB inline) and persist a ContextSnapshot.",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         taskId: z.string().min(1).optional(),
         sessionId: z.string().min(1).optional(),
         runId: z.string().min(1).optional(),
@@ -276,7 +299,11 @@ export function registerModelTools(
       const format = resolveFormat(args.format);
       return runToolSafely(
         async () => {
-          const projectId = resolveProjectId(runtime, args.projectId);
+          const projectId = resolveProjectId(
+            runtime,
+            args.projectId,
+            args.workspacePath,
+          );
           const assembled = await runtime.contextAssembler.assembleContext(
             projectId,
             {
@@ -1406,6 +1433,7 @@ export function registerModelTools(
         "Start or resume an AgentSession and ExecutionRun, validate checkpoint freshness, and assemble flat ContextSnapshot v2 (<= 8 KB inline).",
       inputSchema: z.object({
         projectId: z.string().min(1).optional(),
+        workspacePath: z.string().trim().min(1).optional(),
         taskId: z.string().min(1).optional(),
         resumeSessionId: z.string().min(1).optional(),
         agentIdentity: z.string().trim().min(1).max(160),
@@ -1421,7 +1449,11 @@ export function registerModelTools(
       const format = resolveFormat(args.format);
       return runToolSafely(
         async () => {
-          const projectId = resolveProjectId(runtime, args.projectId);
+          const projectId = resolveProjectId(
+            runtime,
+            args.projectId,
+            args.workspacePath,
+          );
           const hostConvId =
             typeof extra._meta?.["antigravity.google/conversation_id"] ===
             "string"
