@@ -62,6 +62,9 @@ function main(): void {
 
   const dataDir = resolveDataDir(process.argv.slice(2));
   if (dataDir === null) {
+    process.stderr.write(
+      "[Kanban Gravity V2] Hook skipped: no data dir. Set PLUGIN_DATA, KANBAN_GRAVITY_DATA_DIR, or pass --data_dir.\n",
+    );
     process.stdout.write("{}\n");
     return;
   }
