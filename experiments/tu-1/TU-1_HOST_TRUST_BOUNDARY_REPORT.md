@@ -13,7 +13,7 @@
 
 ## 1. Evidence Classification Rule
 
-Per Gate **G0-A** in [M3_IMPLEMENTATION_PLAN.md](../../docs/milestones/M3_IMPLEMENTATION_PLAN.md), every host capability is explicitly labeled as one of:
+Per Gate **G0-A** in [M3_IMPLEMENTATION_PLAN.md](../../docs/history/V2.0_BASELINE.md), every host capability is explicitly labeled as one of:
 
 - **Confirmed by official documentation**
 - **Confirmed experimentally**

@@ -12,7 +12,7 @@
 
 ## 1. Purpose & Gate G0-C Exit Criteria
 
-Milestone 1 deferred **`TU-2` `D5`** (OS PID reuse with differing process-start identity) to Milestone 3 (`PARTIAL_UNTESTED_D5`). Gate **G0-C** in [M3_IMPLEMENTATION_PLAN.md](../../docs/milestones/M3_IMPLEMENTATION_PLAN.md) requires:
+Milestone 1 deferred **`TU-2` `D5`** (OS PID reuse with differing process-start identity) to Milestone 3 (`PARTIAL_UNTESTED_D5`). Gate **G0-C** in [M3_IMPLEMENTATION_PLAN.md](../../docs/history/V2.0_BASELINE.md) requires:
 
 1. A process-liveness mechanism stronger than PID alone (PID + OS process-start identity).
 2. Fail-closed behavior whenever OS process-start identity cannot be established (never declaring a live owner dead solely from lease expiry or missing identity).

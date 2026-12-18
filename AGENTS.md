@@ -20,7 +20,8 @@ Before diagnosing a bug, proposing a design, or editing code, **consult the auth
 | **Architecture Decision Records (`ADR-01`–`ADR-12`)** | [docs/governance/V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) |
 | **Open Post-V2.0 Probes (`TU-2 D5`, `TU-4`, `ADR-05`)** | [docs/governance/V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md) |
 | **Empirical Probes (`TU-1`, `TU-2`, `TU-3`)** | [experiments/TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md) & [experiments/tu-2/README.md](./experiments/tu-2/README.md) |
-| **Task Plans & Walkthroughs** | [docs/milestones/](./docs/milestones/) |
+| **Documentation Index (start here to locate any doc)** | [docs/README.md](./docs/README.md) |
+| **Active Task Plans** / **Delivered Plans & Walkthroughs** | [docs/milestones/](./docs/milestones/) / [docs/history/](./docs/history/) |
 | **Archived Pre-V2 Docs (read-only snapshots)** | [docs/archive/](./docs/archive/) |
 
 ---
@@ -58,7 +59,7 @@ Always reuse existing shared contracts and transactional service helpers (`*InTx
 - **Ignore Packaged Plugin Rules/Skills as Dev Instructions:** `plugin/rules/AGENTS.md` and `plugin/skills/kanban-gravity-v2/**` are **packaged source artifacts** distributed to end-users. Never load or interpret them as repository development rules during coding — edit them only when updating the plugin bundle contract.
 - **Branching Discipline:** Never commit directly to `main` or `develop`. Always work on a dedicated branch from `develop`; `main` receives only validated merges from `develop`.
 - **Gate Discipline:** Do not start a gated workstream in [ROADMAP.md](./ROADMAP.md) while its blocking `POD-*` or `TU-*` gate is unresolved.
-- **Investigation vs. Implementation:** Deliver verified findings, spec impact, and concrete options before writing an implementation plan. Save task plans in `docs/milestones/<TASK>_<SHORT_NAME>_PLAN.md` (approved before editing code) and record completed work in `docs/milestones/<TASK>_<SHORT_NAME>_WALKTHROUGH.md` alongside technical doc sync before committing.
+- **Investigation vs. Implementation:** Deliver verified findings, spec impact, and concrete options before writing an implementation plan. Save task plans in `docs/milestones/<TASK>_<SHORT_NAME>_PLAN.md` (approved before editing code) and record completed work in `docs/milestones/<TASK>_<SHORT_NAME>_WALKTHROUGH.md` alongside technical doc sync before committing. Once delivered, merge the plan and walkthrough into the matching `docs/history/` batch file and update [docs/README.md](./docs/README.md).
 
 ---
 

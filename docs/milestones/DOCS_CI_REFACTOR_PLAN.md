@@ -27,6 +27,8 @@ Reduce redundant checks in local/agent loops by moving them to GitHub Actions, a
 
 ## Workstream B — Docs (PR 2)
 
+> **Status:** Workstream A merged (PR #47). Deviations in B: originals are removed (recoverable from git history) instead of duplicated under `docs/archive/milestones/`; `experiments/` stays at the repo root (harnesses and ESLint/Vitest configs reference its paths), indexed from `docs/README.md`; KBG-33–35 are merged into history since delivered. Steps 5–6 (ROADMAP header slimming, single source for MCP tool counts) are deferred to a follow-up.
+
 1. Create `docs/README.md` as the single index (where to find what, by question type).
 2. Create `docs/history/` with merged batches: `V2.0_BASELINE.md` (M1–M3, M5, M6, packaging, cognitive guide), `V2.0.1_HARDENING.md` (Lots 1–3), `KBG-33-35_AGENT_BRIDGE.md`, `PR45_QODO_REMEDIATION.md`. Content preserved under headings.
 3. Move originals to `docs/archive/milestones/` via `git mv`.
