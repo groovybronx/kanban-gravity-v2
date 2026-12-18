@@ -83,15 +83,10 @@ A task is **independent of a Pull Request**: PRs happen only _after_ user valida
 
 ### Phase 4 — Pull Request (Only After User Validation)
 
-- Never commit directly to `main` or `develop`. Work on a dedicated branch from `develop`; open a PR to `develop` only after the user validates the completed task(s). `main` receives only validated merges from `develop`.
+- Never commit directly to `main` or `develop`. Work on a dedicated branch from `develop`. `main` receives only validated merges from `develop`.
 - **Gate Discipline:** Do not start a gated workstream in [ROADMAP.md](./ROADMAP.md) while its blocking `POD-*` or `TU-*` gate is unresolved.
-- **Pre-PR Gate:** Run `npm test`, `npm run build`, and `npm run validate:plugin` (when `plugin/` changed) before opening the PR.
-
----
 
 ## 5. Scripts Reference (Technical Hygiene)
-
-`.agents/hooks/auto-format.mjs` auto-formats on every `edit_file` / `write_file` (do not run Prettier manually unless edited outside those tools).
 
 | Script | Role |
 | :------------------------ | :----------------------------------------------------------------------------- |
