@@ -107,4 +107,6 @@ npm test                 # Full Vitest suite (unit, service, MCP InMemoryTranspo
 | [AGENTS.md](./AGENTS.md) | Repository operating manual, architecture map, and unified task lifecycle |
 | [docs/specs/](./docs/specs/) | Technical specifications (`V2_DOMAIN_MODEL.md`, `V2_MEMORY_SPEC.md`, `V2_TARGET_ARCHITECTURE.md`) |
 | [docs/governance/](./docs/governance/) | Living governance registers (`POD-01`–`POD-13`, `ADR-01`–`ADR-12`, `V2_OPEN_QUESTIONS.md`) |
-| [docs/milestones/](./docs/milestones/) | Approved task/milestone implementation plans and walkthroughs |
+| [docs/README.md](./docs/README.md) | Documentation index (find the right doc by question type) |
+| [docs/history/](./docs/history/) | Delivered milestone plans and walkthroughs, merged per batch |
+| [docs/milestones/](./docs/milestones/) | Active (not yet delivered) task plans |
