@@ -1,0 +1,50 @@
+name: Release Gate
+
+# Heavy, release-only checks. Never runs per PR or per commit.
+on:
+  push:
+    tags: ["v*.*.0"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build, Plugin Validation, Package & Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Full tests
+        run: npm test
+
+      # Requires the `agy` CLI on the runner. If unavailable, this step fails loudly
+      # and plugin validation must be run locally before tagging (see AGENTS.md).
+      - name: Validate plugin (strict)
+        run: npm run validate:plugin
+
+      - name: Package plugin
+        run: npm run pack:plugin
+
+      - name: FTS5 memory latency benchmark
+        run: npm run benchmark:memory
