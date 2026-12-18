@@ -314,7 +314,8 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       },
       { dbPath },
     );
-    const sameTaskMsg = sameTaskOut.injectSteps?.[0]?.systemMessage.systemMessage ?? "";
+    const sameTaskMsg =
+      sameTaskOut.injectSteps?.[0]?.systemMessage.systemMessage ?? "";
     expect(sameTaskMsg).toContain("Please prioritize hook tests");
     expect(sameTaskMsg).toContain("Run validation");
   });
@@ -598,7 +599,11 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       });
     };
 
-    await createApprovedMemory(projectA.id, "Approved after session start", "cursor-a-topic");
+    await createApprovedMemory(
+      projectA.id,
+      "Approved after session start",
+      "cursor-a-topic",
+    );
     const firstUpdate = handlePreInvocationHook(
       {
         hookEventName: "PreInvocation",
@@ -613,7 +618,11 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       "Approved after session start",
     );
 
-    await createApprovedMemory(projectB.id, "Review after workspace switch", "cursor-b-topic");
+    await createApprovedMemory(
+      projectB.id,
+      "Review after workspace switch",
+      "cursor-b-topic",
+    );
     const switchedUpdate = handlePreInvocationHook(
       {
         hookEventName: "PreInvocation",
@@ -624,9 +633,9 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       },
       { dbPath },
     );
-    expect(switchedUpdate.injectSteps?.[0]?.systemMessage.systemMessage).toContain(
-      "Review after workspace switch",
-    );
+    expect(
+      switchedUpdate.injectSteps?.[0]?.systemMessage.systemMessage,
+    ).toContain("Review after workspace switch");
   });
 
   it("auto-detects active workspace from MCP roots/list and cwd without trusting shared hook hints", async () => {

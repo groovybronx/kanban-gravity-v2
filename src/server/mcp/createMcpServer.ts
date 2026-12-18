@@ -1,9 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { RootsListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import { KANBAN_GRAVITY_VERSION } from "../../shared/version.js";
-import {
-  parseFileUriToPath,
-} from "../services/workspaceMatcher.js";
+import { parseFileUriToPath } from "../services/workspaceMatcher.js";
 import {
   registerModelTools,
   UI_APP_RESOURCE_URI,
