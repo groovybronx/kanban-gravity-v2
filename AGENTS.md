@@ -64,7 +64,7 @@ Always reuse existing shared contracts and transactional service helpers (`*InTx
 
 ## 5. Verification Scripts
 
-**Local loop (agents & developers):** run only `npm run typecheck` and `npm run test:fast`, plus `npm run lint:md` when a `.md` file changed. Everything else is enforced by GitHub Actions — do not re-run it locally unless diagnosing a CI failure.
+**Local loop (agents & developers):** run only `npm run typecheck` and `npm run test:fast`, plus `npm run lint:md` when a `.md` file changed. Everything else is enforced by GitHub Actions — do not re-run it locally unless diagnosing a CI failure. MCP acceptance tests boot the generated `plugin/dist/` bundles (git-ignored): run `npm run build` once on a fresh clone or after changing `src/` before `test:fast`.
 
 | Script | Purpose | Where it runs |
 | :------------------------ | :----------------------------------------------------------------------------- | :------------------------------------ |
