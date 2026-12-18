@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isSupportedNodeVersion } from "../../shared/version.js";
-import { handleHookEvent, type KanbanHookInput } from "./hookHandlers.js";
+import type { KanbanHookInput } from "./hookHandlers.js";
 
 function resolveDataDir(argv: ReadonlyArray<string>): string | null {
   for (let i = 0; i < argv.length; i += 1) {
@@ -53,7 +53,7 @@ function readStdinJson(): KanbanHookInput | null {
   }
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const detectedVersion = process.versions.node ?? "unknown";
   if (!isSupportedNodeVersion(detectedVersion)) {
     process.stdout.write("{}\n");
@@ -62,6 +62,9 @@ function main(): void {
 
   const dataDir = resolveDataDir(process.argv.slice(2));
   if (dataDir === null) {
+    process.stderr.write(
+      "[kanban-gravity-v2] Hook skipped: plugin data directory is unavailable.\n",
+    );
     process.stdout.write("{}\n");
     return;
   }
@@ -73,12 +76,13 @@ function main(): void {
   }
 
   const dbPath = join(dataDir, "kanban-v2.db");
+  const { handleHookEvent } = await import("./hookHandlers.js");
   const output = handleHookEvent(input, { dbPath });
   process.stdout.write(`${JSON.stringify(output)}\n`);
 }
 
 try {
-  main();
+  await main();
 } catch {
   // Lifecycle hooks must always fail open so they never block the agent loop.
   process.stdout.write("{}\n");

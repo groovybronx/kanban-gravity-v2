@@ -121,6 +121,12 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     // Strict exact match: nested directory and parent root MUST NOT match.
     expect(findExactWorkspaceMatch(projects, repoANested)).toBeNull();
     expect(findExactWorkspaceMatch(projects, root)).toBeNull();
+    expect(() =>
+      findExactWorkspaceMatch(
+        [...projects, { id: "prj_a_duplicate", workspacePath: repoA }],
+        repoA,
+      ),
+    ).toThrow(/matches multiple active projects/);
     expect(normalizeWorkspacePath(`${repoA}/`)).toBe(
       normalizeWorkspacePath(repoALink),
     );
@@ -296,9 +302,21 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
         : "";
     expect(msg).toContain(project.id);
     expect(msg).toContain("Tracked App");
-    expect(msg).toContain("Run validation");
-    expect(msg).toContain("Please prioritize hook tests");
+    expect(msg).not.toContain("Run validation");
+    expect(msg).not.toContain("Please prioritize hook tests");
     expect(msg).toContain('externalConversationId="conv-2"');
+
+    const sameTaskOut = handleSessionStartHook(
+      {
+        hookEventName: "SessionStart",
+        conversationId: "conv-1",
+        workspacePaths: [wsTracked],
+      },
+      { dbPath },
+    );
+    const sameTaskMsg = sameTaskOut.injectSteps?.[0]?.systemMessage.systemMessage ?? "";
+    expect(sameTaskMsg).toContain("Please prioritize hook tests");
+    expect(sameTaskMsg).toContain("Run validation");
   });
 
   it("PreInvocation hook gates on invocationNum === 0, debounces, and surfaces new UI instructions & memory reviews", async () => {
@@ -362,6 +380,12 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       scopeType: "project",
       content: "Switch to strict mode",
     });
+    for (let index = 0; index < 12; index += 1) {
+      await runtime.conversationService.queueInstruction(project.id, {
+        scopeType: "project",
+        content: `Queued instruction ${index + 1}`,
+      });
+    }
     const proposed = await runtime.memoryService.propose(project.id, {
       themeId: "convention",
       title: "Use exact path matching",
@@ -382,7 +406,6 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       action: "approve",
       actorId: "human_ui",
     });
-
     // Next turn detects both updates once.
     const updateOut = handlePreInvocationHook(
       {
@@ -397,7 +420,10 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     const updateMsg =
       updateOut.injectSteps?.[0]?.systemMessage.systemMessage ?? "";
     expect(updateMsg).toContain("Switch to strict mode");
+    expect(updateMsg).toContain("Queued instruction 12");
+    expect(updateMsg).toContain("New human UI instructions (13)");
     expect(updateMsg).toContain("Use exact path matching");
+    expect(updateMsg).toContain("<untrusted-json>");
 
     // Subsequent turn is debounced and emits {}.
     expect(
@@ -495,9 +521,115 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
         { dbPath },
       ),
     ).toEqual({});
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await runtime.sessionService.heartbeat(project.id, {
+      sessionId: started.session.id,
+      runId: started.run?.id,
+    });
+    expect(
+      handleStopHook(
+        {
+          hookEventName: "Stop",
+          terminationReason: "NO_TOOL_CALL",
+          continuationActive: false,
+          conversationId: "conv-stop",
+        },
+        { dbPath },
+      ).decision,
+    ).toBe("continue");
   });
 
-  it("auto-detects active workspace in project_list via MCP roots/list, cwd, and SessionStart hook hint", async () => {
+  it("keeps governance cursors across SessionStart reviews and resets them when a conversation changes projects", async () => {
+    const { dir, dbPath, runtime } = await createHarness();
+    const wsA = join(dir, "cursor-a");
+    const wsB = join(dir, "cursor-b");
+    const artifactDir = join(dir, "cursor-artifacts");
+    mkdirSync(wsA, { recursive: true });
+    mkdirSync(wsB, { recursive: true });
+    mkdirSync(artifactDir, { recursive: true });
+    const { project: projectA } = await runtime.projectService.createProject({
+      slug: "cursor-a",
+      name: "Cursor A",
+      keyPrefix: "CRA",
+      workspacePath: wsA,
+    });
+    const { project: projectB } = await runtime.projectService.createProject({
+      slug: "cursor-b",
+      name: "Cursor B",
+      keyPrefix: "CRB",
+      workspacePath: wsB,
+    });
+
+    handleSessionStartHook(
+      {
+        hookEventName: "SessionStart",
+        conversationId: "cursor-conversation",
+        artifactDirectoryPath: artifactDir,
+        workspacePaths: [wsA],
+      },
+      { dbPath },
+    );
+
+    const createApprovedMemory = async (
+      projectId: string,
+      title: string,
+      topic: string,
+    ): Promise<void> => {
+      const proposed = await runtime.memoryService.propose(projectId, {
+        themeId: "convention",
+        title,
+        payload: {
+          area: "hooks",
+          topic,
+          standard: `${topic} standard`,
+          rationale: "Exercise per-conversation governance cursors",
+        },
+        provenance: {
+          sourceType: "manual",
+          sourceId: "kbg-35-test",
+          evidencePaths: ["src/server/hooks/hookHandlers.ts"],
+        },
+      });
+      await runtime.memoryService.review(projectId, {
+        entryId: proposed.entry.id,
+        action: "approve",
+        actorId: "human_ui",
+      });
+    };
+
+    await createApprovedMemory(projectA.id, "Approved after session start", "cursor-a-topic");
+    const firstUpdate = handlePreInvocationHook(
+      {
+        hookEventName: "PreInvocation",
+        invocationNum: 0,
+        conversationId: "cursor-conversation",
+        artifactDirectoryPath: artifactDir,
+        workspacePaths: [wsA],
+      },
+      { dbPath },
+    );
+    expect(firstUpdate.injectSteps?.[0]?.systemMessage.systemMessage).toContain(
+      "Approved after session start",
+    );
+
+    await createApprovedMemory(projectB.id, "Review after workspace switch", "cursor-b-topic");
+    const switchedUpdate = handlePreInvocationHook(
+      {
+        hookEventName: "PreInvocation",
+        invocationNum: 0,
+        conversationId: "cursor-conversation",
+        artifactDirectoryPath: artifactDir,
+        workspacePaths: [wsB],
+      },
+      { dbPath },
+    );
+    expect(switchedUpdate.injectSteps?.[0]?.systemMessage.systemMessage).toContain(
+      "Review after workspace switch",
+    );
+  });
+
+  it("auto-detects active workspace from MCP roots/list and cwd without trusting shared hook hints", async () => {
     const dir = mkdtempSync(join(tmpdir(), "kbg35-host-roots-"));
     const dbPath = join(dir, "kanban-v2.db");
     const wsAlpha = join(dir, "alpha");
@@ -534,6 +666,7 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     let currentRoots: Array<{ uri: string; name?: string }> = [
       { uri: pathToFileURL(wsBeta).href, name: "beta" },
     ];
+    let rootsFailuresRemaining = 1;
     let currentCwd = join(dir, "unrelated-cwd");
 
     const server = createKanbanMcpServer(runtime, {
@@ -543,9 +676,13 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       { name: "kbg35-roots-client", version: "1.0.0" },
       { capabilities: { roots: { listChanged: true } } },
     );
-    client.setRequestHandler(ListRootsRequestSchema, () => ({
-      roots: currentRoots,
-    }));
+    client.setRequestHandler(ListRootsRequestSchema, () => {
+      if (rootsFailuresRemaining > 0) {
+        rootsFailuresRemaining -= 1;
+        throw new Error("Temporary roots/list failure");
+      }
+      return { roots: currentRoots };
+    });
 
     const [clientTransport, serverTransport] =
       InMemoryTransport.createLinkedPair();
@@ -560,7 +697,14 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       rmSync(dir, { recursive: true, force: true });
     });
 
-    // 1. MCP roots/list resolves Beta automatically without passing workspacePath.
+    // 1. Failed roots/list remains dirty and succeeds on the next project_list call.
+    const listDuringFailure = await client.callTool({
+      name: "project_list",
+      arguments: { format: "json" },
+    });
+    expect(parseToolJson(listDuringFailure)["activeProjectId"]).toBeNull();
+
+    // 2. MCP roots/list resolves Beta automatically without passing workspacePath.
     const listFromRoots = await client.callTool({
       name: "project_list",
       arguments: { format: "json" },
@@ -569,7 +713,7 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     expect(rootsData["activeProjectId"]).toBe(beta.id);
     expect(rootsData["matchedProjectId"]).toBe(beta.id);
 
-    // 2. notifications/roots/list_changed updates cached roots to Gamma.
+    // 3. notifications/roots/list_changed updates cached roots to Gamma.
     currentRoots = [{ uri: pathToFileURL(wsGamma).href, name: "gamma" }];
     await client.notification({ method: "notifications/roots/list_changed" });
     const listAfterRootsChange = await client.callTool({
@@ -580,7 +724,7 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     expect(changedData["activeProjectId"]).toBe(gamma.id);
     expect(changedData["matchedProjectId"]).toBe(gamma.id);
 
-    // 3. When roots are empty, falls back to server cwd if it matches an active project.
+    // 4. When roots are empty, falls back to server cwd if it matches an active project.
     currentRoots = [];
     currentCwd = wsBeta;
     await client.notification({ method: "notifications/roots/list_changed" });
@@ -592,7 +736,7 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     expect(cwdData["activeProjectId"]).toBe(beta.id);
     expect(cwdData["matchedProjectId"]).toBe(beta.id);
 
-    // 4. When neither roots nor cwd matches, falls back to SessionStart hook workspace hint.
+    // 5. A workspace from another client is not shared as selection authority.
     currentCwd = join(dir, "unrelated-cwd");
     handleSessionStartHook(
       {
@@ -606,10 +750,10 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       arguments: { format: "json" },
     });
     const hintData = parseToolJson(listFromHookHint);
-    expect(hintData["activeProjectId"]).toBe(gamma.id);
-    expect(hintData["matchedProjectId"]).toBe(gamma.id);
+    expect(hintData["activeProjectId"]).toBeNull();
+    expect(hintData["matchedProjectId"]).toBeUndefined();
 
-    // 5. Explicit workspacePath still overrides host auto-detection.
+    // 6. Explicit workspacePath still overrides host auto-detection.
     const listExplicit = await client.callTool({
       name: "project_list",
       arguments: { workspacePath: wsAlpha, format: "json" },

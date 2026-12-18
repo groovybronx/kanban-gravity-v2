@@ -3,7 +3,6 @@ import { RootsListChangedNotificationSchema } from "@modelcontextprotocol/sdk/ty
 import { KANBAN_GRAVITY_VERSION } from "../../shared/version.js";
 import {
   parseFileUriToPath,
-  readActiveWorkspaceHint,
 } from "../services/workspaceMatcher.js";
 import {
   registerModelTools,
@@ -29,40 +28,59 @@ export const KANBAN_MCP_SERVER_INSTRUCTIONS = [
 
 function createHostWorkspaceResolver(
   server: McpServer,
-  runtime: KanbanServerRuntime,
   options?: CreateKanbanMcpServerOptions,
 ): () => Promise<ReadonlyArray<string>> {
   let cachedRootPaths: ReadonlyArray<string> = [];
   let rootsDirty = true;
+  let rootsGeneration = 0;
+  let rootsRequest: Promise<ReadonlyArray<string>> | null = null;
 
-  const refreshRoots = async (): Promise<ReadonlyArray<string>> => {
+  const refreshRoots = (): Promise<ReadonlyArray<string>> => {
+    if (rootsRequest !== null) {
+      return rootsRequest;
+    }
     const capabilities = server.server.getClientCapabilities();
     if (capabilities?.roots === undefined) {
       rootsDirty = false;
-      return cachedRootPaths;
+      return Promise.resolve(cachedRootPaths);
     }
 
-    try {
-      const response = await server.server.listRoots();
-      const paths: string[] = [];
-      for (const root of response.roots) {
-        const parsed = parseFileUriToPath(root.uri);
-        if (parsed !== null && !paths.includes(parsed)) {
-          paths.push(parsed);
+    const requestGeneration = rootsGeneration;
+    const request = (async (): Promise<ReadonlyArray<string>> => {
+      try {
+        const response = await server.server.listRoots();
+        const paths: string[] = [];
+        for (const root of response.roots) {
+          const parsed = parseFileUriToPath(root.uri);
+          if (parsed !== null && !paths.includes(parsed)) {
+            paths.push(parsed);
+          }
         }
+        if (requestGeneration === rootsGeneration) {
+          cachedRootPaths = paths;
+          rootsDirty = false;
+        }
+      } catch {
+        // Host may decline roots/list or disconnect mid-flight; keep this eligible for retry.
+        if (requestGeneration === rootsGeneration) {
+          rootsDirty = true;
+        }
+      } finally {
+        rootsRequest = null;
       }
-      cachedRootPaths = paths;
-      rootsDirty = false;
-    } catch {
-      // Host may decline roots/list or disconnect mid-flight; fall through to cwd/hook hint.
-      rootsDirty = false;
-    }
-    return cachedRootPaths;
+      if (requestGeneration !== rootsGeneration) {
+        return refreshRoots();
+      }
+      return cachedRootPaths;
+    })();
+    rootsRequest = request;
+    return request;
   };
 
   server.server.setNotificationHandler(
     RootsListChangedNotificationSchema,
     () => {
+      rootsGeneration += 1;
       rootsDirty = true;
       void refreshRoots();
     },
@@ -89,10 +107,6 @@ function createHostWorkspaceResolver(
       append(getCwd());
     } catch {
       // Ignore unavailable cwd.
-    }
-
-    for (const hintPath of readActiveWorkspaceHint(runtime.dbPath)) {
-      append(hintPath);
     }
 
     return candidates;
@@ -139,7 +153,6 @@ export function createKanbanMcpServer(
 
   const resolveHostWorkspacePaths = createHostWorkspaceResolver(
     server,
-    runtime,
     options,
   );
 
