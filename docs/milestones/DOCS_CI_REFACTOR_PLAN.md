@@ -21,7 +21,7 @@ Reduce redundant checks in local/agent loops by moving them to GitHub Actions, a
    - `quick` (every PR): `lint`, `format:check`, `typecheck`, `test:fast`.
    - `full` (PRs to `main`): `build`, `npm test`.
    - `docs` (when `**/*.md` changes): `lint:md`.
-   - `release` (major release only: version tag `v*.*.0` + `workflow_dispatch`): `build`, `validate:plugin`, `pack:plugin`, `benchmark:memory`. `validate:plugin` is never run per PR/commit; it requires `agy` on the runner (to verify, otherwise run locally at release time).
+   - `release` (major release only: version tag `v*.*.0` + `workflow_dispatch`): `build`, `test`, `pack:plugin`, `benchmark:memory`. `validate:plugin` is not in CI (needs `agy`): it stays a local, manual step before a major release.
 3. Add `concurrency` with `cancel-in-progress: true`.
 4. `AGENTS.md`: local loop reduced to `typecheck` + `test:fast`; CI owns the rest. `validate:plugin` and the benchmark move from the Definition of Done to the release checklist.
 
@@ -42,6 +42,6 @@ Reduce redundant checks in local/agent loops by moving them to GitHub Actions, a
 
 ## Risks
 
-- `validate:plugin` (release-only) may not run on CI runners (needs `agy`); fallback is a documented local release step.
+- `validate:plugin` is local/manual only (needs `agy`); release checklist in `AGENTS.md` documents it.
 - Moving files breaks inbound links (mitigated by link audit).
 - Active milestones (KBG-33–35) stay in `docs/milestones/` until closed.

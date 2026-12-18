@@ -38,11 +38,6 @@ jobs:
       - name: Full tests
         run: npm test
 
-      # Requires the `agy` CLI on the runner. If unavailable, this step fails loudly
-      # and plugin validation must be run locally before tagging (see AGENTS.md).
-      - name: Validate plugin (strict)
-        run: npm run validate:plugin
-
       - name: Package plugin
         run: npm run pack:plugin
 

@@ -75,7 +75,7 @@ Always reuse existing shared contracts and transactional service helpers (`*InTx
 | `npm run format:check` | Prettier check | CI `quick` |
 | `npm run build` | Production bundles (`plugin/dist/ui/index.html`, `kanban-mcp.mjs`, server, hooks) | CI `full` (PRs to `main`) + release |
 | `npm test` | Full Vitest suite | CI `full` (PRs to `main`) + release |
-| `npm run validate:plugin` | Strict plugin validation (`agy plugin validate --strict ./plugin`) | **Major release only** (`release.yml`) |
+| `npm run validate:plugin` | Strict plugin validation (`agy plugin validate --strict ./plugin`) | **Local, manual, before a major release** (needs `agy`; not in CI) |
 | `npm run benchmark:memory` | FTS5 latency benchmark | **Major release only** (`release.yml`) |
 
-Release gate: `.github/workflows/release.yml` runs on `v*.*.0` tags or manually. If `agy` is unavailable on the runner, run `npm run validate:plugin` locally before tagging.
+Release gate: `.github/workflows/release.yml` (build, full tests, pack, benchmark) runs on `v*.*.0` tags or manually. Run `npm run validate:plugin` locally before tagging a major release.
