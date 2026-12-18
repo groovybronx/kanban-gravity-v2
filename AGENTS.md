@@ -2,8 +2,6 @@
 
 **Kanban Gravity V2** (`groovybronx/kanban-gravity-v2`) is a local-first Antigravity MCP App plugin for structured task management, dynamic 7-theme project memory, resumable agent session continuity, and human-supervised workflows.
 
-
-
 ---
 
 ## 1. Architecture & Codebase Map
