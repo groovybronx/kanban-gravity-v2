@@ -18,6 +18,7 @@ Implemented the four-pillar **Autonomous Agent <-> Plugin Bridge** while preserv
 - Added `ProjectService.findProjectByWorkspacePath()` in [src/server/services/ProjectService.ts](../../src/server/services/ProjectService.ts).
 - Upgraded `resolveProjectId()` in [src/server/mcp/toolHelpers.ts](../../src/server/mcp/toolHelpers.ts) to resolve in deterministic order: explicit `projectId` → exact `workspacePath` match → sole active project → fail-loud `ValidationError` listing available projects when `> 1` active project exists (replacing the previous silent `projects[0]` fallback).
 - Added optional `workspacePath` parameter to `project_open`, `project_list` (returning `matchedProjectId`), `project_get_context`, and `session_start` in [src/server/mcp/registerModelTools.ts](../../src/server/mcp/registerModelTools.ts).
+- Added host workspace auto-detection for sidebar UI launches: `project_list` (when `workspacePath` is omitted) resolves the active workspace via MCP `roots/list` (+ `notifications/roots/list_changed`) → server `process.cwd()` → `.active-workspace.json` hint written by `SessionStart`/`PreInvocation` hooks ([src/server/mcp/createMcpServer.ts](../../src/server/mcp/createMcpServer.ts), [src/server/services/workspaceMatcher.ts](../../src/server/services/workspaceMatcher.ts)), and [src/ui/hooks/useProjectSync.ts](../../src/ui/hooks/useProjectSync.ts) now honors `matchedProjectId` / `activeProjectId` instead of falling back to `projects[0]` while preserving manual dropdown selections and tool-launched `initialProjectId`.
 
 ### Pillar 2 — Concise MCP Server `instructions`
 
@@ -48,8 +49,9 @@ Implemented the four-pillar **Autonomous Agent <-> Plugin Bridge** while preserv
 | **Impact Analysis** | `graph-it scan` + `graph-it tool get_impact_analysis` | 130/130 files indexed; `resolveProjectId` LOW (2 callers), `createKanbanMcpServer` HIGH (12 callers, signature preserved) |
 | **TypeScript** | `npm run typecheck` | Pass (0 errors) |
 | **ESLint** | `npm run lint` | Pass (0 errors, 0 warnings) |
-| **Fast Vitest Suite** | `npm run test:fast` | Pass — **34 test files / 195 tests passed** (including `kbg35AgentPluginBridge.test.ts` & updated `pluginPackagingAudit.test.ts`) |
-| **Production Build** | `npm run build` | Pass (`ui/index.html`, `kanban-server.mjs`, `kanban-mcp.mjs`, `kanban-hook.mjs` `16.1 KB`) |
+| **Fast Vitest Suite** | `npm run test:fast` | Pass — **34 test files / 197 tests passed** (including `kbg35AgentPluginBridge.test.ts`, `mcpClientAndSync.test.tsx`, & updated `pluginPackagingAudit.test.ts`) |
+| **Production Build** | `npm run build` | Pass (`ui/index.html`, `kanban-server.mjs`, `kanban-mcp.mjs`, `kanban-hook.mjs` `17.3 KB`) |
+| **Local Plugin Install** | `npm run install:plugin` | Pass (clean copy to `~/.gemini/config/plugins/kanban-gravity-v2`) |
 | **Strict Plugin Audit** | `npm run validate:plugin` (`agy plugin validate --strict ./plugin`) | Pass (`skills 1 · agents 0 · rules 1 · hooks 1 · mcpServers 1`) |
 | **Hook CLI Smoke Test** | `printf '{"hookEventName":"SessionStart","workspacePaths":["/tmp/untracked"]}' \| node plugin/dist/kanban-hook.mjs` | Exit `0`, stdout `{}` |
 | **Markdown Lint** | `npm run lint:md` | Pass (0 issues) |

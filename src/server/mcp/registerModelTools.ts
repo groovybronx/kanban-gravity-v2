@@ -24,6 +24,7 @@ import {
   WorkflowRoleSchema,
 } from "../../shared/schemas/index.js";
 import type { KanbanServerRuntime } from "./runtime.js";
+import { findExactWorkspaceMatch } from "../services/workspaceMatcher.js";
 import {
   buildFlatContextSnapshotV2,
   projectFlatMemoryEntryItem,
@@ -121,9 +122,14 @@ function resolveAuditActor(
   return { actorType: "agent", actorId: agentIdFromExtra(extra) };
 }
 
+export interface RegisterModelToolsOptions {
+  readonly resolveHostWorkspacePaths?: () => Promise<ReadonlyArray<string>>;
+}
+
 export function registerModelTools(
   server: McpServer,
   runtime: KanbanServerRuntime,
+  options?: RegisterModelToolsOptions,
 ): void {
   // =========================================================================
   // Namespace: project_* (3)
@@ -251,23 +257,32 @@ export function registerModelTools(
     },
     (args) =>
       runToolSafely(
-        () => {
+        async () => {
           const projects = runtime.projectService.listProjects({
             includeArchived: args.includeArchived,
           });
-          const matchedProject =
+          let matchedProject =
             args.workspacePath !== undefined
               ? runtime.projectService.findProjectByWorkspacePath(
                   args.workspacePath,
                   { includeArchived: args.includeArchived },
                 )
               : null;
+          if (
+            args.workspacePath === undefined &&
+            options?.resolveHostWorkspacePaths !== undefined
+          ) {
+            const hostPaths = await options.resolveHostWorkspacePaths();
+            if (hostPaths.length > 0) {
+              matchedProject = findExactWorkspaceMatch(projects, hostPaths);
+            }
+          }
           return {
             activeProjectId:
               matchedProject?.id ??
               projects.find((p) => p.archivedAt === null)?.id ??
               null,
-            ...(args.workspacePath !== undefined
+            ...(args.workspacePath !== undefined || matchedProject !== null
               ? { matchedProjectId: matchedProject?.id ?? null }
               : {}),
             projects,

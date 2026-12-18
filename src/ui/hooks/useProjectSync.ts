@@ -12,6 +12,7 @@ export interface ProjectSyncState {
 
 interface ProjectListResponse {
   readonly activeProjectId?: string | null;
+  readonly matchedProjectId?: string | null;
   readonly projects?: ReadonlyArray<ProjectSummary>;
 }
 
@@ -73,11 +74,15 @@ export function useProjectSync(
         const list = res.projects ?? [];
         setProjects(list);
 
-        const desiredId =
-          activeIdRef.current ??
-          (!userSelectedRef.current
-            ? (client.getInitialProjectId?.() ?? null)
-            : null);
+        const launchProjectId = client.getInitialProjectId?.() ?? null;
+        const desiredId = userSelectedRef.current
+          ? activeIdRef.current
+          : launchProjectId !== null
+            ? (activeIdRef.current ?? launchProjectId)
+            : (res.matchedProjectId ??
+              activeIdRef.current ??
+              res.activeProjectId ??
+              null);
         const matched =
           desiredId !== null ? list.find((p) => p.id === desiredId) : undefined;
         const nextProject = matched ?? list[0] ?? null;

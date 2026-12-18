@@ -1,8 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ListRootsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   handleHookEvent,
@@ -493,5 +495,127 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
         { dbPath },
       ),
     ).toEqual({});
+  });
+
+  it("auto-detects active workspace in project_list via MCP roots/list, cwd, and SessionStart hook hint", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "kbg35-host-roots-"));
+    const dbPath = join(dir, "kanban-v2.db");
+    const wsAlpha = join(dir, "alpha");
+    const wsBeta = join(dir, "beta");
+    const wsGamma = join(dir, "gamma");
+    mkdirSync(wsAlpha, { recursive: true });
+    mkdirSync(wsBeta, { recursive: true });
+    mkdirSync(wsGamma, { recursive: true });
+
+    const runtime = await createKanbanServerRuntime({
+      dbPath,
+      uiHtmlProvider: () => "<html><body>ok</body></html>",
+    });
+
+    const { project: alpha } = await runtime.projectService.createProject({
+      name: "Alpha",
+      slug: "alpha",
+      keyPrefix: "ALP",
+      workspacePath: wsAlpha,
+    });
+    const { project: beta } = await runtime.projectService.createProject({
+      name: "Beta",
+      slug: "beta",
+      keyPrefix: "BET",
+      workspacePath: wsBeta,
+    });
+    const { project: gamma } = await runtime.projectService.createProject({
+      name: "Gamma",
+      slug: "gamma",
+      keyPrefix: "GAM",
+      workspacePath: wsGamma,
+    });
+
+    let currentRoots: Array<{ uri: string; name?: string }> = [
+      { uri: pathToFileURL(wsBeta).href, name: "beta" },
+    ];
+    let currentCwd = join(dir, "unrelated-cwd");
+
+    const server = createKanbanMcpServer(runtime, {
+      getCwd: () => currentCwd,
+    });
+    const client = new Client(
+      { name: "kbg35-roots-client", version: "1.0.0" },
+      { capabilities: { roots: { listChanged: true } } },
+    );
+    client.setRequestHandler(ListRootsRequestSchema, () => ({
+      roots: currentRoots,
+    }));
+
+    const [clientTransport, serverTransport] =
+      InMemoryTransport.createLinkedPair();
+    await Promise.all([
+      server.connect(serverTransport),
+      client.connect(clientTransport),
+    ]);
+
+    cleanups.push(async () => {
+      await Promise.allSettled([client.close(), server.close()]);
+      runtime.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    // 1. MCP roots/list resolves Beta automatically without passing workspacePath.
+    const listFromRoots = await client.callTool({
+      name: "project_list",
+      arguments: { format: "json" },
+    });
+    const rootsData = parseToolJson(listFromRoots);
+    expect(rootsData["activeProjectId"]).toBe(beta.id);
+    expect(rootsData["matchedProjectId"]).toBe(beta.id);
+
+    // 2. notifications/roots/list_changed updates cached roots to Gamma.
+    currentRoots = [{ uri: pathToFileURL(wsGamma).href, name: "gamma" }];
+    await client.notification({ method: "notifications/roots/list_changed" });
+    const listAfterRootsChange = await client.callTool({
+      name: "project_list",
+      arguments: { format: "json" },
+    });
+    const changedData = parseToolJson(listAfterRootsChange);
+    expect(changedData["activeProjectId"]).toBe(gamma.id);
+    expect(changedData["matchedProjectId"]).toBe(gamma.id);
+
+    // 3. When roots are empty, falls back to server cwd if it matches an active project.
+    currentRoots = [];
+    currentCwd = wsBeta;
+    await client.notification({ method: "notifications/roots/list_changed" });
+    const listFromCwd = await client.callTool({
+      name: "project_list",
+      arguments: { format: "json" },
+    });
+    const cwdData = parseToolJson(listFromCwd);
+    expect(cwdData["activeProjectId"]).toBe(beta.id);
+    expect(cwdData["matchedProjectId"]).toBe(beta.id);
+
+    // 4. When neither roots nor cwd matches, falls back to SessionStart hook workspace hint.
+    currentCwd = join(dir, "unrelated-cwd");
+    handleSessionStartHook(
+      {
+        hookEventName: "SessionStart",
+        workspacePaths: [wsGamma],
+      },
+      { dbPath },
+    );
+    const listFromHookHint = await client.callTool({
+      name: "project_list",
+      arguments: { format: "json" },
+    });
+    const hintData = parseToolJson(listFromHookHint);
+    expect(hintData["activeProjectId"]).toBe(gamma.id);
+    expect(hintData["matchedProjectId"]).toBe(gamma.id);
+
+    // 5. Explicit workspacePath still overrides host auto-detection.
+    const listExplicit = await client.callTool({
+      name: "project_list",
+      arguments: { workspacePath: wsAlpha, format: "json" },
+    });
+    const explicitData = parseToolJson(listExplicit);
+    expect(explicitData["activeProjectId"]).toBe(alpha.id);
+    expect(explicitData["matchedProjectId"]).toBe(alpha.id);
   });
 });

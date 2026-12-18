@@ -331,4 +331,55 @@ describe("useProjectSync", () => {
     // Stale response must NOT overwrite PROJECT_B
     expect(result.current.activeProject?.id).toBe(PROJECT_B.id);
   });
+
+  it("selects workspace-matched activeProjectId on sidebar launch and follows workspace switches until manual selection", async () => {
+    let matchedId: string | null = PROJECT_B.id;
+    const callTool = vi.fn(
+      async (name: string, args?: Record<string, unknown>) => {
+        if (name === "project_list") {
+          return {
+            activeProjectId: matchedId ?? PROJECT_A.id,
+            matchedProjectId: matchedId,
+            projects: [PROJECT_A, PROJECT_B],
+          };
+        }
+        if (name === "project_open") {
+          return {
+            project: args?.projectId === PROJECT_A.id ? PROJECT_A : PROJECT_B,
+          };
+        }
+        return {};
+      },
+    );
+
+    const client: McpToolCaller = {
+      getHostMode: () => "aux_pane",
+      getInitialProjectId: () => null,
+      callTool: <T,>(name: string, args?: Record<string, unknown>) =>
+        callTool(name, args) as Promise<T>,
+    };
+
+    const { result } = renderHook(() => useProjectSync(client, 60_000));
+    await waitFor(() => {
+      expect(result.current.activeProject?.id).toBe(PROJECT_B.id);
+    });
+
+    // Workspace switch updates matchedProjectId -> follows automatically before manual selection
+    matchedId = PROJECT_A.id;
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.activeProject?.id).toBe(PROJECT_A.id);
+
+    // Once user manually selects PROJECT_B, workspace hint no longer overrides their choice
+    await act(async () => {
+      await result.current.selectProject(PROJECT_B.id);
+    });
+    expect(result.current.activeProject?.id).toBe(PROJECT_B.id);
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.activeProject?.id).toBe(PROJECT_B.id);
+  });
 });

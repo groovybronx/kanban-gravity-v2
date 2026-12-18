@@ -1,7 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { findExactWorkspaceMatch } from "../services/workspaceMatcher.js";
+import {
+  findExactWorkspaceMatch,
+  writeActiveWorkspaceHint,
+} from "../services/workspaceMatcher.js";
 
 export interface HookCommonInput {
   readonly conversationId?: string;
@@ -209,6 +212,8 @@ export function handleSessionStartHook(
     return {};
   }
 
+  writeActiveWorkspaceHint(options.dbPath, candidates, options.nowIso);
+
   const db = openReadOnlyDb(options.dbPath);
   if (db === null) {
     return {};
@@ -335,6 +340,8 @@ export function handlePreInvocationHook(
   if (candidates.length === 0) {
     return {};
   }
+
+  writeActiveWorkspaceHint(options.dbPath, candidates, options.nowIso);
 
   const db = openReadOnlyDb(options.dbPath);
   if (db === null) {
