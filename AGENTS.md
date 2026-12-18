@@ -25,20 +25,20 @@ Always inspect existing modules before adding new types, schemas, or helpers to 
 
 Technical documentation is not passive archive material: **consult it before designing** to keep direction coherent and prevent code duplication, and **update it in the same task** whenever behavior, contracts, or decisions evolve.
 
-| Topic                                                              | Authoritative Document                                                                                                                            |
+| Topic | Authoritative Document |
 | :----------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Product Requirements, UX, User Journeys, Scope & Guardrails**    | [PRD.md](./PRD.md)                                                                                                                                |
-| **Visual Design System (tokens, surfaces, typography)**            | [DESIGN.md](./DESIGN.md)                                                                                                                          |
-| **Baseline, Maintenance/Hardening (`D5`, `TU-4`, `ADR-05`), V2.1** | [ROADMAP.md](./ROADMAP.md)                                                                                                                        |
-| **Domain Model (14 entities, invariants, state machines)**         | [docs/specs/V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md)                                                                                  |
-| **Dynamic Project Memory (7 themes, governance, 4-layer dedup)**   | [docs/specs/V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md)                                                                                    |
-| **Technical Architecture (SQLite, Continuity, Auth, 37-tool MCP)** | [docs/specs/V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md)                                                                    |
-| **Product Owner Decisions (`POD-01`–`POD-13`)**                    | [docs/governance/V2_PRODUCT_OWNER_DECISIONS.md](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md)                                                  |
-| **Architecture Decision Records (`ADR-01`–`ADR-12`)**              | [docs/governance/V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md)                                                    |
-| **Open Post-V2.0 Probes (`TU-2 D5`, `TU-4`, `ADR-05`)**            | [docs/governance/V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md)                                                                    |
-| **Empirical Probes (`TU-1`, `TU-2`, `TU-3`)**                      | [experiments/TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md) & [experiments/tu-2/README.md](./experiments/tu-2/README.md) |
-| **Task/Milestone Plans & Walkthroughs**                            | [docs/milestones/](./docs/milestones/)                                                                                                            |
-| **Archived Pre-V2 Docs (read-only snapshots)**                     | [docs/archive/](./docs/archive/)                                                                                                                  |
+| **Product Requirements, UX, User Journeys, Scope & Guardrails** | [PRD.md](./PRD.md) |
+| **Visual Design System (tokens, surfaces, typography)** | [DESIGN.md](./DESIGN.md) |
+| **Baseline, Maintenance/Hardening (`D5`, `TU-4`, `ADR-05`), V2.1** | [ROADMAP.md](./ROADMAP.md) |
+| **Domain Model (14 entities, invariants, state machines)** | [docs/specs/V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md) |
+| **Dynamic Project Memory (7 themes, governance, 4-layer dedup)** | [docs/specs/V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md) |
+| **Technical Architecture (SQLite, Continuity, Auth, 37-tool MCP)** | [docs/specs/V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) |
+| **Product Owner Decisions (`POD-01`–`POD-13`)** | [docs/governance/V2_PRODUCT_OWNER_DECISIONS.md](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md) |
+| **Architecture Decision Records (`ADR-01`–`ADR-12`)** | [docs/governance/V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) |
+| **Open Post-V2.0 Probes (`TU-2 D5`, `TU-4`, `ADR-05`)** | [docs/governance/V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md) |
+| **Empirical Probes (`TU-1`, `TU-2`, `TU-3`)** | [experiments/TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md) & [experiments/tu-2/README.md](./experiments/tu-2/README.md) |
+| **Task/Milestone Plans & Walkthroughs** | [docs/milestones/](./docs/milestones/) |
+| **Archived Pre-V2 Docs (read-only snapshots)** | [docs/archive/](./docs/archive/) |
 
 ---
 
@@ -93,11 +93,11 @@ A task is **independent of a Pull Request**: PRs happen only _after_ user valida
 
 `.agents/hooks/auto-format.mjs` auto-formats on every `edit_file` / `write_file` (do not run Prettier manually unless edited outside those tools).
 
-| Script                    | Role                                                                           |
+| Script | Role |
 | :------------------------ | :----------------------------------------------------------------------------- |
-| `npm run typecheck`       | Strict TypeScript check (`server` + `ui`)                                      |
-| `npm run lint`            | ESLint check                                                                   |
-| `npm run test:fast`       | Fast Vitest loop during development (excludes slow FTS5 benchmarks)            |
-| `npm test`                | Full Vitest suite — required pre-PR                                            |
-| `npm run build`           | Production bundles (`plugin/dist/ui/index.html`, `kanban-mcp.mjs`, server)     |
+| `npm run typecheck` | Strict TypeScript check (`server` + `ui`) |
+| `npm run lint` | ESLint check |
+| `npm run test:fast` | Fast Vitest loop during development (excludes slow FTS5 benchmarks) |
+| `npm test` | Full Vitest suite — required pre-PR |
+| `npm run build` | Production bundles (`plugin/dist/ui/index.html`, `kanban-mcp.mjs`, server) |
 | `npm run validate:plugin` | Strict Antigravity plugin validation (`agy plugin validate --strict ./plugin`) |

@@ -33,17 +33,17 @@ Le code actuel ajoute une observation indépendante de vivacité côté coordina
 
 ## 2. Couverture attendue
 
-| Test | Ce qu'il démontre                                                                                                      | Statut                                                                    |
+| Test | Ce qu'il démontre | Statut |
 | ---- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| D1   | Un heartbeat frais d'un propriétaire vivant ne peut pas être récupéré                                                  | **PASS** (`6657d9a5`)                                                     |
-| D2   | Un heartbeat retardé dans la période de grâce ne permet pas d'évincer un processus vivant                              | **PASS** (`6657d9a5`)                                                     |
-| D3   | Un propriétaire confirmé mort et dont le lease est expiré peut être récupéré                                           | **PASS** (`6657d9a5`)                                                     |
-| D4   | Un processus de remplacement reçoit une nouvelle instance et ne reprend pas implicitement l'identité de l'ancien       | **PASS** (`6657d9a5`)                                                     |
-| D5   | Réutilisation réelle d'un PID OS avec identité de démarrage différente                                                 | **NOT TESTED** — non validé ; reporté à M3 par décision PO (`2026-12-14`) |
-| D6   | Deux processus vivants sur le même hôte ne s'évincèrent pas parce que leurs instance IDs diffèrent                     | **PASS** (`6657d9a5`)                                                     |
-| D7   | Une contention SQLite retarde le heartbeat sans autoriser une récupération prématurée                                  | **PASS** (`6657d9a5`)                                                     |
-| D8-A | Le heartbeat est validé avant une récupération qui utilise un snapshot obsolète : le CAS doit refuser                  | **PASS** (`6657d9a5`; 1ms clock-tick race observed in `ea451e64`)         |
-| D8-B | La vérification de récupération précède le heartbeat : un propriétaire vivant est conservé, puis son heartbeat réussit | **PASS** (`6657d9a5`)                                                     |
+| D1 | Un heartbeat frais d'un propriétaire vivant ne peut pas être récupéré | **PASS** (`6657d9a5`) |
+| D2 | Un heartbeat retardé dans la période de grâce ne permet pas d'évincer un processus vivant | **PASS** (`6657d9a5`) |
+| D3 | Un propriétaire confirmé mort et dont le lease est expiré peut être récupéré | **PASS** (`6657d9a5`) |
+| D4 | Un processus de remplacement reçoit une nouvelle instance et ne reprend pas implicitement l'identité de l'ancien | **PASS** (`6657d9a5`) |
+| D5 | Réutilisation réelle d'un PID OS avec identité de démarrage différente | **NOT TESTED** — non validé ; reporté à M3 par décision PO (`2026-12-14`) |
+| D6 | Deux processus vivants sur le même hôte ne s'évincèrent pas parce que leurs instance IDs diffèrent | **PASS** (`6657d9a5`) |
+| D7 | Une contention SQLite retarde le heartbeat sans autoriser une récupération prématurée | **PASS** (`6657d9a5`) |
+| D8-A | Le heartbeat est validé avant une récupération qui utilise un snapshot obsolète : le CAS doit refuser | **PASS** (`6657d9a5`; 1ms clock-tick race observed in `ea451e64`) |
+| D8-B | La vérification de récupération précède le heartbeat : un propriétaire vivant est conservé, puis son heartbeat réussit | **PASS** (`6657d9a5`) |
 
 Les cas d'acquisition initiale concurrente, de stale-write fencing et d'ordre write/takeover sont des tests complémentaires distincts; ils ne sont pas comptés comme couverture D1–D8.
 

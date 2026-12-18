@@ -1,0 +1,23 @@
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD024": {
+      "siblings_only": true
+    },
+    "MD033": false,
+    "MD060": {
+      "style": "compact"
+    }
+  },
+  "ignores": [
+    "node_modules/**",
+    "dist/**",
+    "plugin/dist/**",
+    "coverage/**",
+    "release/**",
+    "docs/archive/**",
+    ".graph-it/**",
+    "RESSOURCES/**"
+  ]
+}

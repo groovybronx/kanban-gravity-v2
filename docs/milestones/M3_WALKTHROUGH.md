@@ -35,20 +35,20 @@
 
 ## 2. Verification Results (`2026-12-15`)
 
-| Check      | Command             | Result                                           |
+| Check | Command | Result |
 | :--------- | :------------------ | :----------------------------------------------- |
-| TypeScript | `npm run typecheck` | **Passed** (`0` errors)                          |
-| Build      | `npm run build`     | **Passed** (clean `dist/` output)                |
-| Test Suite | `npm test`          | **Passed** (`17/17` test files, `104/104` tests) |
+| TypeScript | `npm run typecheck` | **Passed** (`0` errors) |
+| Build | `npm run build` | **Passed** (clean `dist/` output) |
+| Test Suite | `npm test` | **Passed** (`17/17` test files, `104/104` tests) |
 
 ### Acceptance Criteria Traceability (`#8`, `#9`, `#11`, `#12`)
 
-| Criterion | Description                                        | Automated Verification Evidence                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Criterion | Description | Automated Verification Evidence |
 | :-------- | :------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`#8`**  | Task interrupted & resumed using checkpoint        | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #8`: real SQLite DB close/reopen on new `bootId`, dead owner recovered to `interrupted`, live sibling protected, resumed with `inheritedCheckpoint` + `parentRunId` + validated freshness) + [sessionLifecycle.test.ts](../../tests/services/sessionLifecycle.test.ts)                                                                                              |
-| **`#9`**  | Another agent resumes same work with context       | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #9`: Agent A pause handover to Agent B with `staleIfPaths` file edit + memory rev 2 drift detected as `stale` with `stale_path_modified` & `memory_revision_changed`, plus updated `ContextAssembler` bundle) + [gitAndCheckpointFreshness.test.ts](../../tests/services/gitAndCheckpointFreshness.test.ts)                                                         |
-| **`#11`** | Operation requiring approval cannot bypass auth    | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #11`: `AgentPrincipal`, forged `VerifiedHumanPrincipal`, and advisory `_meta.ui.visibility` denied across `AuthorizationService`, `TaskService.moveTask(done)`, `MemoryService`, and `ActionRunnerService`) + [authorizationService.test.ts](../../tests/services/authorizationService.test.ts) + [actionRunner.test.ts](../../tests/services/actionRunner.test.ts) |
-| **`#12`** | System explains available vs provided vs retrieved | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #12`: `session_start` → `ContextAssembler` snapshot with exact SHA-256 hashes & `availableCounts` → `memory_query` `system_observed_retrieval` → `session_checkpoint` `agent_reported_reference` → zero conflation + clean `PRAGMA integrity_check` & `foreign_key_check`) + [contextTransparency.test.ts](../../tests/services/contextTransparency.test.ts)        |
+| **`#8`** | Task interrupted & resumed using checkpoint | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #8`: real SQLite DB close/reopen on new `bootId`, dead owner recovered to `interrupted`, live sibling protected, resumed with `inheritedCheckpoint` + `parentRunId` + validated freshness) + [sessionLifecycle.test.ts](../../tests/services/sessionLifecycle.test.ts) |
+| **`#9`** | Another agent resumes same work with context | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #9`: Agent A pause handover to Agent B with `staleIfPaths` file edit + memory rev 2 drift detected as `stale` with `stale_path_modified` & `memory_revision_changed`, plus updated `ContextAssembler` bundle) + [gitAndCheckpointFreshness.test.ts](../../tests/services/gitAndCheckpointFreshness.test.ts) |
+| **`#11`** | Operation requiring approval cannot bypass auth | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #11`: `AgentPrincipal`, forged `VerifiedHumanPrincipal`, and advisory `_meta.ui.visibility` denied across `AuthorizationService`, `TaskService.moveTask(done)`, `MemoryService`, and `ActionRunnerService`) + [authorizationService.test.ts](../../tests/services/authorizationService.test.ts) + [actionRunner.test.ts](../../tests/services/actionRunner.test.ts) |
+| **`#12`** | System explains available vs provided vs retrieved | [m3Acceptance.test.ts](../../tests/integration/m3Acceptance.test.ts) (`Acceptance #12`: `session_start` → `ContextAssembler` snapshot with exact SHA-256 hashes & `availableCounts` → `memory_query` `system_observed_retrieval` → `session_checkpoint` `agent_reported_reference` → zero conflation + clean `PRAGMA integrity_check` & `foreign_key_check`) + [contextTransparency.test.ts](../../tests/services/contextTransparency.test.ts) |
 
 ---
 

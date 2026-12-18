@@ -11,7 +11,6 @@ const PRETTIER_EXTENSIONS = new Set([
   ".cjs",
   ".json",
   ".css",
-  ".md",
   ".yml",
   ".yaml",
   ".html",
@@ -67,7 +66,29 @@ async function main() {
     return;
   }
 
-  if (!PRETTIER_EXTENSIONS.has(extname(absTarget).toLowerCase())) {
+  const ext = extname(absTarget).toLowerCase();
+
+  if (ext === ".md") {
+    const mdLintBin = resolve(
+      workspaceRoot,
+      "node_modules/.bin/markdownlint-cli2",
+    );
+    if (existsSync(mdLintBin)) {
+      try {
+        execFileSync(mdLintBin, ["--fix", absTarget], {
+          cwd: workspaceRoot,
+          stdio: "ignore",
+          timeout: 8000,
+        });
+      } catch {
+        // Non-fixable lint warnings should not block the agent step.
+      }
+    }
+    process.stdout.write("{}\n");
+    return;
+  }
+
+  if (!PRETTIER_EXTENSIONS.has(ext)) {
     process.stdout.write("{}\n");
     return;
   }

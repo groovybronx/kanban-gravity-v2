@@ -116,15 +116,15 @@
 
 ### Type Scale
 
-| Role               | Size     | Weight | Line Height | Font Family | Color Token                       |
+| Role | Size | Weight | Line Height | Font Family | Color Token |
 | :----------------- | :------- | :----- | :---------- | :---------- | :-------------------------------- |
-| Header Title       | `16px`   | `600`  | `1.3`       | UI Sans     | `--text-primary`                  |
-| Section Heading    | `13px`   | `600`  | `1.35`      | UI Sans     | `--text-primary`                  |
-| Card Title         | `13px`   | `600`  | `1.35`      | UI Sans     | `--text-primary`                  |
-| Body / Description | `12px`   | `400`  | `1.45`      | UI Sans     | `--text-muted`                    |
-| Tab / Nav Label    | `12.5px` | `500`  | `1.2`       | UI Sans     | `--text-muted` / `--text-primary` |
-| Metric / Pill Mono | `11px`   | `600`  | `1.2`       | Mono        | Semantic accent                   |
-| Micro Meta / ID    | `10.5px` | `500`  | `1.2`       | Mono        | `--text-dim`                      |
+| Header Title | `16px` | `600` | `1.3` | UI Sans | `--text-primary` |
+| Section Heading | `13px` | `600` | `1.35` | UI Sans | `--text-primary` |
+| Card Title | `13px` | `600` | `1.35` | UI Sans | `--text-primary` |
+| Body / Description | `12px` | `400` | `1.45` | UI Sans | `--text-muted` |
+| Tab / Nav Label | `12.5px` | `500` | `1.2` | UI Sans | `--text-muted` / `--text-primary` |
+| Metric / Pill Mono | `11px` | `600` | `1.2` | Mono | Semantic accent |
+| Micro Meta / ID | `10.5px` | `500` | `1.2` | Mono | `--text-dim` |
 
 ### Radii & Spacing
 
@@ -142,25 +142,25 @@
 
 Every V2 concept maps to a single, predictable visual token:
 
-| V2 Domain Concept      | State / Value                                            | Accent Token      | Visual Treatment                                |
+| V2 Domain Concept | State / Value | Accent Token | Visual Treatment |
 | :--------------------- | :------------------------------------------------------- | :---------------- | :---------------------------------------------- |
-| **Workflow Role**      | `backlog`                                                | `--text-muted`    | Neutral slate dot & subtle border               |
-|                        | `active`                                                 | `--accent-blue`   | Blue dot, blue lane accent                      |
-|                        | `review`                                                 | `--accent-amber`  | Amber dot, amber review pill                    |
-|                        | `done`                                                   | `--accent-teal`   | Teal dot, emerald completion bar                |
-| **Memory Reliability** | `approved`                                               | `--accent-teal`   | Teal pill (`Approved`) + check icon             |
-|                        | `verified`                                               | `--accent-blue`   | Blue pill (`Verified`) + evidence count         |
-|                        | `observed`                                               | `--accent-amber`  | Amber pill (`Observed`)                         |
-| **Attention Queue**    | Proposed memory / Awaiting review                        | `--accent-amber`  | `3px` solid amber left-accent card              |
-|                        | Blocked task / Memory contradiction / `delivery_unknown` | `--accent-red`    | `3px` solid coral left-accent card              |
-|                        | Active agent run / checkpoint                            | `--accent-indigo` | `3px` solid indigo left-accent card             |
-| **Idea Status**        | `captured`                                               | `--text-muted`    | Neutral pill                                    |
-|                        | `exploring`                                              | `--accent-indigo` | Indigo pill                                     |
-|                        | `promoted`                                               | `--accent-teal`   | Teal pill + linked task count                   |
-|                        | `archived`                                               | `--text-dim`      | Dimmed outline pill                             |
-| **Chat Dispatch**      | `delivered` / `acknowledged`                             | `--accent-teal`   | Teal mono chip                                  |
-|                        | `pending`                                                | `--accent-amber`  | Amber mono chip                                 |
-|                        | `delivery_unknown` / `failed`                            | `--accent-red`    | Coral mono chip + `Resend` / `Mark Ack` buttons |
+| **Workflow Role** | `backlog` | `--text-muted` | Neutral slate dot & subtle border |
+| | `active` | `--accent-blue` | Blue dot, blue lane accent |
+| | `review` | `--accent-amber` | Amber dot, amber review pill |
+| | `done` | `--accent-teal` | Teal dot, emerald completion bar |
+| **Memory Reliability** | `approved` | `--accent-teal` | Teal pill (`Approved`) + check icon |
+| | `verified` | `--accent-blue` | Blue pill (`Verified`) + evidence count |
+| | `observed` | `--accent-amber` | Amber pill (`Observed`) |
+| **Attention Queue** | Proposed memory / Awaiting review | `--accent-amber` | `3px` solid amber left-accent card |
+| | Blocked task / Memory contradiction / `delivery_unknown` | `--accent-red` | `3px` solid coral left-accent card |
+| | Active agent run / checkpoint | `--accent-indigo` | `3px` solid indigo left-accent card |
+| **Idea Status** | `captured` | `--text-muted` | Neutral pill |
+| | `exploring` | `--accent-indigo` | Indigo pill |
+| | `promoted` | `--accent-teal` | Teal pill + linked task count |
+| | `archived` | `--text-dim` | Dimmed outline pill |
+| **Chat Dispatch** | `delivered` / `acknowledged` | `--accent-teal` | Teal mono chip |
+| | `pending` | `--accent-amber` | Amber mono chip |
+| | `delivery_unknown` / `failed` | `--accent-red` | Coral mono chip + `Resend` / `Mark Ack` buttons |
 
 ---
 

@@ -26,11 +26,11 @@
 
 ## 2. Verification Results (`2026-12-14`)
 
-| Check      | Command             | Result                                       |
+| Check | Command | Result |
 | :--------- | :------------------ | :------------------------------------------- |
-| TypeScript | `npm run typecheck` | **Passed** (`0` errors)                      |
-| Build      | `npm run build`     | **Passed** (clean `dist/` output)            |
-| Test Suite | `npm test`          | **Passed** (`9/9` test files, `33/33` tests) |
+| TypeScript | `npm run typecheck` | **Passed** (`0` errors) |
+| Build | `npm run build` | **Passed** (clean `dist/` output) |
+| Test Suite | `npm test` | **Passed** (`9/9` test files, `33/33` tests) |
 
 ### Acceptance Criteria Verified
 
@@ -46,12 +46,12 @@
 
 Executed via [memoryFts5Benchmark.test.ts](../../tests/benchmarks/memoryFts5Benchmark.test.ts):
 
-| Metric                                             | Threshold                  | Observed                      |
+| Metric | Threshold | Observed |
 | :------------------------------------------------- | :------------------------- | :---------------------------- |
-| Top-5 Lexical Recall                               | `>= 0.75`                  | **`1.00`**                    |
-| Top-10 Lexical Recall                              | `>= 0.85`                  | **`1.00`**                    |
-| Duplicate Detection Rate (L1 + L2)                 | `>= 0.90`                  | **`1.00`**                    |
-| Contradiction Surfacing Rate (L3)                  | `>= 0.80`                  | **`1.00`**                    |
-| False Positive Rate                                | `<= 0.15`                  | **`0.00`**                    |
-| Search Latency (`P50` / `P95`)                     | `<= 15 ms` / `<= 50 ms`    | **`0.63 ms`** / **`1.28 ms`** |
-| Synonym / Paraphrase Recall (zero shared keywords) | Reported for V2.1 baseline | **`0.50`**                    |
+| Top-5 Lexical Recall | `>= 0.75` | **`1.00`** |
+| Top-10 Lexical Recall | `>= 0.85` | **`1.00`** |
+| Duplicate Detection Rate (L1 + L2) | `>= 0.90` | **`1.00`** |
+| Contradiction Surfacing Rate (L3) | `>= 0.80` | **`1.00`** |
+| False Positive Rate | `<= 0.15` | **`0.00`** |
+| Search Latency (`P50` / `P95`) | `<= 15 ms` / `<= 50 ms` | **`0.63 ms`** / **`1.28 ms`** |
+| Synonym / Paraphrase Recall (zero shared keywords) | Reported for V2.1 baseline | **`0.50`** |

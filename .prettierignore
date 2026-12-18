@@ -9,6 +9,5 @@ coverage/
 experiments/
 .graph-it/
 RESSOURCES/
-docs/
-README.md
+*.md
 package-lock.json

@@ -8,18 +8,18 @@
 
 ## 1. State Separation Matrix
 
-| State Dimension                   | Authoritative Entity & Field            | Allowed Values / Semantics                                                             | Never Conflate With                      |
+| State Dimension | Authoritative Entity & Field | Allowed Values / Semantics | Never Conflate With |
 | :-------------------------------- | :-------------------------------------- | :------------------------------------------------------------------------------------- | :--------------------------------------- |
-| **Business Work Stage**           | `Task.columnId` → `WorkflowColumn.role` | `backlog \| active \| review \| done`                                                  | `ExecutionRun.status` or `Task.blocked`  |
-| **Work Obstruction**              | `Task.blocked` + `blockerReason`        | `true \| false` (transversal across any column)                                        | A Kanban column or `ExecutionRun.status` |
-| **Idea Maturity**                 | `Idea.status`                           | `captured \| exploring \| promoted \| archived`                                        | `WorkflowColumn` or `Task`               |
-| **Agent Execution State**         | `ExecutionRun.status`                   | `queued \| running \| blocked \| interrupted \| awaiting_review \| approved \| failed` | `Task` business stage (`columnId`)       |
-| **Agent Session Lifecycle**       | `AgentSession.status`                   | `active \| paused \| completed \| abandoned`                                           | `ExecutionRun.status`                    |
-| **Memory Lifecycle**              | `MemoryEntry.status`                    | `proposed \| active \| deprecated \| superseded \| rejected`                           | `MemoryEntry.reliability`                |
-| **Memory Reliability**            | `MemoryEntry.reliability`               | `observed \| verified \| approved`                                                     | `MemoryEntry.status`                     |
-| **Temporary Session Context**     | `ContextSnapshot` + `SessionCheckpoint` | Point-in-time assembled bundle & resumable work state                                  | Durable `MemoryEntry`                    |
-| **Historical Audit / Milestones** | `TimelineEvent`                         | Immutable append-only events (`milestone \| normal \| audit`)                          | `Message` chat transcripts               |
-| **Delivery Transport**            | `InstructionDispatch.status`            | `queued \| sending \| delivered \| delivery_unknown \| acknowledged \| failed`         | `ExecutionRun.status`                    |
+| **Business Work Stage** | `Task.columnId` → `WorkflowColumn.role` | `backlog \| active \| review \| done` | `ExecutionRun.status` or `Task.blocked` |
+| **Work Obstruction** | `Task.blocked` + `blockerReason` | `true \| false` (transversal across any column) | A Kanban column or `ExecutionRun.status` |
+| **Idea Maturity** | `Idea.status` | `captured \| exploring \| promoted \| archived` | `WorkflowColumn` or `Task` |
+| **Agent Execution State** | `ExecutionRun.status` | `queued \| running \| blocked \| interrupted \| awaiting_review \| approved \| failed` | `Task` business stage (`columnId`) |
+| **Agent Session Lifecycle** | `AgentSession.status` | `active \| paused \| completed \| abandoned` | `ExecutionRun.status` |
+| **Memory Lifecycle** | `MemoryEntry.status` | `proposed \| active \| deprecated \| superseded \| rejected` | `MemoryEntry.reliability` |
+| **Memory Reliability** | `MemoryEntry.reliability` | `observed \| verified \| approved` | `MemoryEntry.status` |
+| **Temporary Session Context** | `ContextSnapshot` + `SessionCheckpoint` | Point-in-time assembled bundle & resumable work state | Durable `MemoryEntry` |
+| **Historical Audit / Milestones** | `TimelineEvent` | Immutable append-only events (`milestone \| normal \| audit`) | `Message` chat transcripts |
+| **Delivery Transport** | `InstructionDispatch.status` | `queued \| sending \| delivered \| delivery_unknown \| acknowledged \| failed` | `ExecutionRun.status` |
 
 ---
 
@@ -39,7 +39,7 @@ erDiagram
     WorkflowColumn ||--o{ Task : "authoritative stage"
     Task ||--o{ TaskChecklistItem : "contains"
     Task ||--o{ GitLink : "links commits/branch"
-    Task o|--o{ ExecutionRun : "executed by (optional for orphaned legacy runs)"
+    Task ||--o{ ExecutionRun : "executed by"
 
     MemoryThemeSchema ||--o{ MemoryEntry : "validates payload"
     MemoryEntry ||--o{ MemoryRevision : "version history"
