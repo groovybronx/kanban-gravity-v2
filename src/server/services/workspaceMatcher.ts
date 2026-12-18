@@ -23,7 +23,6 @@ export function parseFileUriToPath(uri: string): string | null {
   }
 }
 
-
 /**
  * Normalizes a filesystem path for strict exact workspace equality checks.
  *

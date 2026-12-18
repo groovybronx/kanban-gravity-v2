@@ -281,7 +281,7 @@ export function registerModelTools(
             activeProjectId:
               matchedProject?.id ??
               (projects.filter((p) => p.archivedAt === null).length === 1
-                ? projects.find((p) => p.archivedAt === null)?.id ?? null
+                ? (projects.find((p) => p.archivedAt === null)?.id ?? null)
                 : null),
             ...(args.workspacePath !== undefined || matchedProject !== null
               ? { matchedProjectId: matchedProject?.id ?? null }
