@@ -16,9 +16,9 @@ Reduce redundant checks in local/agent loops by moving them to GitHub Actions, a
 
 ## Workstream A — CI (PR 1)
 
-1. `ci.yml` triggers: `pull_request` and `push` on `develop` and `main`, plus `workflow_dispatch`.
+1. `ci.yml` triggers: `pull_request` on `develop` and `main`, plus `workflow_dispatch`. No `push` trigger: the PR run already validated the same code (branch discipline forbids direct pushes).
 2. Jobs:
-   - `quick` (every PR): `lint`, `format:check`, `typecheck`, `test:fast`.
+   - `quick` (every PR): `lint`, `format:check`, `typecheck`, and `test:fast` (skipped on PRs to `main`, where `full` runs the superset).
    - `full` (PRs to `main`): `build`, `npm test`.
    - `docs` (when `**/*.md` changes): `lint:md`.
    - `release` (major release only: version tag `v*.*.0` + `workflow_dispatch`): `build`, `test`, `pack:plugin`, `benchmark:memory`. `validate:plugin` is not in CI (needs `agy`): it stays a local, manual step before a major release.

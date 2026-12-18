@@ -1,8 +1,6 @@
 name: CI
 
 on:
-  push:
-    branches: [main, develop]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -42,13 +40,15 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # PRs to main run the full suite (superset) in the `full` job instead.
       - name: Fast tests
+        if: github.event_name == 'pull_request' && github.base_ref != 'main'
         run: npm run test:fast
 
   full:
     name: Build & Full Test Suite
-    # Only gate merges into main (develop -> main) and pushes to main.
-    if: github.base_ref == 'main' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    # Only gates PRs into main (develop -> main), replacing the fast tests of `quick`.
+    if: github.base_ref == 'main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
