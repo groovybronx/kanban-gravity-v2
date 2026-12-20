@@ -28,6 +28,7 @@ Completed plans and walkthroughs, merged per delivery batch (original files rema
 | [V2.0.1_HARDENING.md](./history/V2.0.1_HARDENING.md) | Lot 1 (backend MCP), Lot 2 (tokens, MCP v2), Lot 3 (UI work) |
 | [KBG-33-35_AGENT_BRIDGE.md](./history/KBG-33-35_AGENT_BRIDGE.md) | Entity links, session-task binding, autonomous agent bridge |
 | [PR45_QODO_REMEDIATION.md](./history/PR45_QODO_REMEDIATION.md) | PR 45 review remediation |
+| [DOCS_CI_REFACTOR.md](./history/DOCS_CI_REFACTOR.md) | CI simplification, documentation reorganization & SSOT follow-up |
 
 ## Experiments (`experiments/`)
 

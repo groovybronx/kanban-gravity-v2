@@ -38,7 +38,7 @@ AI coding agents increasingly execute multi-step software engineering work acros
 ### 2.1 Target Personas
 
 - **Human Supervisor / Developer (Primary Operator):** Owns product direction, architectural integrity, final task acceptance (`Done`), memory governance, and sensitive local host operations. Interacts primarily through the 4-tab React 19 MCP App UI (`Overview | Work | Project Memory | Chat`).
-- **Autonomous Coding Agent (AI Collaborator):** Executes scoped engineering tasks across sessions via the 25 model-accessible MCP tools. Reads structured project context, progresses work up to `review`, captures ideas, proposes/enriches memory with provenance, and saves resumable checkpoints.
+- **Autonomous Coding Agent (AI Collaborator):** Executes scoped engineering tasks across sessions via the model-accessible MCP tools ([V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)). Reads structured project context, progresses work up to `review`, captures ideas, proposes/enriches memory with provenance, and saves resumable checkpoints.
 
 ### 2.2 Operating Contract Between Humans and AI Agents
 
@@ -240,7 +240,7 @@ Every `TimelineEvent` records `actorType` (`human | agent | system`), `actorId`,
 
 - **Resumable Sessions & Checkpoints:** Agents open work via `session_start` (creating/resuming an `AgentSession` + `ExecutionRun` + bounded `ContextSnapshot`), persist structured progress via `session_checkpoint`, and close via `session_end`. Interrupted or crashed runs remain inspectable and resumable with traceable context provenance.
 - **Scoped Chat & Durable Instruction Dispatch:** Supports a `Project General` thread and entity-scoped `Task` / `Idea` threads. Human instructions sent to agents track explicit `InstructionDispatch` states (`queued | sent | acknowledged | failed | delivery_unknown`), with human recovery actions (`Resend`, `Mark Acknowledged`) when host delivery confirmation is uncertain.
-- **Fail-Closed Privileged Human Channel (`POD-08`, `POD-09`, `TU-1`):** All 12 privileged UI operations (`ui_*`: task completion to `done`, governed memory approval/rejection, conflict resolution, run approval, column role/deletion mutations, shell stage actions, project archive) are isolated via `visibility: ["app"]` host-router enforcement and server-side `AuthorizationService` checks. Model callers cannot invoke or forge them.
+- **Fail-Closed Privileged Human Channel (`POD-08`, `POD-09`, `TU-1`):** All privileged UI operations (`ui_*`: task completion to `done`, governed memory approval/rejection, conflict resolution, run approval, column role/deletion mutations, shell stage actions, project archive) are isolated via `visibility: ["app"]` host-router enforcement and server-side `AuthorizationService` checks. Model callers cannot invoke or forge them.
 
 ---
 
@@ -307,9 +307,9 @@ All UI surfaces, atmospheric tokens, typography, status semantics, and signature
 
 - **Local-First Concurrency & Crash Safety (`TU-2`):** SQLite runs in `WAL` mode with `BEGIN IMMEDIATE` transactions, bounded `SQLITE_BUSY` retries, `PRAGMA foreign_keys = ON`, and `SIGKILL` recovery across multiple Antigravity windows.
 - **Search & Context Performance (`ADR-05`):** FTS5 lexical search across Tasks, Ideas, Memory, and Timeline remains fast and bounded by token budgets (`default 6000` tokens) without silent truncation of permanent history.
-- **Security & Trust Boundary (`TU-1`, `POD-08`, `POD-09`):** Strict `visibility: ["app"]` isolation for the 12 privileged UI tools; fail-closed server-side authorization; zero shell execution triggered automatically by column moves.
-- **Clean MCP Surface (`POD-11`, Approved Strict Clean Break):** Exactly **37 tools** (`25` model-accessible + `12` `["app"]`-only UI tools) with zero V1 `--legacy-aliases` or compatibility shims.
-- **Token-Efficient MCP v2 Wire Contract (`V2.0.1 Lot 2`):** The 25 model-accessible tools default to compact **TOON** serialization (`@toon-format/toon`, with opt-in `format: "json"`), while the 12 `["app"]`-only UI tools and React UI calls (`ExtAppsMcpClient`) remain pure JSON. `project_get_context` and `session_start` emit flat **`ContextSnapshot v2`** payloads strictly bounded to `<= 8,192` UTF-8 bytes inline (preventing host `output.txt` spills while preserving SQLite audit rows and `availableCounts`), and search tools (`task_search`, `idea_search`, `timeline_query`, `memory_query`) default to compact `detail: "index"` with safe pagination limits (`50`) before on-demand drill-down.
+- **Security & Trust Boundary (`TU-1`, `POD-08`, `POD-09`):** Strict `visibility: ["app"]` isolation for privileged UI tools; fail-closed server-side authorization; zero shell execution triggered automatically by column moves.
+- **Clean MCP Surface (`POD-11`, Approved Strict Clean Break):** Strict split between model-accessible and `["app"]`-only UI tools (authoritative inventory & counts in [V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)) with zero V1 `--legacy-aliases` or compatibility shims.
+- **Token-Efficient MCP v2 Wire Contract (`V2.0.1 Lot 2`):** Model-accessible tools default to compact **TOON** serialization (`@toon-format/toon`, with opt-in `format: "json"`), while `["app"]`-only UI tools and React UI calls (`ExtAppsMcpClient`) remain pure JSON. `project_get_context` and `session_start` emit flat **`ContextSnapshot v2`** payloads strictly bounded to `<= 8,192` UTF-8 bytes inline (preventing host `output.txt` spills while preserving SQLite audit rows and `availableCounts`), and search tools (`task_search`, `idea_search`, `timeline_query`, `memory_query`) default to compact `detail: "index"` with safe pagination limits (`50`) before on-demand drill-down.
 - **Self-Contained Plugin Packaging (`ADR-12`):** The distributable Antigravity plugin lives in an isolated `plugin/` directory passing `agy plugin validate --strict ./plugin`, shipping `plugin/dist/kanban-mcp.mjs` (Node `>= 22.13.0` pre-flight launcher), `plugin/dist/kanban-server.mjs`, and `plugin/dist/ui/index.html` (single-file React 19 bundle) with zero runtime `node_modules` or external CDN dependencies, plus `aux_pane` `hideFloatingComposer: true` to protect the Chat tab composer.
 - **Cross-Platform Workspace Picker (`TU-3`):** Verified native picker on macOS (`darwin`), contract-verified on Linux/Windows, with deterministic manual fallback on headless/SSH/CI environments.
 
@@ -319,7 +319,7 @@ All UI surfaces, atmospheric tokens, typography, status semantics, and signature
 
 ### 7.1 V2.0 Shipped Baseline (`M1`–`M3`, `M5`, `M6`)
 
-- Complete SQLite schema & migrations (`0001`–`0005`), Core Work Domain, Dynamic 7-Theme Memory + 4-Layer Dedup + FTS5, Session Continuity & `AuthorizationService`, 37-tool MCP Server, React 19 4-tab Glassmorphism UI, `TU-3` Workspace Picker UI + fallback, and full automated test suite (`29/29` files, `162/162` tests).
+- Complete SQLite schema & migrations (`0001`–`0005`), Core Work Domain, Dynamic 7-Theme Memory + 4-Layer Dedup + FTS5, Session Continuity & `AuthorizationService`, MCP Server ([V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)), React 19 4-tab Glassmorphism UI, `TU-3` Workspace Picker UI + fallback, and full automated test suite (`29/29` files, `162/162` tests).
 
 ### 7.2 V2.0 Maintenance / Hardening (Open Technical Items)
 
@@ -355,7 +355,7 @@ All 13 active acceptance criteria defined in [V2_TARGET_ARCHITECTURE.md §7](./d
 Every future feature, UX change, or MCP tool proposal must pass these five checks before implementation:
 
 1. **Single-Authority Integrity:** Does it preserve `Task.columnId → WorkflowColumn.role` as the sole business stage and keep `ExecutionRun.status` strictly separate?
-2. **Human-Agent Trust Boundary:** Does it respect the `25` model vs. `12` privileged UI split (`["app"]`), never allowing agents to auto-close tasks, overwrite `approved` memory, or trigger shell actions without human approval?
+2. **Human-Agent Trust Boundary:** Does it respect the model vs. privileged UI (`["app"]`) split defined in [V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools), never allowing agents to auto-close tasks, overwrite `approved` memory, or trigger shell actions without human approval?
 3. **Board + Memory Clarity:** Does it strengthen one of the 5 core capabilities without adding competing top-level tabs (`POD-01`) or polluting Board/Timeline with noise?
 4. **History & Provenance Honesty:** Does it preserve append-only significant events and revision lineage without silent truncation or silent fallbacks?
 5. **Spec & PRD Synchronization:** If approved behavior changes, are `PRD.md`, affected `docs/specs/`, and `DESIGN.md` updated in the same PR?
