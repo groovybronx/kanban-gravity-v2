@@ -568,7 +568,7 @@ describe("M2 Dynamic Memory Governance, 4-Layer Dedup & Acceptance #2-#6, #13", 
     expect(replay.revision.id).toBe(first.revision.id);
 
     // Simulate a human-rejected operational entry (status='rejected', reliability!='approved').
-    env.txManager.runInTransaction((db) => {
+    await env.txManager.runInTransaction((db) => {
       db.prepare(
         `UPDATE memory_entries SET status = 'rejected', reliability = 'observed' WHERE project_id = ? AND id = ?;`,
       ).run(projectId, first.entry.id);
