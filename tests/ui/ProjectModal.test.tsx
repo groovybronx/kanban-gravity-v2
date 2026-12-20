@@ -338,4 +338,51 @@ describe("ProjectModal & TU-3 Workspace Picker UI", () => {
       runtime.close();
     }
   });
+
+  it("enforces canonical KeyPrefixSchema regex (1-8 uppercase alphanumeric starting with A-Z)", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const onSaved = vi.fn(async () => undefined);
+    const { client, spy } = createMockCaller(async (name) => {
+      if (name === "ui_project_create") {
+        return { project: { ...SAMPLE_PROJECT, keyPrefix: "A" } };
+      }
+      throw new Error(`Unexpected tool ${name}`);
+    });
+
+    const view = render(
+      <ProjectModal
+        mode="create"
+        client={client}
+        onClose={onClose}
+        onSaved={onSaved}
+      />,
+    );
+
+    const nameInput = view.getByLabelText("Project Name");
+    const prefixInput = view.getByLabelText("Key Prefix");
+    await user.type(nameInput, "Alpha");
+
+    // Reject leading digit
+    await user.clear(prefixInput);
+    await user.type(prefixInput, "1AB");
+    await user.click(view.getByRole("button", { name: "Create Project" }));
+    expect(view.getByRole("alert")).toHaveTextContent(
+      /1 to 8 uppercase letters or digits starting with A-Z/i,
+    );
+    expect(spy).not.toHaveBeenCalled();
+
+    // Accept single uppercase letter (minLength 1)
+    await user.clear(prefixInput);
+    await user.type(prefixInput, "A");
+    await user.click(view.getByRole("button", { name: "Create Project" }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith("ui_project_create", {
+        name: "Alpha",
+        keyPrefix: "A",
+        description: undefined,
+        workspacePath: null,
+      });
+    });
+  });
 });

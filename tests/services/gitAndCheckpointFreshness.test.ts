@@ -386,5 +386,54 @@ describe("M3 Phase 4 — Read-only GitService & CheckpointFreshnessService", () 
       expect(result.freshness).toBe("stale");
       expect(result.stalenessReasons).toEqual(["workspace_inaccessible"]);
     });
+
+    it("detects task_column_changed via timeline events (TaskMoved and TaskReopened) without expectedTaskColumnId", async () => {
+      const { env, projectId, columns, task, checkpoint } =
+        await setupWithGitCheckpoint();
+
+      // Advance wall clock by > 1 ms so the move event strictly follows checkpoint.createdAt
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      const activeCol = columns.find((c) => c.role === "active")!;
+      await env.taskService.moveTask(projectId, task.id, {
+        targetColumnId: activeCol.id,
+      });
+
+      const moved = await env.checkpointFreshnessService.validateCheckpoint(
+        projectId,
+        checkpoint.id,
+      );
+      expect(moved.freshness).toBe("stale");
+      expect(moved.stalenessReasons).toContain("task_column_changed");
+
+      // Move to done, create a new checkpoint while in done, then reopen to active
+      const doneCol = columns.find((c) => c.role === "done")!;
+      await env.taskService.moveTask(projectId, task.id, {
+        targetColumnId: doneCol.id,
+        actorType: "human",
+        confirmDoneMove: true,
+      });
+      const doneCheckpoint = await env.sessionService.checkpoint(projectId, {
+        sessionId: checkpoint.sessionId,
+        runId: checkpoint.runId ?? undefined,
+        objective: "Verify TaskReopened drift",
+        currentState: "Task in done column",
+        nextAction: "Wait for reopen",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      await env.taskService.moveTask(projectId, task.id, {
+        targetColumnId: activeCol.id,
+        actorType: "human",
+        confirmDoneMove: true,
+      });
+
+      const reopened = await env.checkpointFreshnessService.validateCheckpoint(
+        projectId,
+        doneCheckpoint.checkpoint.id,
+      );
+      expect(reopened.freshness).toBe("stale");
+      expect(reopened.stalenessReasons).toContain("task_column_changed");
+    });
   });
 });

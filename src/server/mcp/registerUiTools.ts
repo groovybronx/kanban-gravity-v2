@@ -4,6 +4,7 @@ import { NotFoundError, ValidationError } from "../../shared/errors.js";
 import {
   ConversationScopeTypeSchema,
   JsonObjectSchema,
+  KeyPrefixSchema,
   MemoryConflictResolutionSchema,
   ProjectSettingsSchema,
   StageActionSchema,
@@ -39,13 +40,7 @@ export function registerUiTools(
           .optional(),
         description: z.string().max(4000).optional(),
         workspacePath: z.string().min(1).nullable().optional(),
-        keyPrefix: z
-          .string()
-          .trim()
-          .min(2)
-          .max(10)
-          .regex(/^[A-Z0-9]+$/)
-          .optional(),
+        keyPrefix: KeyPrefixSchema.optional(),
       }),
       _meta: APP_ONLY_META,
     },

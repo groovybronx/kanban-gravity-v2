@@ -763,4 +763,43 @@ describe("Lot 2 — Token & MCP v2 Optimization (KBG-16..KBG-20)", () => {
     expect(full.total).toBe(60);
     expect(full.tasks).toHaveLength(60);
   });
+
+  it("P0-4: caps oversized session_start pendingInstructions to <= 8192 UTF-8 bytes at top-level with context.truncated=true", async () => {
+    const h = await createHarness();
+    const { projectId, focusedTaskId } = await seedKabanVibetestScaleProject(
+      h.runtime,
+    );
+
+    // Queue many large pending instructions targeting the focused task
+    for (let i = 0; i < 20; i += 1) {
+      await h.runtime.conversationService.queueInstruction(projectId, {
+        scopeType: "task",
+        scopeId: focusedTaskId,
+        taskId: focusedTaskId,
+        content: `Instruction #${i}: ${"Please verify invariant X carefully. ".repeat(18)}`,
+        createdBy: "human",
+      });
+    }
+
+    const res = (await h.client.callTool({
+      name: "session_start",
+      arguments: {
+        projectId,
+        agentIdentity: "agent:p0-cap-test",
+        taskId: focusedTaskId,
+        format: "toon",
+      },
+    })) as CallToolResult;
+    expect(res.isError).not.toBe(true);
+    const text = getText(res);
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(8192);
+
+    const decoded = decodeToon(text) as {
+      readonly context: { readonly truncated: boolean };
+      readonly pendingInstructions: ReadonlyArray<unknown>;
+    };
+    expect(decoded.context.truncated).toBe(true);
+    expect(Array.isArray(decoded.pendingInstructions)).toBe(true);
+    expect(decoded.pendingInstructions.length).toBeLessThan(20);
+  });
 });

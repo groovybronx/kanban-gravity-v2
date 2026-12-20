@@ -133,8 +133,10 @@ export function ProjectModal({
     }
 
     const trimmedPrefix = keyPrefix.trim().toUpperCase();
-    if (mode === "create" && !/^[A-Z0-9]{2,10}$/.test(trimmedPrefix)) {
-      setError("Key prefix must be 2 to 10 uppercase letters or digits.");
+    if (mode === "create" && !/^[A-Z][A-Z0-9]{0,7}$/.test(trimmedPrefix)) {
+      setError(
+        "Key prefix must be 1 to 8 uppercase letters or digits starting with A-Z.",
+      );
       return;
     }
 
@@ -242,7 +244,7 @@ export function ProjectModal({
                 aria-label="Key Prefix"
                 placeholder="PRJ"
                 value={keyPrefix}
-                maxLength={10}
+                maxLength={8}
                 disabled={submitting}
                 onChange={(e) => setKeyPrefix(e.target.value.toUpperCase())}
                 style={{
