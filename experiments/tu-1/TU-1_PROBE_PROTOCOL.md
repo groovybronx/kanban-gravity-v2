@@ -58,4 +58,4 @@
 rm -rf ~/.gemini/config/plugins/tu1-probe /tmp/tu1-probe.jsonl
 ```
 
-Update [TU-1_HOST_TRUST_BOUNDARY_REPORT.md](./TU-1_HOST_TRUST_BOUNDARY_REPORT.md), [V2_PRODUCT_OWNER_DECISIONS.md](../../docs/governance/V2_PRODUCT_OWNER_DECISIONS.md) (`POD-09`), and [ROADMAP.md](../../ROADMAP.md) with the observed results before starting M5.
+Update [TU-1_HOST_TRUST_BOUNDARY_REPORT.md](./TU-1_HOST_TRUST_BOUNDARY_REPORT.md), [V2_PRODUCT_OWNER_DECISIONS.md](../../docs/decisions/product-decisions.md) (`POD-09`), and [ROADMAP.md](../../ROADMAP.md) with the observed results before starting M5.

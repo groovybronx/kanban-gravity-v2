@@ -18,6 +18,5 @@
     "release/**",
     "docs/archive/**",
     ".graph-it/**",
-    "RESSOURCES/**",
   ],
 }

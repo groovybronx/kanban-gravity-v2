@@ -38,7 +38,7 @@
 1. **Core Domain & Zod Schemas** (`Project`, `WorkflowColumn`, `Task`, `Idea`, `Memory*`, `TimelineEvent`, `Session*`, `ContextSnapshot`) + `ThemeRegistry`.
 2. **Normalized SQLite Storage & Migrations** (`0001_initial.sql`, FTS5 tables, `SqliteTransactionManager`, DAOs).
 3. **Domain Services & `AuthorizationService`** (reusing `actionRunner.ts` and adapting `GitService.ts`).
-4. ~~**V1 → V2 Importer & Reconciliation Suite** (reusing rotated backup helpers).~~ _(**DESCOPED `2026-12-14`** — Greenfield V2 DB; see [ROADMAP.md](../../ROADMAP.md).)_
+4. ~~**V1 → V2 Importer & Reconciliation Suite** (reusing rotated backup helpers).~~ _(**DESCOPED `2026-12-14`** — Greenfield V2 DB; see [ROADMAP.md](../../../ROADMAP.md).)_
 5. **37-Tool MCP Server** (`25` model + `12` UI-only) + `plugin/rules/AGENTS.md` & `SKILL.md`.
 6. **React 19 V2 UI** (`Overview | Work | Project Memory | Chat`) + DOM/Testing Library test suite.
 

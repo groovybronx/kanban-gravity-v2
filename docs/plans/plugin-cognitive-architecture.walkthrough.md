@@ -2,7 +2,7 @@
 
 > **Branch:** `feat/plugin-cognitive-architecture` (from `develop`)
 > **Date:** 2026-12-20
-> **Plan:** [PLUGIN_COGNITIVE_ARCHITECTURE_PLAN.md](./PLUGIN_COGNITIVE_ARCHITECTURE_PLAN.md)
+> **Plan:** [plugin-cognitive-architecture.plan.md](./plugin-cognitive-architecture.plan.md)
 
 ---
 
@@ -20,7 +20,7 @@
 - **[src/server/hooks/hookHandlers.ts](../../src/server/hooks/hookHandlers.ts):**
   - Updated `SessionStart` hook notice to emit copy-pasteable canonical values (`agentIdentity: "agent:<conversationId>", externalConversationId: "<conversationId>"`, or `agentIdentity: "Antigravity_AI"` when no conversation ID is present) instead of an unfilled placeholder.
 - **[src/server/mcp/createMcpServer.ts](../../src/server/mcp/createMcpServer.ts):**
-  - Removed `KANBAN_MCP_SERVER_INSTRUCTIONS` and `{ instructions }` from `new McpServer(...)` so `plugin/rules/AGENTS.md` is the single always-on instruction layer inside the self-contained Antigravity plugin (`ADR-12`). Synced [V2_TARGET_ARCHITECTURE.md §6.3](../../docs/specs/V2_TARGET_ARCHITECTURE.md#63-autonomous-agent---plugin-bridge-kbg-35) and reconciled stale `12 / 37` body counts to `13 / 38` (`ui_project_delete`, PR #54).
+  - Removed `KANBAN_MCP_SERVER_INSTRUCTIONS` and `{ instructions }` from `new McpServer(...)` so `plugin/rules/AGENTS.md` is the single always-on instruction layer inside the self-contained Antigravity plugin (`ADR-12`). Synced [architecture.md §6.3](../specs/architecture.md#63-autonomous-agent--plugin-bridge-kbg-35) and reconciled stale `12 / 37` body counts to `13 / 38` (`ui_project_delete`, PR #54).
 
 ### C. Packaged Plugin Cognitive Layer (`plugin/`) & PRD Sync
 

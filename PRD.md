@@ -1,10 +1,10 @@
 # Kanban Gravity V2 — Product Requirements Document (PRD)
 
-> **Document Status:** Authoritative Product Source of Truth (`V2.0 Shipped Baseline`, `2026-12-16`)
+> **Document Status:** Authoritative Product Source of Truth (`v2.0.0` baseline + `V2.0.1` hardening, `2026-12-20`)
 > **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>
-> **Supersedes:** [docs/archive/V2_PRODUCT_SPEC.md](./docs/archive/V2_PRODUCT_SPEC.md) (100% of functional rules absorbed without loss) and legacy V1 `docs/PRD.md` (`groovybronx/kanban-gravity`)
-> **Companion Specifications:** [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md) · [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md) · [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) · [DESIGN.md](./DESIGN.md)
-> **Governance & Roadmap:** [V2_PRODUCT_OWNER_DECISIONS.md](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md) (`POD-01`–`POD-13`) · [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-01`–`ADR-12`) · [ROADMAP.md](./ROADMAP.md)
+> **Supersedes:** [docs/archive/pre-v2-product-spec.md](./docs/archive/pre-v2-product-spec.md) and legacy V1 `docs/PRD.md` (`groovybronx/kanban-gravity`)
+> **Companion Specifications:** [domain-model.md](./docs/specs/domain-model.md) · [memory-engine.md](./docs/specs/memory-engine.md) · [architecture.md](./docs/specs/architecture.md) · [DESIGN.md](./DESIGN.md)
+> **Decisions & Roadmap:** [product-decisions.md](./docs/decisions/product-decisions.md) (`POD-01`–`POD-13`) · [architecture-decisions.md](./docs/decisions/architecture-decisions.md) (`ADR-01`–`ADR-12`) · [ROADMAP.md](./ROADMAP.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 ---
 
@@ -38,7 +38,7 @@ AI coding agents increasingly execute multi-step software engineering work acros
 ### 2.1 Target Personas
 
 - **Human Supervisor / Developer (Primary Operator):** Owns product direction, architectural integrity, final task acceptance (`Done`), memory governance, and sensitive local host operations. Interacts primarily through the 4-tab React 19 MCP App UI (`Overview | Work | Project Memory | Chat`).
-- **Autonomous Coding Agent (AI Collaborator):** Executes scoped engineering tasks across sessions via the model-accessible MCP tools ([V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)). Reads structured project context, progresses work up to `review`, captures ideas, proposes/enriches memory with provenance, and saves resumable checkpoints.
+- **Autonomous Coding Agent (AI Collaborator):** Executes scoped engineering tasks across sessions via the model-accessible MCP tools ([architecture.md#mcp-tool-contract](./docs/specs/architecture.md#mcp-tool-contract)). Reads structured project context, progresses work up to `review`, captures ideas, proposes/enriches memory with provenance, and saves resumable checkpoints.
 
 ### 2.2 Operating Contract Between Humans and AI Agents
 
@@ -115,7 +115,7 @@ Each Project configures:
 - **Rule 7 — Stage Actions:** Columns may configure `agent_prompt` or `shell_command` stage actions (`WorkflowColumn.actionJson`) with distinct semantics:
   - _`agent_prompt`:_ May be eligible for `Autonomous` or `Supervised` execution depending on project supervision policy (`POD-08`) and configured trigger conditions; cannot advance a task to `done` or bypass governance.
   - _`shell_command`:_ Must remain subject to server-side authorization and human approval (`Approval Required`, `POD-08`, `POD-09`, `TU-1`); a column transition **never** by itself authorizes or triggers a shell command.
-  - Entering a column never bypasses authorization, supervision policies, or approval requirements; full trigger, principal, idempotency, retry, and audit contracts are defined in [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md).
+  - Entering a column never bypasses authorization, supervision policies, or approval requirements; full trigger, principal, idempotency, retry, and audit contracts are defined in [architecture.md](./docs/specs/architecture.md).
 - **Rule 8 — Changing a Column's Role:** Every change to a column's normalized `role` (regardless of source or destination role) requires explicit human confirmation explaining that every task in that column will acquire a different business stage. Display-name-only changes and column reordering do **not** require role-change confirmation. Approved role changes execute transactionally inside SQLite and record `TimelineEvent` (`WorkflowColumnRoleChanged`) audit history without weakening authorization or supervision rules.
 
 #### Column Deletion & Reassignment Rules (`POD-02`, Approved Option A)
@@ -126,7 +126,7 @@ Each Project configures:
 #### Task Lifecycle & Blockers
 
 - **Creation:** Created in a non-terminal column (`role !== "done"`, defaulting to the first `backlog` column).
-- **Progression:** Moves across columns via human drag/action or authorized agent transitions (`task_move`, or `session_start` / `session_end` forward stage progression up to `review`).
+- **Progression:** Moves across columns via human drag/action or explicit authorized agent transitions (`task_move`, up to `review`). `session_end` updates run/session state and saves the final checkpoint without moving `Task.columnId`.
 - **Blocked Indicator (Transversal):** `blocked: boolean` + `blockerReason: string | null` overlays any column without requiring a "Blocked" column. Blocking a task pauses active `ExecutionRun` progression; unblocking clears `blockerReason` and makes paused/blocked runs resumable.
 - **Archival:** `archivedAt: timestamp | null`. Archived tasks leave active Board lanes, keep all links/runs/history intact, and can be restored (`archived: false`).
 
@@ -184,7 +184,7 @@ stateDiagram-v2
 
 ### 3.4 Dynamic Project Memory
 
-Detailed schema, deduplication, and FTS5 ranking mechanics are specified in [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md). At the product level:
+Detailed schema, deduplication, and FTS5 ranking mechanics are specified in [memory-engine.md](./docs/specs/memory-engine.md). At the product level:
 
 - **7 Built-In Typed Themes (`POD-07`):**
   - _5 Governed Themes (human approval required for `approved` authority):_ `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`.
@@ -192,7 +192,7 @@ Detailed schema, deduplication, and FTS5 ranking mechanics are specified in [V2_
   - _V2.0 UI Boundary:_ V2.0 ships the 7 built-in themes in the UI while keeping `memory_theme_schemas` extensible in SQLite for V2.1 runtime UI editing.
 - **No Separate Notes Library (`POD-04`, Approved Option A):** Unstructured notes are modeled as `MemoryEntry` items (e.g., `reference` or `proposed` entries) rather than a separate V1 Notes silo.
 - **Reliability & Governance (`POD-06`, Approved Option A):**
-  - Entries progress through explicit reliability tiers (`proposed`, `observed`, `verified`, `approved`, `deprecated`).
+  - Entries separate **lifecycle status** (`proposed | active | deprecated | superseded | rejected`) from **reliability tier** (`observed | verified | approved`).
   - Agents **never** silently overwrite `approved` memory; they submit corrections via `memory_mutate(op: "correct")` or surface conflicts (`MemoryConflict`) for human resolution in the Approval & Contradiction Queue.
   - Every mutation records an immutable `MemoryRevision` with full provenance (`actorType`, `actorId`, `sourceRef`, `reason`).
 - **4-Layer Deduplication & Layered FTS5 Retrieval (`ADR-05`):** Prevents duplicate memory bloat via canonical key matching, normalized title/body similarity, FTS5 candidate lookup, and explicit conflict detection.
@@ -230,14 +230,14 @@ Every `TimelineEvent` records `actorType` (`human | agent | system`), `actorId`,
   2. **Permanent Knowledge History (`MemoryRevision` & source provenance):** Retained indefinitely alongside every `MemoryEntry`.
   3. **Operational Execution Records (`ExecutionRun`, `SessionCheckpoint`):** Retained across active/completed tasks for execution continuity and debugging; never mixed into permanent decision deletion.
   4. **Temporary / Bulky Snapshots (`ContextSnapshot`, `ContextRetrievalEvent`, `idempotency_keys`):** Governed by an explicit Product-Owner-configured operational cleanup policy (`POD-12`; default is **non-destructive / disabled archival pruning** until concrete thresholds are validated under `TU-4`).
-  5. **Shell Outputs & Technical Artifacts:** `audit` stdout/stderr blobs are size-capped inline at capture time (`64 KiB` in `actionRunner.ts`, optionally offloaded to `<dataDir>/archives/...`); cold `.jsonl.gz` archival of aged `audit` logs retains SQLite index headers so archived events remain discoverable and restorable on demand without deleting meaningful project history.
+  5. **Shell Outputs & Technical Artifacts:** `audit` stdout/stderr blobs are size-capped inline at capture time (optionally offloaded to `<dataDir>/archives/...`); cold `.jsonl.gz` archival of aged `audit` logs retains SQLite index headers so archived events remain discoverable and restorable on demand without deleting meaningful project history.
 
 ---
 
 ### 3.6 Session Continuity, Chat & Privileged Human Channel
 
 - **Resumable Sessions & Checkpoints:** Agents open work via `session_start` (creating/resuming an `AgentSession` + `ExecutionRun` + bounded `ContextSnapshot`), persist structured progress via `session_checkpoint`, and close via `session_end`. Interrupted or crashed runs remain inspectable and resumable with traceable context provenance.
-- **Scoped Chat & Durable Instruction Dispatch:** Supports a `Project General` thread and entity-scoped `Task` / `Idea` threads. Human instructions sent to agents track explicit `InstructionDispatch` states (`queued | sent | acknowledged | failed | delivery_unknown`), with human recovery actions (`Resend`, `Mark Acknowledged`) when host delivery confirmation is uncertain.
+- **Scoped Chat & Durable Instruction Dispatch:** Supports a `Project General` thread and entity-scoped `Task` / `Idea` / `Memory` threads. Human instructions sent to agents track explicit `InstructionDispatch` states (`queued | sending | delivered | delivery_unknown | acknowledged | failed`), with human recovery actions (`Resend`, `Mark Acknowledged`) when host delivery confirmation is uncertain.
 - **Fail-Closed Privileged Human Channel (`POD-08`, `POD-09`, `TU-1`):** All privileged UI operations (`ui_*`: task completion to `done`, governed memory approval/rejection, conflict resolution, run approval, column role/deletion mutations, shell stage actions, project archive) are isolated via `visibility: ["app"]` host-router enforcement and server-side `AuthorizationService` checks. Model callers cannot invoke or forge them.
 
 ---
@@ -306,33 +306,18 @@ All UI surfaces, atmospheric tokens, typography, status semantics, and signature
 - **Local-First Concurrency & Crash Safety (`TU-2`):** SQLite runs in `WAL` mode with `BEGIN IMMEDIATE` transactions, bounded `SQLITE_BUSY` retries, `PRAGMA foreign_keys = ON`, and `SIGKILL` recovery across multiple Antigravity windows.
 - **Search & Context Performance (`ADR-05`):** FTS5 lexical search across Tasks, Ideas, Memory, and Timeline remains fast and bounded by token budgets (`default 6000` tokens) without silent truncation of permanent history.
 - **Security & Trust Boundary (`TU-1`, `POD-08`, `POD-09`):** Strict `visibility: ["app"]` isolation for privileged UI tools; fail-closed server-side authorization; zero shell execution triggered automatically by column moves.
-- **Clean MCP Surface (`POD-11`, Approved Strict Clean Break):** Strict split between model-accessible and `["app"]`-only UI tools (authoritative inventory & counts in [V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)) with zero V1 `--legacy-aliases` or compatibility shims.
-- **Token-Efficient MCP v2 Wire Contract (`V2.0.1 Lot 2`):** Model-accessible tools default to compact **TOON** serialization (`@toon-format/toon`, with opt-in `format: "json"`), while `["app"]`-only UI tools and React UI calls (`ExtAppsMcpClient`) remain pure JSON. `project_get_context` and `session_start` emit flat **`ContextSnapshot v2`** payloads strictly bounded to `<= 8,192` UTF-8 bytes inline (preventing host `output.txt` spills while preserving SQLite audit rows and `availableCounts`), and search tools (`task_search`, `idea_search`, `timeline_query`, `memory_query`) default to compact `detail: "index"` with safe pagination limits (`50`) before on-demand drill-down.
-- **Self-Contained Plugin Packaging (`ADR-12`):** The distributable Antigravity plugin lives in an isolated `plugin/` directory passing `agy plugin validate --strict ./plugin`, shipping `plugin/dist/kanban-mcp.mjs` (Node `>= 22.13.0` pre-flight launcher), `plugin/dist/kanban-server.mjs`, and `plugin/dist/ui/index.html` (single-file React 19 bundle) with zero runtime `node_modules` or external CDN dependencies, plus `aux_pane` `hideFloatingComposer: true` to protect the Chat tab composer.
+- **Clean MCP Surface (`POD-11`, Approved Strict Clean Break):** Strict split between model-accessible and `["app"]`-only UI tools (authoritative inventory & counts in [architecture.md#mcp-tool-contract](./docs/specs/architecture.md#mcp-tool-contract)) with zero V1 `--legacy-aliases` or compatibility shims.
+- **Token-Efficient MCP Wire Contract:** Model-accessible tools default to compact TOON serialization (opt-in `format: "json"`), while `["app"]`-only UI tools remain pure JSON. Inline `ContextSnapshot v2` payloads are bounded to `<= 8,192` UTF-8 bytes, and search tools default to compact `detail: "index"` views (implementation details in [architecture.md](./docs/specs/architecture.md)).
+- **Self-Contained Plugin Packaging (`ADR-12`):** The distributable Antigravity plugin lives in an isolated `plugin/` directory passing `agy plugin validate --strict ./plugin`, with zero runtime `node_modules` or external CDN dependencies.
 - **Cross-Platform Workspace Picker (`TU-3`):** Verified native picker on macOS (`darwin`), contract-verified on Linux/Windows, with deterministic manual fallback on headless/SSH/CI environments.
 
 ---
 
-## 7. Release Scope & Roadmap Boundaries
+## 7. Release Scope & Explicit Non-Goals
 
-### 7.1 V2.0 Shipped Baseline (`M1`–`M3`, `M5`, `M6`)
+Current delivery status, open technical items (`TU-2 D5`, `TU-4`, `ADR-05` thresholds, Context Audit), and V2.1+ backlog are tracked in [ROADMAP.md](./ROADMAP.md), [open-questions.md](./docs/decisions/open-questions.md), and [CHANGELOG.md](./CHANGELOG.md).
 
-- Complete SQLite schema & migrations (`0001`–`0006`), Core Work Domain, Dynamic 7-Theme Memory + 4-Layer Dedup + FTS5, Session Continuity & `AuthorizationService`, MCP Server ([V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)), React 19 4-tab Glassmorphism UI, `TU-3` Workspace Picker UI + fallback, and automated test suite (see `ROADMAP.md` for latest counts).
-
-### 7.2 V2.0 Maintenance / Hardening (Open Technical Items)
-
-Tracked in [ROADMAP.md](./ROADMAP.md) and [V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md):
-
-1. **`TU-2` `D5` (`G0-C`):** Genuine OS PID reuse verification (synthetic `D5-2S` passes; genuine OS-level PID reuse remains `NOT_TESTED`).
-2. **`TU-4`:** Operational `ContextSnapshot` retention & cold-archival threshold validation (`POD-12` remains non-destructive by default until ratified).
-3. **`ADR-05`:** Formal numerical latency threshold ratification on the 7-theme FTS5 benchmark baseline.
-
-### 7.3 Cap V2.1+ Backlog
-
-- **`POD-07` Custom Memory Theme UI Editor:** Runtime UI creation/editing of custom `memory_theme_schemas` (storage registry already extensible in V2.0; UI editor explicitly deferred to V2.1).
-- Future product enhancements approved via the PRD-First Alignment workflow in [AGENTS.md](./AGENTS.md).
-
-### 7.4 Explicit Non-Goals (Out of Scope)
+### 7.1 Explicit Non-Goals (Out of Scope)
 
 - **V1 → V2 Data Migration Importer (`M4` Descoped, `2026-12-14`):** V2 starts on a clean greenfield SQLite database; `POD-10`, `ADR-10`, and Acceptance `#14` are retired.
 - **V1 MCP Legacy Aliases (`POD-11`):** No `--legacy-aliases` flag and no V1 compatibility shims.
@@ -346,14 +331,14 @@ Tracked in [ROADMAP.md](./ROADMAP.md) and [V2_OPEN_QUESTIONS.md](./docs/governan
 
 ### 8.1 Active Acceptance Criteria (`#1`–`#13`)
 
-All 13 active acceptance criteria defined in [V2_TARGET_ARCHITECTURE.md §7](./docs/specs/V2_TARGET_ARCHITECTURE.md) (`#1` Work CRUD/checklist/tags, `#2`–`#7` Memory themes/governance/dedup/conflicts/FTS5, `#8`–`#9` Continuity/checkpoints, `#10` Chat dispatch recovery, `#11`–`#12` Privileged channel isolation & authorization, `#13` Transactional rollback) are verified in V2.0 (`#14` V1 migration retired).
+All 13 active acceptance criteria defined in [architecture.md §7](./docs/specs/architecture.md#7-acceptance-criteria--verification-plan) (`#1` Work CRUD/checklist/tags, `#2`–`#7` Memory themes/governance/dedup/conflicts/FTS5, `#8`–`#9` Continuity/checkpoints, `#10` User inspects and corrects project memory, `#11` Privileged authorization boundary, `#12` Context transparency audit, `#13` Transactional rollback) are verified in V2.0 (`#14` V1 migration retired).
 
 ### 8.2 PRD-First Product Guardrails (Line-of-Dev Checklist)
 
-Every future feature, UX change, or MCP tool proposal must pass these five checks before implementation:
+Every future feature, UX change, or MCP tool proposal must pass these five checks before implementation (see [AGENTS.md §2 & §5](./AGENTS.md)):
 
 1. **Single-Authority Integrity:** Does it preserve `Task.columnId → WorkflowColumn.role` as the sole business stage and keep `ExecutionRun.status` strictly separate?
-2. **Human-Agent Trust Boundary:** Does it respect the model vs. privileged UI (`["app"]`) split defined in [V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools), never allowing agents to auto-close tasks, overwrite `approved` memory, or trigger shell actions without human approval?
+2. **Human-Agent Trust Boundary:** Does it respect the model vs. privileged UI (`["app"]`) split defined in [architecture.md#mcp-tool-contract](./docs/specs/architecture.md#mcp-tool-contract), never allowing agents to auto-close tasks, overwrite `approved` memory, or trigger shell actions without human approval?
 3. **Board + Memory Clarity:** Does it strengthen one of the 5 core capabilities without adding competing top-level tabs (`POD-01`) or polluting Board/Timeline with noise?
 4. **History & Provenance Honesty:** Does it preserve append-only significant events and revision lineage without silent truncation or silent fallbacks?
 5. **Spec & PRD Synchronization:** If approved behavior changes, are `PRD.md`, affected `docs/specs/`, and `DESIGN.md` updated in the same PR?

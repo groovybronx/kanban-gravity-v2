@@ -12,7 +12,7 @@
 
 ## 1. Purpose & Gate G0-C Exit Criteria
 
-Milestone 1 deferred **`TU-2` `D5`** (OS PID reuse with differing process-start identity) to Milestone 3 (`PARTIAL_UNTESTED_D5`). Gate **G0-C** in [M3_IMPLEMENTATION_PLAN.md](../../docs/history/V2.0_BASELINE.md) requires:
+Milestone 1 deferred **`TU-2` `D5`** (OS PID reuse with differing process-start identity) to Milestone 3 (`PARTIAL_UNTESTED_D5`). Gate **G0-C** in [m3-continuity-auth.md](../../docs/history/v2.0.0/m3-continuity-auth.md) requires:
 
 1. A process-liveness mechanism stronger than PID alone (PID + OS process-start identity).
 2. Fail-closed behavior whenever OS process-start identity cannot be established (never declaring a live owner dead solely from lease expiry or missing identity).
@@ -62,8 +62,5 @@ Executed via `node experiments/tu-2/d5-process-identity-harness.mjs` against rea
 2. **macOS `lstart` 1-Second Resolution:** `/bin/ps -o lstart=` has 1-second timestamp granularity. Same-second PID reuse is theoretically indistinguishable via `lstart` alone, though sequential `PID_MAX = 99999` allocation makes same-second reuse practically unreachable in normal local IDE workloads.
 3. **Linux Native Execution:** `/proc/<pid>/stat` field-22 (`starttime` in clock ticks since boot), state (zombie/dead classification) and boot-id binding are covered by deterministic mocked unit tests in [processIdentity.test.ts](../../tests/runtime/processIdentity.test.ts). Linux CI (`ubuntu-latest`) runs only these mocked unit tests; it does not run the harness or exercise the default adapter against a real child process. Native real-process Linux coverage is therefore unverified.
 4. **Genuine PID Reuse Unverified:** No run has observed the kernel assigning an original PID to a replacement process with a distinct start identity. `D5-2S` is synthetic metadata and does not satisfy the acceptance protocol. Gate `G0-C` stays open until such an observation is recorded or the acceptance criterion is changed by explicit Product Owner decision.
-5. **Harness Duplication:** The harness contains its own copy of the oracle and does not import [processIdentity.ts](../../src/server/runtime/processIdentity.ts). A pass therefore does not verify the shipped module; the Darwin identity format and Linux boot-id binding in the production module are not exercised by the harness.
+5. **Harness Import Check:** The harness imports the built production module directly from `../../dist/server/runtime/processIdentity.js` (line 32), exercising the compiled Darwin identity format and Linux boot-id binding. Always rebuild `dist/` before re-running the harness.
 6. **Windows (`win32`) Scope:** Windows process-start identity (`Win32_Process.CreationDate`) is not implemented or empirically tested on this macOS host and intentionally **fails closed** (`indeterminate_fail_closed`) for automatic dead-owner recovery until verified on Windows.
-
-ead-owner recovery until verified on Windows.
-ecovery until verified on Windows.

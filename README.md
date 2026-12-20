@@ -12,7 +12,7 @@ When AI agents work across multiple sessions, bare task trackers and ad-hoc mark
 
 1. **Board** — Track active work across customizable columns (`To Do`, `In Progress`, `Review`, `Done`), flag blockers, and manage checklists without status drift.
 2. **Ideas** — Capture exploratory thinking and future work in a dedicated inbox without cluttering your board, then promote ideas into tasks when ready.
-3. **Dynamic Project Memory** — Maintain structured knowledge across themes (architecture, conventions, requirements, constraints, references, troubleshooting) with automatic duplicate/conflict detection.
+3. **Dynamic Project Memory** — Maintain structured knowledge across 7 built-in themes (`architecture`, `domain_rule`, `convention`, `requirement`, `constraint`, `reference`, `troubleshooting`) with automatic duplicate/conflict detection.
 4. **Timeline** — Preserve significant project events and decisions in an uncapped history, free of chat noise.
 5. **Session Continuity & Scoped Chat** — Let agents resume interrupted work from validated checkpoints, alongside project-wide or task-specific conversation threads.
 
@@ -49,4 +49,4 @@ npm run test:fast   # Fast test suite
 npm run build       # Build plugin bundle
 ```
 
-For product requirements, specifications, and development rules, see [PRD.md](./PRD.md), [docs/README.md](./docs/README.md), and [AGENTS.md](./AGENTS.md).
+For product requirements, specifications, release history, and development rules, see [PRD.md](./PRD.md), [docs/README.md](./docs/README.md), [CHANGELOG.md](./CHANGELOG.md), and [AGENTS.md](./AGENTS.md).

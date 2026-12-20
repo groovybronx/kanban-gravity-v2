@@ -1,7 +1,7 @@
 # Kanban Gravity V2 — Target Technical Architecture
 
-> **Specification Maturity (`2026-12-15`):** Specification Complete: Yes | Product Owner Approved: Yes (`POD-01`–`POD-09`, `POD-11`–`POD-13` Approved; `POD-10` Superseded `2026-12-14` by Greenfield V2 DB in [V2_PRODUCT_OWNER_DECISIONS.md](../governance/V2_PRODUCT_OWNER_DECISIONS.md)) | Technically Validated: `TU-1` ✅, `TU-2` M1 gate ✅ (`D5` genuine OS PID reuse remains open), `TU-3` ✅ (`darwin` verified; `linux`/`win32` mocked), `TU-4` open (post-M3 maintenance) | **Implementation Status: V2.0 Implemented (`M1`–`M3`, `M5`, `M6`; `M4` Descoped)**
-> **Companion Specs:** [PRD.md](../../PRD.md), [V2_MEMORY_SPEC.md](./V2_MEMORY_SPEC.md), [V2_DOMAIN_MODEL.md](./V2_DOMAIN_MODEL.md), [V2_ARCHITECTURE_DECISIONS.md](../governance/V2_ARCHITECTURE_DECISIONS.md)
+> **Specification Maturity (`2026-12-20`):** Specification Complete: Yes | Product Owner Approved: Yes (`POD-01`–`POD-09`, `POD-11`–`POD-13` Approved; `POD-10` Superseded `2026-12-14` by Greenfield V2 DB in [product-decisions.md](../decisions/product-decisions.md)) | Technically Validated: `TU-1` ✅, `TU-2` M1 gate ✅ (`D5` open), `TU-3` ✅ (`darwin` verified; `linux`/`win32` mocked), `TU-4` open | **Implementation Status: V2.0 Implemented (`M1`–`M3`, `M5`, `M6`, `migrations 0001`–`0008`; `M4` Descoped)**
+> **Companion Specs:** [PRD.md](../../PRD.md), [memory-engine.md](./memory-engine.md), [domain-model.md](./domain-model.md), [architecture-decisions.md](../decisions/architecture-decisions.md)
 
 ---
 
@@ -46,7 +46,7 @@ flowchart TD
 
     Services --> TxMgr["SqliteTransactionManager (BEGIN IMMEDIATE / FKs)"]
     TxMgr --> Daos["Normalized DAOs + FTS5 Indexes"]
-    Daos --> Db[("SQLite kanban_v2.db")]
+    Daos --> Db[("SQLite kanban-v2.db")]
     GitSvc --> Repo[("Local Git Workspace")]
 
     classDef ext fill:#1e293b,stroke:#94a3b8,color:#f8fafc
@@ -70,20 +70,9 @@ flowchart TD
 - **Active Incremental FTS5:** `fts_memory` and `fts_timeline` are maintained as incremental FTS5 virtual tables via SQLite triggers inside the same transaction as entity writes (`bm25` ranking + SQL filters `archived_at IS NULL`, `project_id = ?`). _(Implementation note: in V2.0, `task_search` and `idea_search` use indexed SQL faceted filtering rather than a separate `fts_work` virtual table; a dedicated `fts_work` index remains an additive post-V2.0 option if corpus scale warrants it.)_
 - **Versioned Forward SQL Migrations:** Tracked in `schema_migrations (version, name, applied_at, checksum)`. Startup verifies `PRAGMA quick_check`.
 - **Backup & Restore:** Built-in `backupDatabase()` copies the source SQLite files intact (or uses SQLite's online backup API) into rotated `.bak` files before any schema upgrade, running `PRAGMA wal_checkpoint(TRUNCATE)` only against a staged copy—never mutating pre-backup or V1 source DBs in-place.
-- **Five-Tier Retention Separation (pending `POD-12` & `TU-4`):** Permanent `TimelineEvent` (`milestone`/`normal`) and `MemoryRevision` history are **never** deleted; operational `ExecutionRun`/`SessionCheckpoint` records persist for continuity; bulky temporary snapshots (`ContextSnapshot`, `ContextRetrievalEvent`, `idempotency_keys`) follow **`TU-4`** (`ContextSnapshot Retention Policy`) + PO-configured `POD-12` rules (default non-destructive / pruning disabled until validated), and capped/offloaded shell `audit` stdout blobs follow `actionRunner` limits rather than arbitrary deletion caps.
+- **Five-Tier Retention Separation (`POD-12` Approved, `TU-4` Open):** Permanent `TimelineEvent` (`milestone`/`normal`) and `MemoryRevision` history are **never** deleted; operational `ExecutionRun`/`SessionCheckpoint` records persist for continuity; bulky temporary snapshots (`ContextSnapshot`, `ContextRetrievalEvent`, `idempotency_keys`) follow **`TU-4`** (`ContextSnapshot Retention Policy`) + PO-configured `POD-12` rules (default non-destructive / pruning disabled until validated), and capped/offloaded shell `audit` stdout blobs follow `actionRunner` limits rather than arbitrary deletion caps.
 
-#### SQLite Multi-Process Concurrency & Crash Recovery Evidence (`TU-2`)
-
-Empirically exercised and re-verified on `HEAD` (`81b2499`, `2026-12-14`, Node `v26.14.0`, SQLite `3.54.1`, macOS `darwin 27.2.0 arm64` local APFS) per [TU-2_EXPERIMENT_PROTOCOL.md](../../experiments/TU-2_EXPERIMENT_PROTOCOL.md):
-
-| Runtime Assumption | Current Evidence Status (`81b2499`, `2026-12-14`) | Evidence / Remaining Scope Limits |
-| :------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One MCP server per workspace window vs. one shared server globally | **Confirmed multi-process on Antigravity IDE (`2.10.0`)** | [PHASE_A_RUNTIME_REPORT.md](../../experiments/tu-2/PHASE_A_RUNTIME_REPORT.md): distinct `stdio` MCP child processes per IDE window; inter-window tool-call routing (`R1`) and brutal host crash (`R4`) remain unverified. |
-| Host identity (`roots`, `_meta`, `windowId`, `conversationId`) & EOF | **Confirmed absent on IDE `initialize`; no immediate `stdin` EOF / `SIGTERM` on window close** | [PHASE_A_RUNTIME_REPORT.md](../../experiments/tu-2/PHASE_A_RUNTIME_REPORT.md): lease/recovery must never rely on `roots`, `windowId`, or immediate `stdin` EOF. |
-| Multiple server processes writing the same `kanban_v2.db` | **Verified (`B1`–`B4`, 24 runs / 60,000 ops / 180,000 parts)** | [tu2-bc-report-2026-12-14T20-05-11-618Z-e8175f67.json](../../experiments/tu-2/reports/tu2-bc-report-2026-12-14T20-05-11-618Z-e8175f67.json): `WAL`, `busy_timeout = 5000`, `synchronous=NORMAL`, `foreign_keys=ON`; zero corruption. |
-| `SQLITE_BUSY` overflow & bounded retry (`BEGIN IMMEDIATE`) | **Verified (`B5-busy-timeout-overflow`)** | Same report: `5800 ms` hold overflows `5000 ms` `busy_timeout`, surfaces `SQLITE_BUSY` (`primaryCode = 5`, `lockedErrors = 0`); `no-retry` rolls back cleanly, `bounded-retry` commits atomically on retry. |
-| Recovery after process interruption (`SIGKILL`) | **Verified (`C1`–`C3`; `C4` probe → kill → retry) on local APFS** | Same report: `C1` rollback before commit, `C2` persistence after commit, `C3` uncertain-ack ledger reconciliation, `C4` confirmed `busy_timeout=0` probe → holder `SIGKILL` → waiter retry commit (does not claim to observe a waiter already blocked inside SQLite's busy handler at kill time). Not a power-loss or network-FS test. |
-| Process-aware lease, liveness & fencing (`D1`–`D8`) | **Partially verified (`PARTIAL_UNTESTED_D5`) — `16/16` executed scenarios `PASS`** | [PHASE_D_REAL_REPORT.md](../../experiments/tu-2/PHASE_D_REAL_REPORT.md) & [phase-d-real-report-6657d9a5](../../experiments/tu-2/reports/phase-d-real-report-6657d9a5-bac0-4fb0-9546-d28a7c420da4.json): **`D5` (real OS PID reuse with differing OS process-start identity) remains explicitly `NOT_TESTED` (not validated; deferred to M3 by PO `2026-12-14`).** |
+> **Empirical Concurrency Evidence (`TU-2`):** Multi-process IDE behavior, `WAL` / `SQLITE_BUSY` retry, `SIGKILL` recovery (`C1`–`C4`), and Phase D real (`D1`–`D4`, `D6`–`D8B`) are recorded in [experiments/tu-2/README.md](../../experiments/tu-2/README.md) and [protocol.md](../../experiments/tu-2/protocol.md). Genuine OS PID reuse (`D5` / `G0-C`) remains open in [open-questions.md §1](../decisions/open-questions.md#1-tu-2-d5--genuine-os-pid-reuse--cross-platform-liveness-g0-c).
 
 ---
 
@@ -160,7 +149,7 @@ sequenceDiagram
     participant Agent as "AI Agent"
     participant MCP as "MCP Server"
     participant Ctx as "ContextAssembler"
-    participant DB as "SQLite (kanban_v2.db)"
+    participant DB as "SQLite (kanban-v2.db)"
 
     Agent->>MCP: "session_start / project_get_context (taskId, tokenBudget)"
     MCP->>Ctx: "assembleContext(projectId, taskId, tokenBudget)"
@@ -198,7 +187,7 @@ sequenceDiagram
    - Moving a task into a `role: "done"` column.
    - Approving/rejecting/deprecating governed memory (`architecture`, `domain_rule`, `convention`, `requirement`, `constraint`) or overwriting an `approved` entry.
    - Approving an `ExecutionRun` (`awaiting_review → approved`).
-   - Deleting entities permanently (`ui_task_delete`) or modifying `Project` / `WorkflowColumn` definitions.
+   - Deleting entities permanently (`ui_task_delete`, `ui_project_delete`) or modifying `Project` / `WorkflowColumn` definitions.
    - Executing local shell commands configured on workflow columns (`ui_run_shell_action`).
 
 ### 5.2 Server-Side Authorization & Host Capability Reality
@@ -208,71 +197,22 @@ In V1 (`src/server/mcp.ts` + `src/server/mcp/*.ts`), the server runs over a sing
 **Strict Security Honesty Rules:**
 
 - `_meta.ui.visibility: ["app"]` is **advisory UI metadata**, **not** proof of server-side authorization.
-- An MCP resource (`ui://kanban-gravity/app.html`) is readable by MCP clients via `resources/read`. Embedding a secret or session token inside the HTML bundle is **not** a trusted authentication mechanism.
+- An MCP resource (`ui://kanban/app.html`) is readable by MCP clients via `resources/read`. Embedding a secret or session token inside the HTML bundle is **not** a trusted authentication mechanism.
 - V2 must never rely on UI metadata, client-provided permissions, agent-supplied identity/authorization claims, or shared untrusted channels for privileged human approvals.
 
-#### Security Evidence Breakdown (Target V2 vs. V1 vs. Host Reality)
+#### Security Model (Implemented — `TU-1` & `POD-09` Option A)
 
-| Category | Current Ground Truth (`2026-12-18` — Post-`TU-1` & M5) |
-| :---------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Security requirements specified for V2** | Unconditional server-side workflow/reliability invariants (`AuthorizationService`) + human-only boundary for `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_run_shell_action`, and project/column administration. |
-| **Capabilities verified in V1** | `actionRunner.ts` env allowlist (`SAFE_ENV_KEYS`), process-group kill, timeout, and 64 KiB output cap; `StdioServerTransport` carries zero per-caller identity; `_meta.ui.visibility` was metadata-only in V1 tests. |
-| **Antigravity host capabilities verified by official docs** | `app.sendMessage()` with `target: "new"` documented for `aux_pane`/`inline` (unavailable in `global` sidebar mode); host-to-app notifications documented (`ontoolinput`, `ontoolresult`, `ontoolcancelled`, `onhostcontextchanged`). |
-| **Capabilities confirmed experimentally (`TU-1`, `2026-12-15`)** | Verified on `antigravity-client v1.0.0` ([TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md)): host-router enforcement of `visibility: ["app"]` blocking direct LLM calls, host-injected `_meta["antigravity.google/conversation_id"]`, and WebView `127.0.0.1` loopback `fetch` with `connectDomains`. **`POD-09` Option A approved and implemented in M5.** |
-| **Assumptions still unverified** | `notifications/resources/updated` forwarding to WebView iframe (`Assumed but unverified` — UI uses `projectRevision` polling / focus refresh instead). |
-| **Capabilities unavailable or unsupported** | Reliable cryptographic caller distinction on a shared MCP `StdioServerTransport` stream (`Unsupported or unavailable`); `getHostContext()` session identity (`Unsupported or unavailable`); `ui/message` in `global` sidebar mode (`Unsupported or unavailable`). |
-
-#### Host Capabilities & Security Classification (`TU-1` — Completed `2026-12-15`)
-
-Every claim below uses four strict evidence labels: `Confirmed by official host documentation`, `Confirmed experimentally`, `Assumed but unverified`, or `Unsupported or unavailable` (source: [TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md)).
-
-| Security Question / Statement | Classification | Technical Reality & Evidence |
-| :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. MCP `stdio` tools can reliably distinguish callers by transport identity** | `Unsupported or unavailable` | Verified in V1/V2 code and MCP `stdio` spec: single `StdioServerTransport` stream exposes no cryptographic caller principal separating LLM tool calls from UI `app.callServerTool`. |
-| **2. Server can distinguish human-originated vs. agent-originated operations** | `Confirmed experimentally` (host-router isolation) + `Unsupported or unavailable` (cryptographic `stdio` proof) | `TU-1` confirmed Antigravity's host router strips `visibility: ["app"]` tools from the model catalog and rejects direct model `tools/call`; paired with `AuthorizationService` fail-closed domain guards and explicit UI confirmation (`POD-09` Option A, implemented in M5). |
-| **3. `_meta.ui.visibility: ["app"]` isolates app-only tools from agent access** | `Confirmed experimentally` (`2026-12-15`) | Live `tu1-probe` on `antigravity-client v1.0.0`: `visibility: ["app"]` tool hidden from model catalog and direct model `tools/call` rejected by the host router with zero calls reaching the server. |
-| **4. UI-originated MCP calls can be authenticated by the server** | `Confirmed experimentally` (via host isolation; `POD-09` Option A) | `ui://kanban-gravity/app.html` remains readable via `resources/read` (so HTML-embedded tokens are never used). Privileged `ui_*` operations rely on verified host-router `["app"]` isolation + `AuthorizationService` + UI confirmation (`POD-09` Option A). |
-| **5. Antigravity host provides a trustworthy session/conversation identity (`_meta` / `getHostContext()`)** | `tools/call` `_meta`: `Confirmed experimentally` (`2026-12-15`); `getHostContext()`: `Unsupported or unavailable` | Live `tu1-probe` logs confirmed host-injected `_meta["antigravity.google/conversation_id"]`, `root_conversation_id`, and `artifacts_dir` on model `tools/call`. `getHostContext()` remains UI-display only. |
-| **6. Workflow shell execution (`actionRunner`) can be securely constrained by caller & sandbox** | `Confirmed experimentally` (caller isolation via `TU-1` / `POD-09` Option A; no OS sandbox) | Local `cwd`, `SAFE_ENV_KEYS`, timeouts, and 64 KiB caps exist in `actionRunner.ts`, and `ui_run_shell_action` is confined to `visibility: ["app"]` + `AuthorizationService` + explicit UI confirmation (no OS-level sandbox around `spawn`). |
-| **7. A local trusted application IPC channel (`127.0.0.1` loopback) is feasible inside the UI** | `Confirmed experimentally` (loopback `fetch` + `connectDomains`, `2026-12-15`) | Live `tu1-probe` WebView executed `OPTIONS`/`POST` to `127.0.0.1` with `_meta.ui.csp.connectDomains` (iframe `Origin`: `https://<id>.scf.usercontent.goog`). Not required for V2.0 because `POD-09` Option A (`["app"]` host isolation) was approved and implemented. |
-| **Baseline target invariant:** Service-layer workflow & memory state guards | **Implemented & verified (M3 / M5)** | V2 services (`AuthorizationService`, `task_move`, `session_end`, `memory_propose`, `memory_mutate`) unconditionally reject model transitions to `done`, `approved`, or shell execution regardless of client metadata; covered by Vitest security suites. |
-
-#### Mandatory Security Properties of the Privileged Human Channel
-
-Any channel authorized to execute privileged `ui_*` operations (`ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_run_shell_action`, project/workflow mutations) **must** guarantee all eight properties before being declared validated:
-
-1. **Human-originated operation authentication:** Server must authenticate that requests originate from an authorized human session rather than an LLM tool loop.
-2. **Server-side authorization:** Service layer enforces role/risk rules (`AuthorizationService`) unconditionally before mutating SQLite.
-3. **Protection against forged requests:** Cryptographic per-process credential or host-attested principal; never trust self-asserted `actorType` or `_meta` claims.
-4. **Protection against replay:** Requests must carry monotonic sequence / single-use nonce + timestamp TTL or bounded idempotency window.
-5. **CSRF & origin protection (for loopback HTTP/IPC):** Validate exact `Origin` / `Host` headers (`127.0.0.1:<port>`), forbid wildcard CORS (`Access-Control-Allow-Origin: *`), and reject non-JSON `Content-Type` or simple browser form requests.
-6. **Secure secret delivery & storage:** Secrets must be ephemeral per server boot (`crypto.randomBytes(32)` in memory only) and injected strictly via host-private channel outside `resources/read` (never written into `ui://` HTML or disk world-readable files).
-7. **Zero reliance on agent-supplied claims:** Agent-supplied tokens, session IDs, or permission flags are treated as untrusted data.
-8. **No privileged approval on an untrusted shared channel:** If a shared `stdio` stream cannot isolate human callers from LLM callers, privileged approvals are **disabled on `stdio`**.
-
-#### Localhost IPC Fallback Trust Model (CSP + Connectivity Are Insufficient Alone)
-
-- **Key Principle:** Observing `fetch('http://127.0.0.1:<port>/...')` succeeding through WebView iframe CSP proves only network reachability—**not** that a human clicked a button or that the LLM cannot reach the same port or forge requests.
-- **Complete Trust Requirements if Localhost IPC Fallback Is Needed (`POD-09`):**
-  1. Server binds strictly to `127.0.0.1` ephemeral port with an in-memory per-boot secret.
-  2. Secret delivery **must** occur via a host-authenticated mechanism that MCP models cannot read via `resources/read`, filesystem read, or tool logs—OR each sensitive mutation must trigger a native Antigravity host confirmation modal (`elicitation` / interactive approval) outside the iframe DOM.
-  3. Strict `Host` check (`127.0.0.1:<port>`), `Origin` allowlist matching the WebView iframe origin, custom auth header (`X-Kanban-IPC-Auth`), and per-request signed nonce/timestamp anti-replay verification.
-  4. **Explicit Security Limitation & Block Rule:** If `TU-1` fails to confirm **either** verified host `["app"]` tool isolation + confirmation **or** a secret-delivery/origin path inaccessible to LLM agents for localhost IPC, **the V2 security architecture cannot be declared validated, and sensitive privileged operations (`ui_run_shell_action`, `ui_task_delete`, `ui_task_complete`, `ui_memory_review`, `ui_run_approve`) must remain blocked / restricted from unattended plugin execution until host support exists.**
-
-- **`TU-1` Verification Outcome (`2026-12-15`):** Executed on live `antigravity-client v1.0.0` ([TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md)), confirming `visibility: ["app"]` host-router isolation, host-injected `_meta["antigravity.google/conversation_id"]`, and `127.0.0.1` loopback `fetch` with `connectDomains`.
-
-#### V2 Authorization Enforcement Design (Implemented in M3 & M5)
-
-1. **Unconditional Domain Policy Guards (`AuthorizationService`):** Implemented and verified in M3/M5. Model-accessible endpoints (`task_move`, `session_end`, `memory_propose`, `memory_mutate`) are structurally incapable of approving governed memory, approving runs, moving tasks to `done`, executing shell commands, or hard-deleting tasks.
-2. **Privileged Human Channel (`ui_*` operations) — `POD-09` Option A (Approved & Implemented in M5):**
-   - Registered `12` `ui_*` tools with `_meta.ui.visibility: ["app"]` enforced by Antigravity's host router (confirmed by `TU-1`), paired with `AuthorizationService` fail-closed guards and explicit UI confirmation modals.
-   - Localhost IPC fallback remains documented above as a contingency only if a future host runtime drops `["app"]` router isolation.
+1. **Unconditional Domain Policy Guards (`AuthorizationService`):** Model-accessible endpoints (`task_move`, `session_end`, `memory_propose`, `memory_mutate`) are structurally incapable of approving governed memory, approving runs, moving tasks to `done`, executing shell commands, or hard-deleting tasks/projects.
+2. **Privileged Human Channel (`13` `ui_*` tools):** Registered with `_meta.ui.visibility: ["app"]` enforced by Antigravity's host router (confirmed experimentally on `antigravity-client v1.0.0`, [TU-1_HOST_TRUST_BOUNDARY_REPORT.md](../../experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md)), paired with `AuthorizationService` fail-closed guards (covering `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_project_delete`, `ui_run_shell_action`, and project/workflow mutations) and explicit UI confirmation modals.
+3. **Contingency:** WebView `127.0.0.1` loopback `fetch` with `connectDomains` was also verified in `TU-1`, and remains a contingency only if a future host runtime drops `["app"]` host-router isolation.
 
 ---
 
-## 6. V2 MCP Contract (38 Implemented Tools)
+<a id="mcp-tool-contract"></a>
 
-**Implemented V2.0 Surface (`POD-11` Option A+ Strict Clean Break):** **25 Model-Accessible Tools** (`visibility: ["model", "app"]`) + **13 UI-Only Privileged Operations** (`visibility: ["app"]`, enforced via Antigravity host-router isolation per `TU-1` + `POD-09` Option A) = **38 Tools Total** (down from 42 in V1; `ui_project_delete` added in PR #54).
+## 6. MCP Tool Contract
+
+**Implemented Surface (`POD-11` Option A+ Strict Clean Break):** **25 Model-Accessible Tools** (`visibility: ["model", "app"]`) + **13 UI-Only Privileged Operations** (`visibility: ["app"]`, enforced via Antigravity host-router isolation per `TU-1` + `POD-09` Option A) = **38 Tools Total** (`ui_project_delete` added in PR `#54`).
 
 ### Summary Count Verification
 
@@ -328,7 +268,7 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 | :------------- | :--------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------- | :--------- | :------------------------------------------------------------------------------------------------- | :----------- | :------------------------- | :------------------------------------------------------------------- |
 | `idea_capture` | Capture a new Idea outside Board lanes | `{ projectId?, title, summary?, tags?, priority?, pinned?, idempotencyKey? }` | `{ idea }` | Write | Inserts `Idea` + `TimelineEvent` | `Autonomous` | Keyed via `idempotencyKey` | `INVALID_INPUT` |
 | `idea_update` | Refine exploration notes, status, tags, or archive/restore | `{ projectId?, ideaId, title?, summary?, explorationNotes?, status?, priority?, addTags?, removeTags?, pinned?, archived? }` | `{ idea }` | Write | Updates `Idea` + `TimelineEvent` | `Autonomous` | Idempotent | `IDEA_NOT_FOUND`, `INVALID_STATE` |
-| `idea_search` | FTS5 + status/tag search across ideas | `{ projectId?, query?, status?, tags?, pinnedOnly?, includeArchived?, limit?, offset? }` | `{ total, ideas[] }` | Read | None | `Autonomous` | Inherently idempotent | `PROJECT_NOT_FOUND` |
+| `idea_search` | Indexed SQL status/tag/text search across ideas | `{ projectId?, query?, status?, tags?, pinnedOnly?, includeArchived?, limit?, offset? }` | `{ total, ideas[] }` | Read | None | `Autonomous` | Inherently idempotent | `PROJECT_NOT_FOUND` |
 | `idea_promote` | Promote Idea into 1..N linked Tasks (preserves Idea) | `{ projectId?, ideaId, tasks: [{ title, description?, columnId?, priority?, tags?, acceptanceCriteria? }], idempotencyKey? }` | `{ idea, createdTasks[], entityLinks[] }` | Write | Creates `Task`s + `EntityLink(derived_from)`, sets `idea.status="promoted"`, emits `TimelineEvent` | `Supervised` | Keyed via `idempotencyKey` | `IDEA_NOT_FOUND`, `FORBIDDEN_DONE_STAGE`, `INVALID_STATE` (archived) |
 
 #### Namespace: `memory_*` (4)
@@ -369,7 +309,7 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 | `ui_workflow_save_columns` | Add/reorder/update `WorkflowColumn`s (`title`, `role`, `sortOrder`, `wipLimit`, `action`) + deletion/reassignment (`POD-02` Option A) | `{ projectId?, columns[] (with confirmRoleChange? per column), deleteColumnIds?, reassignToColumnId?, reassignArchivedToColumnId? }` | Write | Validates `POD-03` min roles (`>=1 backlog/active/done`), requires `confirmRoleChange: true` on **any** column whose `role` changes (not display-name/reorder), emits `TimelineEvent` (`WorkflowColumnRoleChanged`) | Human UI only (`COLUMN_NOT_EMPTY` / `ROLE_CHANGE_CONFIRMATION_REQUIRED`) |
 | `ui_pick_workspace` | Open native folder picker (with cross-platform fallback per `TU-3`) | `{}` | Read | Invokes OS directory chooser | Human UI only |
 | `ui_run_shell_action` | Execute column `shell_command` via `actionRunner.ts` | `{ projectId?, taskId, idempotencyKey? }` | Write | Spawns shell in `workspacePath` (requires verified human channel per `TU-1`/`POD-09`), records `TimelineEvent(category: "shell")` | Human UI only (`Approval Required`) |
-| `ui_memory_review` | Approve, reject, deprecate, supersede, or resolve contradiction | `{ projectId?, action: "approve"\|"reject"\|"deprecate"\|"resolve_conflict", entryId?, conflictId?, resolution?, note? }` | Write | Updates `MemoryEntry` reliability/status + `MemoryRevision` + `MemoryConflict` + `TimelineEvent` | Human UI only (`Approval Required`) |
+| `ui_memory_review` | Approve (optionally superseding `replacesEntryId`), reject, deprecate, or resolve contradiction | `{ projectId?, action: "approve"\|"reject"\|"deprecate"\|"resolve_conflict", entryId?, conflictId?, resolution?, replacesEntryId?, mergedPayload?, reason? }` | Write | Updates `MemoryEntry` reliability/status + `MemoryRevision` + `MemoryConflict` + `TimelineEvent` | Human UI only (`Approval Required`) |
 | `ui_run_approve` | Approve `awaiting_review` run (`→ approved`, optional `moveToNextStage`, `allowDone?`) | `{ projectId?, runId, allowDone? }` | Write | Marks `ExecutionRun` `approved`, optionally moves task (`done` only if `allowDone: true`) | Human UI only (`Approval Required`) |
 | `ui_task_complete` | Explicit human confirmation to move task into `role: "done"` (`action: "complete"`, default) or reopen a `done` task (`action: "reopen"`) | `{ projectId?, taskId, targetColumnId?, action?: "complete"\|"reopen" }` | Write | Moves task to `done` column (or reopens to non-`done` column) + emits `TimelineEvent` | Human UI only (`Approval Required`) |
 | `ui_task_delete` | Hard-delete a task (with explicit confirmation & cleanup) | `{ projectId?, taskId }` | Write | Deletes task (preserving anonymized/unlinked timeline/audit records), emits `TimelineEvent` | Human UI only (`Approval Required`) |
@@ -404,7 +344,7 @@ Stage action types (`agent_prompt` vs. `shell_command` inside `WorkflowColumn.ac
 - **Failure & Retry Behavior:** Missing `workspacePath`, rejected auth (`FORBIDDEN_APPROVAL_REQUIRED`), timeout, or non-zero exit fails loudly (`actionRunner.ts` env allowlist, process-group kill, UTF-8 safe 64 KiB cap), leaves `Task.columnId` untouched, and never auto-retries without a fresh explicit human trigger.
 - **Audit & Timeline Recording:** Every attempt appends an immutable `TimelineEvent(category: "shell", significance: "audit", actorType: "human", payload: { taskId, columnId, exitCode, timedOut, truncatedOutput })`, with retention/offloading governed by `POD-12` / `TU-4`.
 
-### 6.3 Autonomous Agent <-> Plugin Bridge (`KBG-35`)
+### 6.3 Autonomous Agent ↔ Plugin Bridge (`KBG-35`)
 
 To eliminate cold-start blindness and cross-project ambiguity without adding new MCP tools (preserving the exact `25` model + `13` UI = `38` tools split):
 
@@ -438,15 +378,3 @@ To eliminate cold-start blindness and cross-project ambiguity without adding new
 | **12** | System explains available vs provided vs retrieved | `ContextSnapshot` stores `availableCountsJson` & `providedItemsJson` (hashes/revisions); `ContextRetrievalEvent` distinguishes `system_observed_retrieval` from `agent_reported_reference`. | Audit test inspecting DB tables after `session_start` → `memory_query` → `session_checkpoint`. |
 | **13** | Failed operation does not corrupt project state | Validation/FK/constraint errors inside `BEGIN IMMEDIATE` execute `ROLLBACK`; `PRAGMA integrity_check` & `foreign_key_check` stay clean. | Fault-injection test throwing mid-transaction during `idea_promote` and `memory_mutate`. |
 | **14** | ~~V1 data migrated without silent loss~~ _(Retired `2026-12-14`, criterion number kept for traceability)_ | Historical only: the V1 importer is descoped for the greenfield V2 DB and is not required for V2 acceptance. | Historical only: the former full-fixture migration test is not required for V2 acceptance. |
-
----
-
-## 8. Reconciliation With Initial Audit Documents
-
-- **Retained from archived `docs/archive/legacy/V2_LEGACY_AUDIT.md`:** All identified V1 defects (full-board rewrite in `SqliteRepository.ts`, silent history caps, crash-recovery bug on active tasks, dead `fts_entries`, advisory-only `["app"]` permissions, `pinned` Note governance bypass).
-- **Modified from initial `V2_TARGET_ARCHITECTURE.md`:**
-  1. Removed stored `Task.status` field so `Task.columnId` + `WorkflowColumn.role` is the single authoritative business stage (§3.2 rule).
-  2. Reconciled and consolidated the MCP surface to an exact audited **25 model + 12 UI-only = 37 tools** (eliminating `task_archive` redundancy into `task_update({ archived })` and documenting V1→V2 mapping + internal non-MCP ops).
-  3. Replaced HTML-embedded `uiSessionToken` proposal (unsafe against `resources/read`) with unconditional `AuthorizationService` invariants + Antigravity host isolation / local IPC verification (`TU-1`).
-  4. Updated top-level UI navigation from 6 scattered views to 4 coherent spaces (`Overview | Work | Project Memory | Chat`) with contextual Timeline and secondary Agent execution details.
-  5. Added `ContextSnapshot` + `ContextRetrievalEvent` and explicit `Reliability` tiers (`Observed | Verified | Approved`).
