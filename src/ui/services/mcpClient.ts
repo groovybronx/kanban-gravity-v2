@@ -108,6 +108,10 @@ export function parseEnvelope<TResult>(envelope: ToolCallEnvelope): TResult {
       if (envelope.isError) {
         throw new KanbanUiError("MCP_TOOL_ERROR", textPart.text);
       }
+      throw new KanbanUiError(
+        "INVALID_TOOL_RESPONSE",
+        `Failed to parse JSON tool response: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 

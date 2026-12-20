@@ -195,6 +195,38 @@ export class MemoryService {
 
     return this.txManager.runInTransaction((db) => {
       assertProjectWritable(db, this.projectRepo, projectId);
+
+      if (input.idempotencyKey !== undefined) {
+        const existing = this.memoryRepo.findByIdempotencyKey(
+          db,
+          projectId,
+          input.idempotencyKey,
+        );
+        if (existing !== null) {
+          const initialRevision =
+            this.memoryRepo.findRevisionByNumber(
+              db,
+              projectId,
+              existing.id,
+              1,
+            ) ??
+            this.memoryRepo.findRevisionByNumber(
+              db,
+              projectId,
+              existing.id,
+              existing.currentRevision,
+            );
+          if (initialRevision !== null) {
+            return {
+              entry: existing,
+              revision: initialRevision,
+              conflictsCreated: [],
+              relatedEntryIds: [],
+            };
+          }
+        }
+      }
+
       const theme = this.themeRepo.requireTheme(
         db,
         projectId,
@@ -291,6 +323,7 @@ export class MemoryService {
         db,
         entry,
         facets.payloadText,
+        input.idempotencyKey ?? null,
       );
 
       const revision = this.memoryRepo.insertRevision(db, {
@@ -1008,10 +1041,19 @@ export class MemoryService {
               { entryId: target.id, status: target.status },
             );
           }
-          if ((isGoverned || isApproved) && !isHumanUi) {
+          if (
+            (isGoverned || isApproved || target.status === "rejected") &&
+            !isHumanUi
+          ) {
+            const qualification =
+              target.status === "rejected"
+                ? "rejected"
+                : isApproved
+                  ? "approved"
+                  : "governed";
             throw new ApprovalRequiredError(
-              `Restoring ${isApproved ? "approved" : "governed"} memory "${target.id}" requires human approval.`,
-              { entryId: target.id },
+              `Restoring ${qualification} memory "${target.id}" requires human approval.`,
+              { entryId: target.id, status: target.status },
             );
           }
 

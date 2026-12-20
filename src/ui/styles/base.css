@@ -1082,6 +1082,49 @@ button.primary:hover:not(:disabled) {
   color: var(--text-primary);
 }
 
+.subview-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.subview-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.subview-tab:hover {
+  border-color: var(--border-focus);
+  color: var(--text-primary);
+}
+
+.subview-tab.active,
+.subview-tab[aria-selected="true"] {
+  background: var(--accent-blue-bg);
+  border-color: var(--accent-blue);
+  color: var(--text-primary);
+}
+
+button.danger {
+  border-color: var(--accent-red);
+  color: var(--accent-red);
+  background: transparent;
+}
+
+button.danger:hover:not(:disabled) {
+  background: var(--accent-red-bg, rgba(239, 68, 68, 0.14));
+}
+
 @media (max-width: 640px) {
   .memory-filters {
     grid-template-columns: 1fr;

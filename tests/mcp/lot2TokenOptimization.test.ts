@@ -138,6 +138,7 @@ async function seedKabanVibetestScaleProject(
       entryId: proposed.entry.id,
       action: "approve",
       actorId: "human_ui",
+      channel: "human_ui",
     });
     if (i === 1) {
       sampleMemoryId = proposed.entry.id;

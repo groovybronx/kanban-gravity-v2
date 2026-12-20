@@ -393,6 +393,7 @@ export function registerModelTools(
             assignee: args.assignee,
             dueDate: args.dueDate,
             checklist: args.checklist?.map((text) => ({ text })),
+            idempotencyKey: args.idempotencyKey,
             actorType: actor.actorType,
             actorId: actor.actorId,
           });
@@ -1064,7 +1065,9 @@ export function registerModelTools(
         () => {
           const projectId = resolveProjectId(runtime, args.projectId);
           const themes = runtime.txManager.runReadOnly((db) =>
-            runtime.memoryThemeRepo.listThemes(db, projectId),
+            runtime.memoryThemeRepo.listThemes(db, projectId, {
+              includeInactive: args.includeInactive,
+            }),
           );
           return { themes };
         },
@@ -1196,6 +1199,7 @@ export function registerModelTools(
             provenance: args.provenance,
             replacesEntryId: args.replacesEntryId,
             allowConflictCreation: args.forceCreate,
+            idempotencyKey: args.idempotencyKey,
             actorType: "agent",
             actorId: agentIdFromExtra(extra),
             channel: "agent_tool",

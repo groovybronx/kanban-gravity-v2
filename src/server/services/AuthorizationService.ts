@@ -532,8 +532,12 @@ export class AuthorizationService {
           callerKind: request.caller.kind,
         },
       })
-      .catch(() => {
-        // Audit logging failure must never turn a denial into an allow.
+      .catch((err: unknown) => {
+        // Audit logging failure must never turn a denial into an allow, but must remain visible.
+        const detail = err instanceof Error ? err.message : String(err);
+        console.error(
+          `[AuthorizationService] Failed to record audit event for ${request.operation} on ${request.resourceType}:${request.resourceId}: ${detail}`,
+        );
       });
   }
 }

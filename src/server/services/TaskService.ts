@@ -16,6 +16,7 @@ import {
 import {
   ConflictError,
   DoneGateViolationError,
+  ForbiddenApprovalError,
   InvariantViolationError,
   NotFoundError,
   ValidationError,
@@ -129,6 +130,17 @@ export class TaskService {
     );
     assertProjectWritable(db, this.projectRepo, projectId);
 
+    if (input.idempotencyKey !== undefined) {
+      const existing = this.taskRepo.findByIdempotencyKey(
+        db,
+        projectId,
+        input.idempotencyKey,
+      );
+      if (existing !== null) {
+        return existing;
+      }
+    }
+
     const targetColumn =
       input.columnId !== undefined
         ? this.workflowRepo.requireById(db, projectId, input.columnId)
@@ -175,6 +187,7 @@ export class TaskService {
       createdAt: now,
       updatedAt: now,
       archivedAt: null,
+      idempotencyKey: input.idempotencyKey ?? null,
     };
 
     this.taskRepo.insert(db, rowRecord);
@@ -755,6 +768,12 @@ export class TaskService {
     readonly removedLinkIds: ReadonlyArray<string>;
   }> {
     return this.txManager.runInTransaction((db) => {
+      if (actor?.actorType !== "human") {
+        throw new ForbiddenApprovalError(
+          `Permanently deleting task "${taskId}" requires an explicit human actor.`,
+          { projectId, taskId, actorType: actor?.actorType ?? "missing" },
+        );
+      }
       assertProjectWritable(db, this.projectRepo, projectId);
       const existing = this.taskRepo.requireById(db, projectId, taskId);
 
@@ -809,8 +828,8 @@ export class TaskService {
         category: "task",
         eventType: "TaskDeleted",
         significance: "audit",
-        actorType: actor?.actorType ?? "human",
-        actorId: actor?.actorId ?? "human",
+        actorType: actor.actorType,
+        actorId: actor.actorId ?? "human",
         summary: `Task ${taskId} ("${existing.title}") permanently deleted (${removedLinkIds.length} link(s) removed).`,
         entityType: "task",
         entityId: taskId,

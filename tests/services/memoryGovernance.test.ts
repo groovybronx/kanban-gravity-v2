@@ -536,4 +536,54 @@ describe("M2 Dynamic Memory Governance, 4-Layer Dedup & Acceptance #2-#6, #13", 
       }),
     ).rejects.toBeInstanceOf(ApprovalRequiredError);
   });
+
+  it("blocks agent restore of human-rejected operational memory and replays idempotencyKey (P1)", async () => {
+    const { env, projectId } = await setupProject();
+    const first = await env.memoryService.propose(projectId, {
+      themeId: "reference",
+      title: "SQLite Docs",
+      idempotencyKey: "mem-idem-1",
+      payload: {
+        topic: "sqlite-wal",
+        system: "sqlite",
+        summary: "WAL mode documentation link",
+        references: ["https://sqlite.org/wal.html"],
+      },
+      provenance: { sourceType: "manual", sourceId: "p1-test" },
+    });
+
+    const replay = await env.memoryService.propose(projectId, {
+      themeId: "reference",
+      title: "SQLite Docs",
+      idempotencyKey: "mem-idem-1",
+      payload: {
+        topic: "sqlite-wal",
+        system: "sqlite",
+        summary: "WAL mode documentation link",
+        references: ["https://sqlite.org/wal.html"],
+      },
+      provenance: { sourceType: "manual", sourceId: "p1-test" },
+    });
+    expect(replay.entry.id).toBe(first.entry.id);
+    expect(replay.revision.id).toBe(first.revision.id);
+
+    // Simulate a human-rejected operational entry (status='rejected', reliability!='approved').
+    env.txManager.runInTransaction((db) => {
+      db.prepare(
+        `UPDATE memory_entries SET status = 'rejected', reliability = 'observed' WHERE project_id = ? AND id = ?;`,
+      ).run(projectId, first.entry.id);
+    });
+
+    await expect(
+      env.memoryService.mutate(projectId, {
+        entryId: first.entry.id,
+        op: "restore",
+        changeReason: "Agent attempting to restore rejected reference",
+        provenance: { sourceType: "manual", sourceId: "agent-retry" },
+        actorType: "agent",
+        actorId: "agent-1",
+        channel: "agent_tool",
+      }),
+    ).rejects.toBeInstanceOf(ApprovalRequiredError);
+  });
 });

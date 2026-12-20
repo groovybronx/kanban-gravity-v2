@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Conversation,
   ConversationMessage,
@@ -64,7 +64,12 @@ export function ChatView({
   >([]);
   const [loadingThreads, setLoadingThreads] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [threadsError, setThreadsError] = useState<string | null>(null);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const error = messagesError ?? threadsError;
+  const threadsSeqRef = useRef(0);
+  const activeThreadSeqRef = useRef(0);
+  const pickerSeqRef = useRef(0);
 
   const [composerText, setComposerText] = useState("");
   const [composerMode, setComposerMode] = useState<"instruction" | "note">(
@@ -82,7 +87,9 @@ export function ChatView({
   const hostMode = client.getHostMode();
 
   const loadThreads = useCallback(async () => {
+    const reqId = ++threadsSeqRef.current;
     setLoadingThreads(true);
+    setThreadsError(null);
     try {
       const res = await client.callTool<ConversationThreadsResponse>(
         "conversation_read",
@@ -93,22 +100,27 @@ export function ChatView({
           limit: 100,
         },
       );
+      if (reqId !== threadsSeqRef.current) return;
       setThreads(res.threads ?? []);
       setAllInstructions(res.instructions ?? []);
     } catch (err: unknown) {
-      setError(
+      if (reqId !== threadsSeqRef.current) return;
+      setThreadsError(
         err instanceof Error
           ? err.message
           : "Failed to load conversation threads.",
       );
     } finally {
-      setLoadingThreads(false);
+      if (reqId === threadsSeqRef.current) {
+        setLoadingThreads(false);
+      }
     }
   }, [client, project.id]);
 
   const loadActiveThread = useCallback(async () => {
+    const reqId = ++activeThreadSeqRef.current;
     setLoadingMessages(true);
-    setError(null);
+    setMessagesError(null);
     try {
       const args: Record<string, unknown> = {
         projectId: project.id,
@@ -125,14 +137,18 @@ export function ChatView({
         "conversation_read",
         args,
       );
+      if (reqId !== activeThreadSeqRef.current) return;
       setMessages(res.messages ?? []);
       setThreadInstructions(res.instructions ?? []);
     } catch (err: unknown) {
-      setError(
+      if (reqId !== activeThreadSeqRef.current) return;
+      setMessagesError(
         err instanceof Error ? err.message : "Failed to load thread messages.",
       );
     } finally {
-      setLoadingMessages(false);
+      if (reqId === activeThreadSeqRef.current) {
+        setLoadingMessages(false);
+      }
     }
   }, [client, project.id, selectedTarget]);
 
@@ -147,6 +163,7 @@ export function ChatView({
   const openNewThreadPicker = async () => {
     setShowNewThread((prev) => !prev);
     if (!showNewThread) {
+      const reqId = ++pickerSeqRef.current;
       try {
         const [tasksRes, ideasRes] = await Promise.all([
           client.callTool<TaskSearchResponse>("task_search", {
@@ -158,9 +175,11 @@ export function ChatView({
             limit: 50,
           }),
         ]);
+        if (reqId !== pickerSeqRef.current) return;
         setAvailableTasks(tasksRes.tasks ?? []);
         setAvailableIdeas(ideasRes.ideas ?? []);
       } catch (err: unknown) {
+        if (reqId !== pickerSeqRef.current) return;
         onNotify(
           err instanceof Error
             ? err.message
@@ -251,18 +270,17 @@ export function ChatView({
     const trimmed = composerText.trim();
     if (!trimmed || sending) return;
 
+    const target = selectedTarget;
     setSending(true);
     try {
+      let savedInstruction: InstructionDispatch | null = null;
       if (composerMode === "note") {
         await client.callTool("ui_instruction_queue", {
           projectId: project.id,
-          conversationId: selectedTarget.conversationId,
-          scopeType: selectedTarget.scopeType,
-          scopeId: selectedTarget.scopeId,
-          taskId:
-            selectedTarget.scopeType === "task"
-              ? selectedTarget.scopeId
-              : undefined,
+          conversationId: target.conversationId,
+          scopeType: target.scopeType,
+          scopeId: target.scopeId,
+          taskId: target.scopeType === "task" ? target.scopeId : undefined,
           content: trimmed,
           queueDispatch: false,
         });
@@ -273,30 +291,38 @@ export function ChatView({
           readonly instruction: InstructionDispatch;
         }>("ui_instruction_queue", {
           projectId: project.id,
-          conversationId: selectedTarget.conversationId,
-          scopeType: selectedTarget.scopeType,
-          scopeId: selectedTarget.scopeId,
-          taskId:
-            selectedTarget.scopeType === "task"
-              ? selectedTarget.scopeId
-              : undefined,
+          conversationId: target.conversationId,
+          scopeType: target.scopeType,
+          scopeId: target.scopeId,
+          taskId: target.scopeType === "task" ? target.scopeId : undefined,
           content: trimmed,
           postHumanMessage: true,
           queueDispatch: true,
         });
         setComposerText("");
-        if (
-          hostMode === "aux_pane" &&
-          typeof client.sendMessage === "function"
-        ) {
-          await dispatchViaHostBridge(queued.instruction, false);
-        } else {
-          onNotify("Instruction queued.");
-        }
+        savedInstruction = queued.instruction;
       }
-      await loadThreads();
-      await loadActiveThread();
-      await onProjectMutated();
+
+      try {
+        if (savedInstruction !== null) {
+          if (
+            hostMode === "aux_pane" &&
+            typeof client.sendMessage === "function"
+          ) {
+            await dispatchViaHostBridge(savedInstruction, false);
+          } else {
+            onNotify("Instruction queued.");
+          }
+        }
+        await loadThreads();
+        await loadActiveThread();
+        await onProjectMutated();
+      } catch (postErr: unknown) {
+        onNotify(
+          `Message saved, but dispatch/refresh failed: ${postErr instanceof Error ? postErr.message : String(postErr)}`,
+          true,
+        );
+      }
     } catch (err: unknown) {
       onNotify(
         err instanceof Error ? err.message : "Failed to send message.",
@@ -366,7 +392,7 @@ export function ChatView({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {unresolvedDispatches.length > 0 ? (
-        <div className="attention-item amber" role="status">
+        <div className="attention-item severity-amber" role="status">
           <strong>
             {unresolvedDispatches.length} instruction(s) need recovery
           </strong>{" "}

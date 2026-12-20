@@ -114,6 +114,7 @@ export const CreateTaskInputSchema = z
           .strict(),
       )
       .default([]),
+    idempotencyKey: z.string().min(1).max(128).optional(),
     actorType: ActorTypeSchema.default("human"),
     actorId: z.string().min(1).default("human"),
   })

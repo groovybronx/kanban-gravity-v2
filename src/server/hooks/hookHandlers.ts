@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type * as NodeSqlite from "node:sqlite";
@@ -244,10 +252,19 @@ function readHookStateFile(statePath: string): HookStateFile {
 }
 
 function writeHookStateFile(statePath: string, state: HookStateFile): void {
+  const tmpPath = `${statePath}.${process.pid}.${randomUUID()}.tmp`;
   try {
     mkdirSync(dirname(statePath), { recursive: true });
-    writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
+    writeFileSync(tmpPath, JSON.stringify(state, null, 2), "utf8");
+    renameSync(tmpPath, statePath);
   } catch {
+    try {
+      if (existsSync(tmpPath)) {
+        unlinkSync(tmpPath);
+      }
+    } catch {
+      // Best-effort temp file cleanup when hook state directory is unavailable.
+    }
     // Hooks must fail open if scratch directory is read-only or unavailable.
   }
 }
@@ -482,18 +499,24 @@ export function handlePreInvocationHook(
       updatedAt: asString(row["updated_at"]),
     }));
 
-    const deliveredInstructionIds = newInstructions.map((item) => item.id);
-    const lastReviewed = reviewedMemories.at(-1);
-    allStates[conversationId] = {
-      projectId: project.id,
-      lastReviewedAt: lastReviewed?.updatedAt ?? previous.lastReviewedAt,
-      lastReviewedId: lastReviewed?.id ?? previous.lastReviewedId,
-      seenInstructionIds: [
-        ...previous.seenInstructionIds,
-        ...deliveredInstructionIds,
-      ],
-    };
-    writeHookStateFile(statePath, allStates);
+    const stateChanged =
+      storedPrevious?.projectId !== project.id ||
+      newInstructions.length > 0 ||
+      reviewedMemories.length > 0;
+    if (stateChanged) {
+      const deliveredInstructionIds = newInstructions.map((item) => item.id);
+      const lastReviewed = reviewedMemories.at(-1);
+      allStates[conversationId] = {
+        projectId: project.id,
+        lastReviewedAt: lastReviewed?.updatedAt ?? previous.lastReviewedAt,
+        lastReviewedId: lastReviewed?.id ?? previous.lastReviewedId,
+        seenInstructionIds: [
+          ...previous.seenInstructionIds,
+          ...deliveredInstructionIds,
+        ],
+      };
+      writeHookStateFile(statePath, allStates);
+    }
 
     if (newInstructions.length === 0 && reviewedMemories.length === 0) {
       return {};

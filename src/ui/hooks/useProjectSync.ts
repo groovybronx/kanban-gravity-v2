@@ -6,6 +6,7 @@ export interface ProjectSyncState {
   readonly activeProject: ProjectSummary | null;
   readonly loading: boolean;
   readonly error: string | null;
+  readonly syncError: string | null;
   readonly selectProject: (projectId: string) => Promise<void>;
   readonly refresh: () => Promise<void>;
 }
@@ -47,6 +48,7 @@ export function useProjectSync(
   );
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(
     client.getInitialProjectId?.() ?? null,
   );
@@ -93,15 +95,17 @@ export function useProjectSync(
           setActiveProject(nextProject);
         }
         setError(null);
+        setSyncError(null);
       } catch (err) {
         if (reqId !== requestSeqRef.current) {
           return;
         }
-        if (isBackground && activeProjectRef.current !== null) {
-          return;
-        }
         const message =
           err instanceof Error ? err.message : "Failed to load projects";
+        if (isBackground && activeProjectRef.current !== null) {
+          setSyncError(message);
+          return;
+        }
         setError(message);
       } finally {
         if (reqId === requestSeqRef.current) {
@@ -137,6 +141,7 @@ export function useProjectSync(
         activeIdRef.current = nextProject?.id ?? null;
         setActiveProject(nextProject);
         setError(null);
+        setSyncError(null);
       } catch (err) {
         if (
           reqId !== requestSeqRef.current ||
@@ -194,6 +199,7 @@ export function useProjectSync(
     activeProject,
     loading,
     error,
+    syncError,
     selectProject,
     refresh,
   };

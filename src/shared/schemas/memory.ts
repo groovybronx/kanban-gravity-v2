@@ -713,6 +713,7 @@ export const ProposeMemoryInputSchema = z.object({
   replacesEntryId: NonEmptyStringSchema.optional(),
   allowConflictCreation: z.boolean().default(false),
   changeReason: NonEmptyStringSchema.default("Initial memory proposal"),
+  idempotencyKey: z.string().min(1).max(128).optional(),
   provenance: MemoryProvenanceSchema,
   actorType: ActorTypeSchema.default("agent"),
   actorId: NonEmptyStringSchema.default("agent"),
@@ -747,7 +748,7 @@ export const ReviewMemoryInputSchema = z.object({
   mergedPayload: JsonObjectSchema.optional(),
   reason: NonEmptyStringSchema.default("Human review decision"),
   actorId: NonEmptyStringSchema,
-  channel: MemoryChannelSchema.default("human_ui"),
+  channel: MemoryChannelSchema.default("agent_tool"),
 });
 export type ReviewMemoryInput = z.input<typeof ReviewMemoryInputSchema>;
 

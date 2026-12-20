@@ -1,4 +1,4 @@
-import { render, within } from "@testing-library/react";
+import { render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectMemoryView } from "../../src/ui/components/ProjectMemoryView";
@@ -251,13 +251,15 @@ describe("ProjectMemoryView", () => {
       view.getByRole("button", { name: "Troubleshooting" }),
     ).toBeInTheDocument();
 
-    // FTS5 search
+    // FTS5 search (debounced)
     const searchInput = view.getByLabelText("Search project memory");
     await user.type(searchInput, "WAL");
-    expect(spy).toHaveBeenCalledWith(
-      "memory_query",
-      expect.objectContaining({ query: "WAL", projectId: "proj-1" }),
-    );
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith(
+        "memory_query",
+        expect.objectContaining({ query: "WAL", projectId: "proj-1" }),
+      );
+    });
 
     // Open entry inspector
     await user.click(view.getByText("SQLite WAL Concurrency"));

@@ -90,10 +90,44 @@ export interface TaskRowRecord {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly archivedAt: string | null;
+  readonly idempotencyKey?: string | null;
 }
 
 export class TaskRepository {
   public insert(db: DatabaseSync, task: TaskRowRecord): void {
+    if (task.idempotencyKey != null) {
+      db.prepare(
+        `INSERT INTO tasks (
+          project_id, id, column_id, sort_order, title, description,
+          acceptance_criteria, priority, tags_json, linked_files_json,
+          assignee, due_date, blocked, blocker_reason,
+          legacy_column_title, legacy_column_role,
+          created_at, updated_at, archived_at, idempotency_key
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+      ).run(
+        task.projectId,
+        task.id,
+        task.columnId,
+        task.sortOrder,
+        task.title,
+        task.description,
+        task.acceptanceCriteria,
+        task.priority,
+        JSON.stringify(task.tags),
+        JSON.stringify(task.linkedFiles),
+        task.assignee,
+        task.dueDate,
+        task.blocked ? 1 : 0,
+        task.blockerReason,
+        task.legacyColumnTitle,
+        task.legacyColumnRole,
+        task.createdAt,
+        task.updatedAt,
+        task.archivedAt,
+        task.idempotencyKey,
+      );
+      return;
+    }
     db.prepare(
       `INSERT INTO tasks (
         project_id, id, column_id, sort_order, title, description,
@@ -123,6 +157,27 @@ export class TaskRepository {
       task.updatedAt,
       task.archivedAt,
     );
+  }
+
+  public findByIdempotencyKey(
+    db: DatabaseSync,
+    projectId: string,
+    idempotencyKey: string,
+  ): Task | null {
+    const row = db
+      .prepare(
+        `SELECT t.*, c.role AS stage_role
+         FROM tasks t
+         JOIN workflow_columns c
+           ON c.project_id = t.project_id AND c.id = t.column_id
+         WHERE t.project_id = ? AND t.idempotency_key = ?;`,
+      )
+      .get(projectId, idempotencyKey);
+    if (row === undefined) {
+      return null;
+    }
+    const taskId = requireString(asRow(row, "tasks"), "id", "tasks");
+    return this.requireById(db, projectId, taskId);
   }
 
   public getNextSortOrder(

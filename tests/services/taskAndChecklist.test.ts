@@ -278,7 +278,10 @@ describe("TaskService & Checklist (Acceptance #1 M1 scope + Done Gate + WIP warn
     await env.taskService.setArchived(project.id, t1.id, false);
 
     // Hard delete removes links and logs audit event with removedLinkIds.
-    const deleted = await env.taskService.deleteTask(project.id, t1.id);
+    const deleted = await env.taskService.deleteTask(project.id, t1.id, {
+      actorType: "human",
+      actorId: "human_test",
+    });
     expect(deleted.removedLinkIds).toEqual([link.id]);
     expect(env.entityLinkService.listLinksByProject(project.id)).toHaveLength(
       0,
@@ -288,5 +291,39 @@ describe("TaskService & Checklist (Acceptance #1 M1 scope + Done Gate + WIP warn
     const deleteEvt = events.items.find((e) => e.eventType === "TaskDeleted");
     expect(deleteEvt?.significance).toBe("audit");
     expect(deleteEvt?.payloadJson).toContain(link.id);
+  });
+
+  it("replays createTask on matching idempotencyKey and rejects non-human deleteTask (P1)", async () => {
+    env = await createTestWorkspaceEnv();
+    const { project } = await env.projectService.createProject({
+      name: "Idem Project",
+      slug: "idem-project",
+      keyPrefix: "IDM",
+    });
+
+    const first = await env.taskService.createTask(project.id, {
+      title: "Idempotent Task",
+      idempotencyKey: "task-idem-1",
+      actorType: "agent",
+      actorId: "agent-1",
+    });
+    const replay = await env.taskService.createTask(project.id, {
+      title: "Idempotent Task",
+      idempotencyKey: "task-idem-1",
+      actorType: "agent",
+      actorId: "agent-1",
+    });
+    expect(replay.id).toBe(first.id);
+    expect(env.taskService.listTasks(project.id)).toHaveLength(1);
+
+    await expect(
+      env.taskService.deleteTask(project.id, first.id),
+    ).rejects.toThrow(/requires an explicit human actor/);
+    await expect(
+      env.taskService.deleteTask(project.id, first.id, {
+        actorType: "agent",
+        actorId: "agent-1",
+      }),
+    ).rejects.toThrow(/requires an explicit human actor/);
   });
 });

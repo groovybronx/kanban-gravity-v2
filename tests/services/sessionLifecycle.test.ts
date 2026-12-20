@@ -623,7 +623,10 @@ describe("M3 Phase 2 — SessionService lifecycle, checkpoints, fencing & D5 cra
     });
 
     await expect(
-      env.taskService.deleteTask(projectId, taskId),
+      env.taskService.deleteTask(projectId, taskId, {
+        actorType: "human",
+        actorId: "human_test",
+      }),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(env.taskService.getTask(projectId, taskId).id).toBe(taskId);
   });

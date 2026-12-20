@@ -450,9 +450,9 @@ export function OverviewView({
                     {attention.proposedMemoryCount} entry(ies) awaiting approval
                   </strong>
                 </div>
-                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
-                  Memory workspace (M6-3)
-                </span>
+                <button type="button" onClick={() => onNavigateTab("memory")}>
+                  Review Memory
+                </button>
               </div>
             ) : null}
 
@@ -464,9 +464,9 @@ export function OverviewView({
                     {attention.openConflictCount} open conflict(s)
                   </strong>
                 </div>
-                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
-                  Memory workspace (M6-3)
-                </span>
+                <button type="button" onClick={() => onNavigateTab("memory")}>
+                  Review Memory
+                </button>
               </div>
             ) : null}
 
@@ -492,9 +492,9 @@ export function OverviewView({
                     </div>
                   ) : null}
                 </div>
-                <span style={{ color: "var(--text-muted)", fontSize: 11 }}>
-                  Chat workspace (M6-3)
-                </span>
+                <button type="button" onClick={() => onNavigateTab("chat")}>
+                  Open Chat
+                </button>
               </div>
             ))}
           </div>

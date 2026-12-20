@@ -98,8 +98,15 @@ export function AppShell({
   const openerRef = useRef<HTMLElement | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
 
-  const { projects, activeProject, loading, error, selectProject, refresh } =
-    useProjectSync(client);
+  const {
+    projects,
+    activeProject,
+    loading,
+    error,
+    syncError,
+    selectProject,
+    refresh,
+  } = useProjectSync(client);
 
   const openModal = useCallback((modal: Exclude<ActiveModal, null>) => {
     const current = document.activeElement;
@@ -398,6 +405,27 @@ export function AppShell({
             </button>
           ))}
         </nav>
+
+        {syncError !== null ? (
+          <div
+            className="attention-item severity-amber"
+            role="status"
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 8,
+              marginBottom: 8,
+            }}
+          >
+            <span>
+              <strong>Sync paused:</strong> {syncError}
+            </span>
+            <button type="button" onClick={() => void refresh()}>
+              Retry
+            </button>
+          </div>
+        ) : null}
 
         <main className="app-main">
           {loading && !activeProject ? (

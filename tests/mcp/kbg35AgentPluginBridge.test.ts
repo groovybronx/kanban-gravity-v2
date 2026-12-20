@@ -406,6 +406,7 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
       entryId: proposed.entry.id,
       action: "approve",
       actorId: "human_ui",
+      channel: "human_ui",
     });
     // Next turn detects both updates once.
     const updateOut = handlePreInvocationHook(
@@ -596,6 +597,7 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
         entryId: proposed.entry.id,
         action: "approve",
         actorId: "human_ui",
+        channel: "human_ui",
       });
     };
 

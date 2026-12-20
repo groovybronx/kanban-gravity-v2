@@ -974,7 +974,10 @@ describe("M3 Phase 1 — Schemas, Migration 0003, and Storage Repositories", () 
       });
 
       await expect(
-        env.taskService.deleteTask(project.id, task.id),
+        env.taskService.deleteTask(project.id, task.id, {
+          actorType: "human",
+          actorId: "human_test",
+        }),
       ).rejects.toThrow(/Archive the task instead/);
       expect(env.taskService.getTask(project.id, task.id).id).toBe(task.id);
     });
