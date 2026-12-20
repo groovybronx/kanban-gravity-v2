@@ -7,8 +7,8 @@
 
 ## P0 Audit Remediation — Plan
 
-> **Branch:** `fix/audit-p0-remediation` (from `develop` `acc7af6`)  
-> **Source:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md) (`P0` lot + doc sync)  
+> **Branch:** `fix/audit-p0-remediation` (from `develop` `acc7af6`)
+> **Source:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md) (`P0` lot + doc sync)
 > **Status:** Verified — see [P0_AUDIT_REMEDIATION_WALKTHROUGH.md](./P0_AUDIT_REMEDIATION_WALKTHROUGH.md)
 
 ---
@@ -77,10 +77,10 @@
 
 ## P0 Audit Remediation — Walkthrough
 
-> **Branch:** `fix/audit-p0-remediation` (from `develop` `acc7af6`)  
-> **Date:** `2026-12-20`  
-> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md)  
-> **Plan:** [P0_AUDIT_REMEDIATION_PLAN.md](./P0_AUDIT_REMEDIATION_PLAN.md)  
+> **Branch:** `fix/audit-p0-remediation` (from `develop` `acc7af6`)
+> **Date:** `2026-12-20`
+> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md)
+> **Plan:** [P0_AUDIT_REMEDIATION_PLAN.md](./P0_AUDIT_REMEDIATION_PLAN.md)
 > **Status:** Verified (`build`, `typecheck`, `35/35` fast test files / `204/204` tests passing)
 
 ---
@@ -146,9 +146,9 @@ Review `git diff`, commit on `fix/audit-p0-remediation`, push to `origin`, and o
 
 ## P1 Audit Remediation — Plan
 
-> **Branch:** `fix/audit-p1-consolidation` (from `develop` `88c4cd1`)  
-> **Date:** `2026-12-20`  
-> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md) (`§4.2`, `§6 P1`)  
+> **Branch:** `fix/audit-p1-consolidation` (from `develop` `88c4cd1`)
+> **Date:** `2026-12-20`
+> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md) (`§4.2`, `§6 P1`)
 > **Status:** Implemented & verified — see [P1_AUDIT_REMEDIATION_WALKTHROUGH.md](./P1_AUDIT_REMEDIATION_WALKTHROUGH.md)
 
 ---
@@ -239,23 +239,23 @@ This plan covers all **P1** items from the `2026-12-18` audit (excluding `keyPre
 
 ## P1 Audit Remediation — Walkthrough
 
-> **Branch:** `fix/audit-p1-consolidation` (from `develop` `88c4cd1`)  
-> **Date:** `2026-12-20`  
-> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md)  
-> **Plan:** [P1_AUDIT_REMEDIATION_PLAN.md](./P1_AUDIT_REMEDIATION_PLAN.md)  
+> **Branch:** `fix/audit-p1-consolidation` (from `develop` `88c4cd1`)
+> **Date:** `2026-12-20`
+> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md)
+> **Plan:** [P1_AUDIT_REMEDIATION_PLAN.md](./P1_AUDIT_REMEDIATION_PLAN.md)
 > **Status:** Verified (`build`, `typecheck`, `35/35` fast test files / `209/209` tests passing)
 
 ---
 
-## 1. Changes Delivered
+### 1. Changes Delivered
 
-### Lot P1-2 — Atomic Hook State (`KBG-35`)
+#### Lot P1-2 — Atomic Hook State (`KBG-35`)
 
 - `src/server/hooks/hookHandlers.ts`:
   - `writeHookStateFile` now writes to a sibling temp file (`${statePath}.${process.pid}.${randomUUID()}.tmp`) and swaps atomically via `renameSync`, cleaning up temp files on failure.
   - `handlePreInvocationHook` skips rewriting `.kanban_hook_state.json` on no-op turns (`storedPrevious?.projectId === project.id && newInstructions.length === 0 && reviewedMemories.length === 0`).
 
-### Lot P1-4 — Contract Hygiene (`includeInactive` & `idempotencyKey`)
+#### Lot P1-4 — Contract Hygiene (`includeInactive` & `idempotencyKey`)
 
 - **`includeInactive` on `memory_list_themes`:**
   - `src/server/storage/repositories/MemoryThemeRepository.ts`: added `options?: { readonly includeInactive?: boolean }` to `listThemes`, omitting `AND is_active = 1` and deduplicating by `${themeId}:${schemaVersion}` when `includeInactive: true` so retired versions remain visible.
@@ -267,7 +267,7 @@ This plan covers all **P1** items from the `2026-12-18` audit (excluding `keyPre
   - Wired idempotent replay in `TaskService.createTaskInTx`, `MemoryService.propose`, and `registerModelTools.ts`.
   - Updated `tests/storage/migrationRunner.test.ts` assertions (`6 → 7`).
 
-### Lot P1-1 — Defense in Depth & Governance
+#### Lot P1-1 — Defense in Depth & Governance
 
 - `src/server/services/AuthorizationService.ts`: replaced empty `.catch(() => {})` in `recordAuditEvent` with explicit `console.error(...)` diagnostic logging (still never turning a denial into an allow).
 - `src/server/services/MemoryService.ts`: blocked non-human callers in `restore` whenever `target.status === "rejected"`, closing the gap on operational themes (`reference`/`troubleshooting`) where `isGoverned === false && isApproved === false`.
@@ -275,7 +275,7 @@ This plan covers all **P1** items from the `2026-12-18` audit (excluding `keyPre
 - `src/shared/schemas/memory.ts`: changed `ReviewMemoryInputSchema.channel` default from `"human_ui"` to `"agent_tool"` so callers omitting `channel` fail closed.
 - `src/server/mcp/runtime.ts` & `src/server/mcp/registerUiTools.ts`: generalized `mintAppUiPrincipal(operation, resourceId, humanId)` and exposed `internalUiAuthService` on `KanbanServerRuntime`, authorizing all privileged `ui_*` handlers (`project_admin`, `workflow_admin`, `shell_action_execute`, `memory_governed_*`, `run_approve`, `task_move_to_done`, `entity_hard_delete`).
 
-### Lot P1-3 — UI Robustness, Error Visibility & CSS Polish
+#### Lot P1-3 — UI Robustness, Error Visibility & CSS Polish
 
 - `src/ui/components/MemoryEntryDrawer.tsx`: `handleResolveConflict` now falls back to `item.entry.payload` JSON when `mergedPayloadText[conflict.id]` is still `undefined` (unedited pre-filled merge JSON submits cleanly), and replaced `.attention-item.amber` with `.attention-item.severity-amber`.
 - `src/ui/components/ProjectMemoryView.tsx`: added `themesSeqRef`, `memorySeqRef`, `queueSeqRef`, debounced `searchQuery` (180 ms), decoupled Approval & Conflicts Queue via a dedicated unfiltered `loadQueue()` call paginated by `50` (matching `memory_query`'s `limit <= 50` schema cap) with `includeAllOpenConflicts: true` on page 0 so conflicts between active entries remain visible, and aligned `.attention-item` / `.attention-item.severity-amber`.
@@ -288,7 +288,7 @@ This plan covers all **P1** items from the `2026-12-18` audit (excluding `keyPre
 
 ---
 
-## 2. Verification Results
+### 2. Verification Results
 
 | Command | Result |
 | :------ | :----- |
@@ -300,7 +300,6 @@ This plan covers all **P1** items from the `2026-12-18` audit (excluding `keyPre
 
 ---
 
-## 3. Next Safe Action
+### 3. Next Safe Action
 
 Review `git diff`, commit on `fix/audit-p1-consolidation`, push to `origin`, and open a PR targeting `develop`. Follow-up items for later: P2 structural cleanup (cycles in `src/server/index.ts`, God-file decomposition, packaging scripts) and merging `P0`/`P1` milestone docs into `docs/history/`.
-
