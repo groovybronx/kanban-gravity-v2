@@ -753,6 +753,7 @@ export function AppShell({
           mode={projectModalMode}
           client={client}
           project={projectModalMode === "settings" ? activeProject : null}
+          canDelete={projects.length > 1}
           onClose={() => setProjectModalMode(null)}
           onSaved={async (projectId, savedMode) => {
             if (savedMode === "create") {
@@ -764,6 +765,20 @@ export function AppShell({
                 ? "Project created"
                 : "Project settings saved",
             );
+          }}
+          onDeleted={async (deletedProjectId, deletedProjectName) => {
+            setPendingTaskTarget((prev) =>
+              prev && prev.projectId === deletedProjectId ? null : prev,
+            );
+            setPendingMemoryTarget((prev) =>
+              prev && prev.projectId === deletedProjectId ? null : prev,
+            );
+            const fallback = projects.find((p) => p.id !== deletedProjectId);
+            if (fallback) {
+              await selectProject(fallback.id);
+            }
+            await refresh();
+            showToast(`Project "${deletedProjectName}" deleted`);
           }}
         />
       ) : null}

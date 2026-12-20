@@ -29,6 +29,7 @@ const EXPECTED_UI_ONLY_TOOLS = [
   "ui_pick_workspace",
   "ui_project_archive",
   "ui_project_create",
+  "ui_project_delete",
   "ui_project_update",
   "ui_run_approve",
   "ui_run_shell_action",
@@ -145,17 +146,17 @@ function parseErrorCode(result: unknown): string | undefined {
 }
 
 describe("M6-4 Security, Authorization & Production Bundle Audit", () => {
-  it("preserves exact 37-tool contract with strict ['app'] visibility on all 12 ui_* tools", async () => {
+  it("preserves exact 38-tool contract with strict ['app'] visibility on all 13 ui_* tools", async () => {
     const harness = await createConnectedHarness();
     try {
       const { tools } = await harness.client.listTools();
-      expect(tools).toHaveLength(37);
+      expect(tools).toHaveLength(38);
 
       const uiTools = tools.filter((t) => t.name.startsWith("ui_"));
       const modelTools = tools.filter((t) => !t.name.startsWith("ui_"));
 
       expect(modelTools).toHaveLength(25);
-      expect(uiTools).toHaveLength(12);
+      expect(uiTools).toHaveLength(13);
       expect(uiTools.map((t) => t.name).sort()).toEqual([
         ...EXPECTED_UI_ONLY_TOOLS,
       ]);

@@ -83,7 +83,7 @@ describe("KBG-33: EntityLink parameters on task_create and task_update", () => {
   it("preserves the exact 37-tool MCP contract", async () => {
     const { client } = await createHarness();
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(37);
+    expect(tools.tools).toHaveLength(38);
   });
 
   it("wires linkedMemoryIds atomically on task_create, returns them in task_get, and boosts MemoryRetrievalService", async () => {

@@ -28,6 +28,11 @@ export interface CreateProjectResult {
   readonly columns: ReadonlyArray<WorkflowColumn>;
 }
 
+export interface DeleteProjectResult {
+  readonly deletedProjectId: string;
+  readonly deletedProjectName: string;
+}
+
 function normalizeAndValidateWorkspacePath(
   workspacePath: string | null,
 ): string | null {
@@ -315,6 +320,27 @@ export class ProjectService {
       });
 
       return this.projectRepo.requireById(db, projectId);
+    });
+  }
+
+  public async deleteProject(projectId: string): Promise<DeleteProjectResult> {
+    return this.txManager.runInTransaction((db) => {
+      const existing = this.projectRepo.requireById(db, projectId);
+      if (existing.status === "active") {
+        const activeCount = this.projectRepo.countActive(db);
+        if (activeCount <= 1) {
+          throw new InvariantViolationError(
+            "Cannot delete the last remaining active project. Create or restore another active project first.",
+            { projectId, activeCount },
+          );
+        }
+      }
+
+      this.projectRepo.deleteById(db, projectId);
+      return {
+        deletedProjectId: existing.id,
+        deletedProjectName: existing.name,
+      };
     });
   }
 }

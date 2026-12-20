@@ -46,6 +46,7 @@ const EXPECTED_UI_ONLY_TOOLS = [
   "ui_project_create",
   "ui_project_update",
   "ui_project_archive",
+  "ui_project_delete",
   "ui_workflow_save_columns",
   "ui_pick_workspace",
   "ui_run_shell_action",
@@ -257,15 +258,15 @@ describe("M5 MCP Server Acceptance Suite (InMemoryTransport & Stdio Bundle)", ()
     }
   });
 
-  it("registers exactly 37 tools (25 model + 12 ['app']-only), zero V1 legacy aliases, and ui://kanban/app.html resource", async () => {
+  it("registers exactly 38 tools (25 model + 13 ['app']-only), zero V1 legacy aliases, and ui://kanban/app.html resource", async () => {
     const harness = await setupInMemoryMcpHarness();
     cleanups.push(harness.cleanup);
 
     const { tools } = await harness.client.listTools();
     const names = tools.map((t) => t.name);
 
-    expect(tools).toHaveLength(37);
-    expect(new Set(names).size).toBe(37);
+    expect(tools).toHaveLength(38);
+    expect(new Set(names).size).toBe(38);
 
     const modelTools = tools.filter((t) => {
       const meta = t._meta as ToolMetaShape | undefined;
@@ -708,7 +709,7 @@ describe("M5 MCP Server Acceptance Suite (InMemoryTransport & Stdio Bundle)", ()
     expect(acked.instruction.state).toBe("acknowledged");
   });
 
-  it("plugin/dist/kanban-mcp.mjs self-contained launcher & bundle boot over stdio and serve 37 tools + ui://kanban/app.html", async () => {
+  it("plugin/dist/kanban-mcp.mjs self-contained launcher & bundle boot over stdio and serve 38 tools + ui://kanban/app.html", async () => {
     const bundlePath = resolve(process.cwd(), "plugin/dist/kanban-mcp.mjs");
     expect(
       existsSync(bundlePath),
@@ -734,7 +735,7 @@ describe("M5 MCP Server Acceptance Suite (InMemoryTransport & Stdio Bundle)", ()
     await client.connect(transport);
 
     const { tools } = await client.listTools();
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(38);
 
     const res = await client.readResource({ uri: UI_APP_RESOURCE_URI });
     expect(res.contents).toHaveLength(1);

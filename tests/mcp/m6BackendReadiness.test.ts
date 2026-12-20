@@ -80,7 +80,7 @@ describe("M6-0 — Backend UI-Readiness & TU-3 MCP Contracts", () => {
     const h = await createHarness();
 
     const listed = await h.client.listTools();
-    expect(listed.tools).toHaveLength(37);
+    expect(listed.tools).toHaveLength(38);
 
     const workspaceDir = mkdtempSync(join(h.dir, "ws-"));
     const created = parseResult<{

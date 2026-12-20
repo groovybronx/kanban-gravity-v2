@@ -83,7 +83,7 @@ describe("KBG-34: Multi-task ExecutionRun & SessionCheckpoint task binding", () 
   it("preserves the exact 37-tool MCP contract", async () => {
     const { client } = await createHarness();
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(37);
+    expect(tools.tools).toHaveLength(38);
   });
 
   it("chains multiple tasks in one AgentSession with keepSessionActive and populates task_get runs + latestCheckpoint for every task", async () => {

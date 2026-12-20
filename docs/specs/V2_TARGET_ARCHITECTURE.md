@@ -283,7 +283,7 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 - `Timeline` (Model): **2** (`timeline_query`, `timeline_record`)
 - `Session` (Model — continuity, conversations & instruction ack): **6** (`session_start`, `session_checkpoint`, `session_end`, `conversation_post`, `conversation_read`, `instruction_acknowledge`)
 - **Subtotal Model Tools:** `3 + 6 + 4 + 4 + 2 + 6 = 25`
-- `UI-Only Privileged` (Human UI / Privileged Channel): **12** (`ui_project_create`, `ui_project_update`, `ui_project_archive`, `ui_workflow_save_columns`, `ui_pick_workspace`, `ui_run_shell_action`, `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_instruction_queue`, `ui_dispatch_transition`)
+- `UI-Only Privileged` (Human UI / Privileged Channel): **13** (`ui_project_create`, `ui_project_update`, `ui_project_archive`, `ui_project_delete`, `ui_workflow_save_columns`, `ui_pick_workspace`, `ui_run_shell_action`, `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_instruction_queue`, `ui_dispatch_transition`)
 - **Grand Total:** `25 + 12 = 37`
 
 ### V1 → V2 Tool Reconciliation & Internal Non-MCP Operations
@@ -365,6 +365,7 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 | `ui_project_create` | Create new project & initial columns | `{ name, slug?, description?, workspacePath?, keyPrefix? }` | Write | Inserts `Project`, `WorkflowColumn`s, `TimelineEvent` | Human UI only (`Approval Required` / host isolation per `TU-1`) |
 | `ui_project_update` | Update project name, description, workspacePath, settings | `{ projectId, name?, description?, workspacePath?, settings? }` | Write | Updates `Project`, emits `TimelineEvent` | Human UI only |
 | `ui_project_archive` | Archive/restore a project | `{ projectId, archived }` | Write | Sets `status` & `archivedAt`, emits `TimelineEvent` | Human UI only |
+| `ui_project_delete` | Permanently delete a project (refuses deleting last active project) | `{ projectId }` | Write | Deletes project & dependent records bottom-up via `_project_deletions` marker | Human UI only (`Approval Required`) |
 | `ui_workflow_save_columns` | Add/reorder/update `WorkflowColumn`s (`title`, `role`, `sortOrder`, `wipLimit`, `action`) + deletion/reassignment (`POD-02` Option A) | `{ projectId?, columns[] (with confirmRoleChange? per column), deleteColumnIds?, reassignToColumnId?, reassignArchivedToColumnId? }` | Write | Validates `POD-03` min roles (`>=1 backlog/active/done`), requires `confirmRoleChange: true` on **any** column whose `role` changes (not display-name/reorder), emits `TimelineEvent` (`WorkflowColumnRoleChanged`) | Human UI only (`COLUMN_NOT_EMPTY` / `ROLE_CHANGE_CONFIRMATION_REQUIRED`) |
 | `ui_pick_workspace` | Open native folder picker (with cross-platform fallback per `TU-3`) | `{}` | Read | Invokes OS directory chooser | Human UI only |
 | `ui_run_shell_action` | Execute column `shell_command` via `actionRunner.ts` | `{ projectId?, taskId, idempotencyKey? }` | Write | Spawns shell in `workspacePath` (requires verified human channel per `TU-1`/`POD-09`), records `TimelineEvent(category: "shell")` | Human UI only (`Approval Required`) |

@@ -179,4 +179,57 @@ export class ProjectRepository {
     ).run(assigned + 1, new Date().toISOString(), projectId);
     return `${project.keyPrefix}-I${assigned}`;
   }
+
+  /**
+   * Permanently deletes a project and all dependent records in bottom-up FK
+   * order while keeping PRAGMA foreign_keys = ON and append-only triggers
+   * active for all other projects. Must be called inside BEGIN IMMEDIATE.
+   */
+  public deleteById(db: DatabaseSync, projectId: string): void {
+    this.requireById(db, projectId);
+
+    db.prepare(
+      "INSERT OR REPLACE INTO _project_deletions (project_id) VALUES (?);",
+    ).run(projectId);
+
+    try {
+      const deleteOrder = [
+        "DELETE FROM context_retrieval_events WHERE project_id = ?;",
+        "DELETE FROM context_snapshots WHERE project_id = ?;",
+        "DELETE FROM session_checkpoints WHERE project_id = ?;",
+        "DELETE FROM instruction_dispatches WHERE project_id = ?;",
+        "DELETE FROM conversation_messages WHERE project_id = ?;",
+        "DELETE FROM conversations WHERE project_id = ?;",
+        "DELETE FROM execution_runs WHERE project_id = ?;",
+        "DELETE FROM agent_sessions WHERE project_id = ?;",
+        "DELETE FROM memory_conflicts WHERE project_id = ?;",
+        "DELETE FROM memory_revisions WHERE project_id = ?;",
+        "DELETE FROM memory_entries WHERE project_id = ?;",
+        "DELETE FROM memory_theme_schemas WHERE project_id = ?;",
+        "DELETE FROM entity_links WHERE project_id = ?;",
+        "DELETE FROM task_checklist_items WHERE project_id = ?;",
+        "DELETE FROM tasks WHERE project_id = ?;",
+        "DELETE FROM ideas WHERE project_id = ?;",
+        "DELETE FROM timeline_events WHERE project_id = ?;",
+        "DELETE FROM workflow_columns WHERE project_id = ?;",
+      ] as const;
+
+      for (const sql of deleteOrder) {
+        db.prepare(sql).run(projectId);
+      }
+
+      const res = db
+        .prepare("DELETE FROM projects WHERE id = ?;")
+        .run(projectId);
+      if (Number(res.changes) === 0) {
+        throw new NotFoundError(`Project "${projectId}" not found.`, {
+          projectId,
+        });
+      }
+    } finally {
+      db.prepare("DELETE FROM _project_deletions WHERE project_id = ?;").run(
+        projectId,
+      );
+    }
+  }
 }

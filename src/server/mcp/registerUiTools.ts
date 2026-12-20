@@ -159,6 +159,35 @@ export function registerUiTools(
   );
 
   server.registerTool(
+    "ui_project_delete",
+    {
+      title: "UI Delete Project",
+      description:
+        "Permanently delete a project and all its dependent data. Refuses deleting the last remaining active project.",
+      inputSchema: z.object({
+        projectId: z.string().min(1),
+      }),
+      _meta: APP_ONLY_META,
+    },
+    (args) =>
+      runToolSafely(async () => {
+        const caller = runtime.mintAppUiPrincipal(
+          "project_admin",
+          args.projectId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: "project_admin",
+          resourceType: "project",
+          resourceId: args.projectId,
+          projectId: args.projectId,
+        });
+        return runtime.projectService.deleteProject(args.projectId);
+      }),
+  );
+
+  server.registerTool(
     "ui_workflow_save_columns",
     {
       title: "UI Save Workflow Columns",
