@@ -2,6 +2,7 @@
 
 > **Branch:** `fix/audit-p0-remediation` (from `develop` `acc7af6`)  
 > **Date:** `2026-12-20`  
+> **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md)  
 > **Plan:** [P0_AUDIT_REMEDIATION_PLAN.md](./P0_AUDIT_REMEDIATION_PLAN.md)  
 > **Status:** Verified (`build`, `typecheck`, `35/35` fast test files / `204/204` tests passing)
 

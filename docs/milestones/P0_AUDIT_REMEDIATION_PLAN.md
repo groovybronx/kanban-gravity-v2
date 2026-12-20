@@ -1,8 +1,8 @@
 # P0 Audit Remediation & Doc Sync — Implementation Plan
 
 > **Branch:** `fix/audit-p0-remediation` (from `develop` `acc7af6`)  
-> **Source:** 2026-12-18 Two-Phase Code & PRD Audit (`P0` lot + doc sync)  
-> **Status:** Proposed — awaiting user approval before editing code
+> **Source:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md) (`P0` lot + doc sync)  
+> **Status:** Verified — see [P0_AUDIT_REMEDIATION_WALKTHROUGH.md](./P0_AUDIT_REMEDIATION_WALKTHROUGH.md)
 
 ---
 
