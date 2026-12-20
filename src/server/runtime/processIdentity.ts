@@ -413,12 +413,6 @@ export function probeProcessIdentity(
   };
 }
 
-export function captureCurrentProcessIdentity(
-  adapter: ProcessIdentityAdapter = defaultAdapter,
-): ProcessIdentityProbeResult {
-  return probeProcessIdentity(process.pid, adapter);
-}
-
 export function verifyProcessOwnerLiveness(
   expectedPid: number,
   expectedStartIdentity: string | null | undefined,

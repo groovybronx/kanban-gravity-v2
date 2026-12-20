@@ -5,12 +5,14 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, parse, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -97,9 +99,46 @@ function findMissingArtifacts() {
   );
 }
 
+function getNewestMtimeMs(targetPath) {
+  if (!existsSync(targetPath)) {
+    return 0;
+  }
+  const stat = statSync(targetPath);
+  if (!stat.isDirectory()) {
+    return stat.mtimeMs;
+  }
+  let newest = 0;
+  for (const entry of readdirSync(targetPath, { withFileTypes: true })) {
+    const childPath = join(targetPath, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "dist" || entry.name === "node_modules") {
+        continue;
+      }
+      newest = Math.max(newest, getNewestMtimeMs(childPath));
+    } else if (entry.isFile()) {
+      newest = Math.max(newest, statSync(childPath).mtimeMs);
+    }
+  }
+  return newest;
+}
+
+function isDistStale() {
+  const oldestDistMtime = Math.min(
+    ...REQUIRED_DIST_FILES.map(
+      (relPath) => statSync(join(PLUGIN_DIR, relPath)).mtimeMs,
+    ),
+  );
+  const newestSourceMtime = Math.max(
+    getNewestMtimeMs(join(REPO_ROOT, "src")),
+    getNewestMtimeMs(join(REPO_ROOT, "package.json")),
+  );
+  return newestSourceMtime > oldestDistMtime;
+}
+
 function ensureBuilt(skipBuild) {
   const missing = findMissingArtifacts();
-  if (missing.length === 0) {
+  const stale = missing.length === 0 && !skipBuild && isDistStale();
+  if (missing.length === 0 && !stale) {
     return;
   }
   if (skipBuild) {
@@ -108,7 +147,9 @@ function ensureBuilt(skipBuild) {
     );
   }
   process.stdout.write(
-    `[install-plugin] Building missing plugin artifacts (${missing.join(", ")})...\n`,
+    stale
+      ? "[install-plugin] Detected stale plugin dist/ artifacts; rebuilding...\n"
+      : `[install-plugin] Building missing plugin artifacts (${missing.join(", ")})...\n`,
   );
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
   const result = spawnSync(npmCmd, ["run", "build"], {
@@ -168,7 +209,44 @@ function shouldCopyEntry(srcPath) {
   return true;
 }
 
+function isParentOrEqual(candidate, protectedPath) {
+  const resolvedCandidate = resolve(candidate);
+  const resolvedProtected = resolve(protectedPath);
+  if (resolvedCandidate === resolvedProtected) {
+    return true;
+  }
+  const prefix = resolvedCandidate.endsWith(sep)
+    ? resolvedCandidate
+    : `${resolvedCandidate}${sep}`;
+  return resolvedProtected.startsWith(prefix);
+}
+
+function assertSafeTargetDir(targetDir) {
+  const resolvedTarget = resolve(targetDir);
+  if (resolvedTarget === parse(resolvedTarget).root) {
+    throw new Error(
+      `Refusing to install plugin onto filesystem root (${resolvedTarget}).`,
+    );
+  }
+  if (resolvedTarget === PLUGIN_DIR) {
+    throw new Error(
+      `Refusing to install plugin onto its own source directory (${PLUGIN_DIR}).`,
+    );
+  }
+  if (isParentOrEqual(resolvedTarget, REPO_ROOT)) {
+    throw new Error(
+      `Refusing to delete/overwrite repository root or its parent (${resolvedTarget}).`,
+    );
+  }
+  if (isParentOrEqual(resolvedTarget, homedir())) {
+    throw new Error(
+      `Refusing to delete/overwrite home directory or its parent (${resolvedTarget}).`,
+    );
+  }
+}
+
 function removeExistingTarget(targetDir) {
+  assertSafeTargetDir(targetDir);
   try {
     lstatSync(targetDir);
   } catch (error) {

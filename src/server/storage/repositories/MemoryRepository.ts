@@ -15,7 +15,6 @@ import {
   MemoryProvenanceSchema,
   MemoryReliabilitySchema,
   MemoryStatusSchema,
-  type JsonValue,
   type MemoryConflict,
   type MemoryConflictStatus,
   type MemoryEntry,
@@ -789,11 +788,4 @@ export class MemoryRepository {
       };
     });
   }
-}
-
-export function getLatestPayloadFromRevisions(
-  revisions: ReadonlyArray<MemoryRevision>,
-): Record<string, JsonValue> | null {
-  const latest = revisions[revisions.length - 1];
-  return latest ? latest.payload : null;
 }

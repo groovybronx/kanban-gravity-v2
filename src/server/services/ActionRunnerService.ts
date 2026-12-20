@@ -513,19 +513,10 @@ export class ActionRunnerService {
     timeoutMs: number,
   ): Promise<BoundedShellResult> {
     return new Promise((resolve, reject) => {
-      const shellBin =
-        process.platform === "win32"
-          ? (process.env.ComSpec ?? "cmd.exe")
-          : "/bin/sh";
-      const shellArgs =
-        process.platform === "win32"
-          ? ["/d", "/s", "/c", command]
-          : ["-c", command];
-
-      const child = spawn(shellBin, shellArgs, {
+      const child = spawn("/bin/sh", ["-c", command], {
         cwd,
         env: buildSafeEnv(this.processEnv),
-        detached: process.platform !== "win32",
+        detached: true,
         stdio: ["ignore", "pipe", "pipe"],
       });
 

@@ -9,7 +9,6 @@ export type KanbanErrorCode =
   | "DONE_GATE_VIOLATION"
   | "CYCLE_DETECTED"
   | "ORPHAN_ENTITY_LINK"
-  | "UNSUPPORTED_ENTITY_TYPE"
   | "SQLITE_CONTENTION_EXHAUSTED"
   | "SQLITE_LOCKED"
   | "AMBIGUOUS_COMMIT"
@@ -123,16 +122,6 @@ export class CycleDetectedError extends KanbanError {
 export class OrphanEntityLinkError extends KanbanError {
   public constructor(message: string, details?: ErrorDetails) {
     super("ORPHAN_ENTITY_LINK", message, details);
-  }
-}
-
-export class UnsupportedEntityTypeError extends KanbanError {
-  public constructor(entityType: string, details?: ErrorDetails) {
-    super(
-      "UNSUPPORTED_ENTITY_TYPE",
-      `Entity type "${entityType}" is not supported in Milestone 1 (requires Milestone 2 memory schema).`,
-      { entityType, ...details },
-    );
   }
 }
 

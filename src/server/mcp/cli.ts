@@ -24,6 +24,10 @@ function parseDataDir(argv: ReadonlyArray<string>): string {
   if (envDir !== undefined && envDir.length > 0) {
     return resolve(envDir);
   }
+  const pluginDataDir = process.env["PLUGIN_DATA"]?.trim();
+  if (pluginDataDir !== undefined && pluginDataDir.length > 0) {
+    return resolve(pluginDataDir);
+  }
   return resolve(process.cwd(), ".local-data");
 }
 
