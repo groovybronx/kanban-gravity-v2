@@ -208,15 +208,15 @@ describe("OverviewView", () => {
     await user.click(view.getByRole("button", { name: "Review Run" }));
     expect(onOpenTask).toHaveBeenCalledWith("task-2", "history");
 
-    // Memory and Chat placeholders show non-actionable status text (M6-3)
-    expect(
-      view.queryByRole("button", { name: "Review Memory" }),
-    ).not.toBeInTheDocument();
-    expect(
-      view.queryByRole("button", { name: "Open Chat" }),
-    ).not.toBeInTheDocument();
-    expect(view.getAllByText("Memory workspace (M6-3)").length).toBe(2);
-    expect(view.getByText("Chat workspace (M6-3)")).toBeInTheDocument();
+    // Memory and Chat attention items now navigate directly to their tabs (P1-3)
+    const reviewButtons = view.getAllByRole("button", {
+      name: "Review Memory",
+    });
+    expect(reviewButtons).toHaveLength(2);
+    await user.click(reviewButtons[0]!);
+    expect(onNavigateTab).toHaveBeenCalledWith("memory");
+    await user.click(view.getByRole("button", { name: "Open Chat" }));
+    expect(onNavigateTab).toHaveBeenCalledWith("chat");
 
     // Cursor pagination
     await user.click(view.getByRole("button", { name: "Load more" }));

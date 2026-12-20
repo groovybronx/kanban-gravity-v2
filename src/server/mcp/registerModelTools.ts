@@ -393,6 +393,7 @@ export function registerModelTools(
             assignee: args.assignee,
             dueDate: args.dueDate,
             checklist: args.checklist?.map((text) => ({ text })),
+            idempotencyKey: args.idempotencyKey,
             actorType: actor.actorType,
             actorId: actor.actorId,
           });
@@ -1064,7 +1065,9 @@ export function registerModelTools(
         () => {
           const projectId = resolveProjectId(runtime, args.projectId);
           const themes = runtime.txManager.runReadOnly((db) =>
-            runtime.memoryThemeRepo.listThemes(db, projectId),
+            runtime.memoryThemeRepo.listThemes(db, projectId, {
+              includeInactive: args.includeInactive,
+            }),
           );
           return { themes };
         },
@@ -1092,6 +1095,7 @@ export function registerModelTools(
         detail: z.enum(["index", "entry"]).optional(),
         includeRevisions: z.boolean().optional(),
         includeConflicts: z.boolean().optional(),
+        includeAllOpenConflicts: z.boolean().optional(),
         limit: z.number().int().min(1).max(50).optional(),
         offset: z.number().int().min(0).optional(),
         tokenBudget: z.number().int().min(200).max(50000).optional(),
@@ -1122,6 +1126,7 @@ export function registerModelTools(
             detail: effectiveDetail,
             includeRevisions: args.includeRevisions,
             includeConflicts: args.includeConflicts,
+            includeAllOpenConflicts: args.includeAllOpenConflicts,
             limit: args.limit,
             offset: args.offset,
             tokenBudget: args.tokenBudget,
@@ -1196,6 +1201,7 @@ export function registerModelTools(
             provenance: args.provenance,
             replacesEntryId: args.replacesEntryId,
             allowConflictCreation: args.forceCreate,
+            idempotencyKey: args.idempotencyKey,
             actorType: "agent",
             actorId: agentIdFromExtra(extra),
             channel: "agent_tool",

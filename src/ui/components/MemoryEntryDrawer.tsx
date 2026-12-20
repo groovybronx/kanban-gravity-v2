@@ -182,7 +182,10 @@ export function MemoryEntryDrawer({
     let parsedMergedPayload: Record<string, unknown> | undefined;
 
     if (resolution === "merge") {
-      const rawJson = mergedPayloadText[conflict.id]?.trim() ?? "";
+      const rawJson = (
+        mergedPayloadText[conflict.id] ??
+        (item ? JSON.stringify(item.entry.payload, null, 2) : "")
+      ).trim();
       if (!rawJson) {
         onNotify("Provide a JSON mergedPayload for merge resolution.", true);
         return;
@@ -641,7 +644,7 @@ export function MemoryEntryDrawer({
                 return (
                   <article
                     key={conflict.id}
-                    className="glass-panel attention-item amber"
+                    className="glass-panel attention-item severity-amber"
                   >
                     <div
                       style={{

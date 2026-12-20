@@ -184,7 +184,46 @@ export class MemoryRepository {
     db: DatabaseSync,
     entry: MemoryEntry,
     payloadText: string,
+    idempotencyKey?: string | null,
   ): MemoryEntry {
+    if (idempotencyKey != null) {
+      db.prepare(
+        `
+        INSERT INTO memory_entries (
+          id, project_id, theme_id, schema_version, canonical_key, title,
+          payload_json, payload_text, tags_json, affected_paths_json,
+          status, reliability, approved_by, approved_at, superseded_by_id,
+          current_revision, pinned, legacy_id, created_by, updated_by,
+          created_at, updated_at, idempotency_key
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+        `,
+      ).run(
+        entry.id,
+        entry.projectId,
+        entry.themeId,
+        entry.schemaVersion,
+        entry.canonicalKey,
+        entry.title,
+        JSON.stringify(entry.payload),
+        payloadText,
+        JSON.stringify(entry.tags),
+        JSON.stringify(entry.affectedPaths),
+        entry.status,
+        entry.reliability,
+        entry.approvedBy,
+        entry.approvedAt,
+        entry.supersededById,
+        entry.currentRevision,
+        entry.pinned ? 1 : 0,
+        entry.legacyId,
+        entry.createdBy,
+        entry.updatedBy,
+        entry.createdAt,
+        entry.updatedAt,
+        idempotencyKey,
+      );
+      return this.requireById(db, entry.projectId, entry.id);
+    }
     db.prepare(
       `
       INSERT INTO memory_entries (
@@ -220,6 +259,33 @@ export class MemoryRepository {
       entry.updatedAt,
     );
     return this.requireById(db, entry.projectId, entry.id);
+  }
+
+  public findByIdempotencyKey(
+    db: DatabaseSync,
+    projectId: string,
+    idempotencyKey: string,
+  ): MemoryEntry | null {
+    const row = db
+      .prepare(
+        `SELECT * FROM memory_entries WHERE project_id = ? AND idempotency_key = ?;`,
+      )
+      .get(projectId, idempotencyKey);
+    return row !== undefined ? mapEntryRow(row) : null;
+  }
+
+  public findRevisionByNumber(
+    db: DatabaseSync,
+    projectId: string,
+    entryId: string,
+    revisionNumber: number,
+  ): MemoryRevision | null {
+    const row = db
+      .prepare(
+        `SELECT * FROM memory_revisions WHERE project_id = ? AND entry_id = ? AND revision_number = ?;`,
+      )
+      .get(projectId, entryId, revisionNumber);
+    return row !== undefined ? mapRevisionRow(row) : null;
   }
 
   public findById(

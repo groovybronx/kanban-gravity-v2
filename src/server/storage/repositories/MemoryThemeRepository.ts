@@ -54,26 +54,38 @@ export class MemoryThemeRepository {
   public listThemes(
     db: DatabaseSync,
     projectId: string,
+    options?: { readonly includeInactive?: boolean },
   ): ReadonlyArray<MemoryThemeSchemaRecord> {
+    const includeInactive = options?.includeInactive === true;
     const rows = db
       .prepare(
-        `
-        SELECT *
-        FROM memory_theme_schemas
-        WHERE project_id IN (?, '*') AND is_active = 1
-        ORDER BY theme_id ASC, CASE WHEN project_id = ? THEN 0 ELSE 1 END ASC, schema_version DESC;
-        `,
+        includeInactive
+          ? `
+            SELECT *
+            FROM memory_theme_schemas
+            WHERE project_id IN (?, '*')
+            ORDER BY theme_id ASC, CASE WHEN project_id = ? THEN 0 ELSE 1 END ASC, schema_version DESC;
+            `
+          : `
+            SELECT *
+            FROM memory_theme_schemas
+            WHERE project_id IN (?, '*') AND is_active = 1
+            ORDER BY theme_id ASC, CASE WHEN project_id = ? THEN 0 ELSE 1 END ASC, schema_version DESC;
+            `,
       )
       .all(projectId, projectId);
 
-    const byTheme = new Map<string, MemoryThemeSchemaRecord>();
+    const byKey = new Map<string, MemoryThemeSchemaRecord>();
     for (const raw of rows) {
       const mapped = mapThemeRow(raw);
-      if (!byTheme.has(mapped.themeId)) {
-        byTheme.set(mapped.themeId, mapped);
+      const dedupKey = includeInactive
+        ? `${mapped.themeId}:${mapped.schemaVersion}`
+        : mapped.themeId;
+      if (!byKey.has(dedupKey)) {
+        byKey.set(dedupKey, mapped);
       }
     }
-    return [...byTheme.values()];
+    return [...byKey.values()];
   }
 
   /**

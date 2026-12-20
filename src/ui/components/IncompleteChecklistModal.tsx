@@ -62,20 +62,15 @@ export const IncompleteChecklistModal: React.FC<
         </ul>
 
         <div
-          className="row-gap"
-          style={{ justifyContent: "flex-end", marginTop: 14 }}
+          className="row-wrap"
+          style={{ justifyContent: "flex-end", marginTop: 14, gap: 8 }}
         >
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={submitting}
-            onClick={onCancel}
-          >
+          <button type="button" disabled={submitting} onClick={onCancel}>
             Cancel
           </button>
           <button
             type="button"
-            className="btn-primary"
+            className="primary"
             disabled={submitting}
             onClick={onConfirm}
           >

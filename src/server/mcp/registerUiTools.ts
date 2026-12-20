@@ -46,6 +46,17 @@ export function registerUiTools(
     },
     (args) =>
       runToolSafely(async () => {
+        const caller = runtime.mintAppUiPrincipal(
+          "project_admin",
+          args.workspacePath ?? args.name,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: "project_admin",
+          resourceType: "project",
+          resourceId: args.workspacePath ?? args.name,
+        });
         const slug =
           args.slug ??
           args.name
@@ -82,6 +93,18 @@ export function registerUiTools(
     },
     (args) =>
       runToolSafely(async () => {
+        const caller = runtime.mintAppUiPrincipal(
+          "project_admin",
+          args.projectId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: "project_admin",
+          resourceType: "project",
+          resourceId: args.projectId,
+          projectId: args.projectId,
+        });
         const project = await runtime.projectService.updateProject(
           args.projectId,
           {
@@ -110,6 +133,18 @@ export function registerUiTools(
     },
     (args) =>
       runToolSafely(async () => {
+        const caller = runtime.mintAppUiPrincipal(
+          "project_admin",
+          args.projectId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: "project_admin",
+          resourceType: "project",
+          resourceId: args.projectId,
+          projectId: args.projectId,
+        });
         const project = args.archived
           ? await runtime.projectService.archiveProject(args.projectId, {
               actorType: "human",
@@ -152,6 +187,18 @@ export function registerUiTools(
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const caller = runtime.mintAppUiPrincipal(
+          "workflow_admin",
+          projectId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: "workflow_admin",
+          resourceType: "workflow",
+          resourceId: projectId,
+          projectId,
+        });
         const columns = await runtime.workflowService.saveColumns(projectId, {
           columns: args.columns,
           deleteColumnIds: args.deleteColumnIds,
@@ -195,7 +242,11 @@ export function registerUiTools(
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
-        const caller = runtime.mintAppUiPrincipal(args.taskId, "human_ui");
+        const caller = runtime.mintAppUiPrincipal(
+          "shell_action_execute",
+          args.taskId,
+          "human_ui",
+        );
         return runtime.uiActionRunnerService.runTaskColumnShellAction({
           projectId,
           taskId: args.taskId,
@@ -232,6 +283,18 @@ export function registerUiTools(
               "conflictId and resolution are required for resolve_conflict.",
             );
           }
+          const caller = runtime.mintAppUiPrincipal(
+            "memory_governed_approve",
+            args.conflictId,
+            "human_ui",
+          );
+          runtime.internalUiAuthService.assertAuthorized({
+            caller,
+            operation: "memory_governed_approve",
+            resourceType: "memory",
+            resourceId: args.conflictId,
+            projectId,
+          });
           return runtime.memoryService.review(projectId, {
             action: "resolve_conflict",
             conflictId: args.conflictId,
@@ -247,6 +310,20 @@ export function registerUiTools(
             `entryId is required for action "${args.action}".`,
           );
         }
+        const op =
+          args.action === "approve"
+            ? "memory_governed_approve"
+            : args.action === "reject"
+              ? "memory_governed_reject"
+              : "memory_governed_deprecate";
+        const caller = runtime.mintAppUiPrincipal(op, args.entryId, "human_ui");
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: op,
+          resourceType: "memory",
+          resourceId: args.entryId,
+          projectId,
+        });
         return runtime.memoryService.review(projectId, {
           action: args.action,
           entryId: args.entryId,
@@ -274,6 +351,18 @@ export function registerUiTools(
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const runCaller = runtime.mintAppUiPrincipal(
+          "run_approve",
+          args.runId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller: runCaller,
+          operation: "run_approve",
+          resourceType: "run",
+          resourceId: args.runId,
+          projectId,
+        });
         const run = await runtime.sessionService.approveRun(projectId, {
           runId: args.runId,
           actorId: "human_ui",
@@ -346,6 +435,18 @@ export function registerUiTools(
               { projectId, taskId: args.taskId, targetColumnId: targetCol.id },
             );
           }
+          const taskCaller = runtime.mintAppUiPrincipal(
+            "task_move_to_done",
+            args.taskId,
+            "human_ui",
+          );
+          runtime.internalUiAuthService.assertAuthorized({
+            caller: taskCaller,
+            operation: "task_move_to_done",
+            resourceType: "task",
+            resourceId: args.taskId,
+            projectId,
+          });
           const task = await runtime.taskService.moveTask(
             projectId,
             args.taskId,
@@ -369,6 +470,18 @@ export function registerUiTools(
             targetColumnId: args.targetColumnId ?? null,
           });
         }
+        const taskCaller = runtime.mintAppUiPrincipal(
+          "task_move_to_done",
+          args.taskId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller: taskCaller,
+          operation: "task_move_to_done",
+          resourceType: "task",
+          resourceId: args.taskId,
+          projectId,
+        });
         const task = await runtime.taskService.moveTask(
           projectId,
           args.taskId,
@@ -397,6 +510,18 @@ export function registerUiTools(
     (args) =>
       runToolSafely(async () => {
         const projectId = resolveProjectId(runtime, args.projectId);
+        const caller = runtime.mintAppUiPrincipal(
+          "entity_hard_delete",
+          args.taskId,
+          "human_ui",
+        );
+        runtime.internalUiAuthService.assertAuthorized({
+          caller,
+          operation: "entity_hard_delete",
+          resourceType: "task",
+          resourceId: args.taskId,
+          projectId,
+        });
         await runtime.taskService.deleteTask(projectId, args.taskId, {
           actorType: "human",
           actorId: "human_ui",

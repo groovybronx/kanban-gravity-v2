@@ -4,6 +4,7 @@ import { MIGRATION_0003_M3_SESSION_CONTINUITY } from "./0003_m3_session_continui
 import { MIGRATION_0004_M5_CONVERSATIONS_AND_INSTRUCTIONS } from "./0004_m5_conversations_and_instructions.js";
 import { MIGRATION_0005_M6_PROJECT_REVISION } from "./0005_m6_project_revision.js";
 import { MIGRATION_0006_AUDIT_P0_TRIGGERS } from "./0006_audit_p0_triggers.js";
+import { MIGRATION_0007_IDEMPOTENCY_KEYS } from "./0007_idempotency_keys.js";
 
 /**
  * Milestone 1 Core Storage & Work Domain DDL:
@@ -261,4 +262,5 @@ export const ALL_MIGRATIONS: ReadonlyArray<SqlMigration> = [
   MIGRATION_0004_M5_CONVERSATIONS_AND_INSTRUCTIONS,
   MIGRATION_0005_M6_PROJECT_REVISION,
   MIGRATION_0006_AUDIT_P0_TRIGGERS,
+  MIGRATION_0007_IDEMPOTENCY_KEYS,
 ];

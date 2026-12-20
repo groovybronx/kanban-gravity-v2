@@ -6,6 +6,7 @@ import {
   ActionRunnerService,
   AuthorizationService,
   computeHumanChannelSignature,
+  type AuthorizedOperation,
   type VerifiedHumanPrincipal,
 } from "../index.js";
 import { CheckpointFreshnessService } from "../services/CheckpointFreshnessService.js";
@@ -47,10 +48,12 @@ export interface KanbanServerRuntime {
   readonly gitService: GitService;
   readonly checkpointFreshnessService: CheckpointFreshnessService;
   readonly authorizationService: AuthorizationService;
+  readonly internalUiAuthService: AuthorizationService;
   readonly uiActionRunnerService: ActionRunnerService;
   readonly conversationService: ConversationService;
   readonly mintAppUiPrincipal: (
-    taskId: string,
+    operation: AuthorizedOperation,
+    resourceId: string,
     humanId?: string,
   ) => VerifiedHumanPrincipal;
   readonly getUiHtml: () => string;
@@ -173,7 +176,8 @@ export async function createKanbanServerRuntime(options: {
   const conversationService = new ConversationService(txManager);
 
   const mintAppUiPrincipal = (
-    taskId: string,
+    operation: AuthorizedOperation,
+    resourceId: string,
     humanId: string = "human_ui",
   ): VerifiedHumanPrincipal => {
     const timestampMs = Date.now();
@@ -181,8 +185,8 @@ export async function createKanbanServerRuntime(options: {
     const signature = computeHumanChannelSignature(internalUiSecret, {
       timestampMs,
       nonce,
-      operation: "shell_action_execute",
-      resourceId: taskId,
+      operation,
+      resourceId,
     });
     const verified = internalUiAuthService.verifyHumanChannelRequest({
       host: "antigravity-app-ui",
@@ -192,8 +196,8 @@ export async function createKanbanServerRuntime(options: {
       nonce,
       timestampMs,
       humanId,
-      operation: "shell_action_execute",
-      resourceId: taskId,
+      operation,
+      resourceId,
     });
     if (!verified.ok) {
       throw new Error(`Internal UI principal mint failed: ${verified.reason}`);
@@ -218,6 +222,7 @@ export async function createKanbanServerRuntime(options: {
     gitService,
     checkpointFreshnessService,
     authorizationService,
+    internalUiAuthService,
     uiActionRunnerService,
     conversationService,
     mintAppUiPrincipal,

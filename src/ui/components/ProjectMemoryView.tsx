@@ -1,5 +1,5 @@
 import type React from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   MemoryConflict,
   MemoryConflictResolution,
@@ -49,12 +49,31 @@ export function ProjectMemoryView({
   const [includeObserved, setIncludeObserved] = useState(true);
 
   const [entries, setEntries] = useState<ReadonlyArray<MemoryIndexItem>>([]);
+  const [queueProposedEntries, setQueueProposedEntries] = useState<
+    ReadonlyArray<MemoryIndexItem>
+  >([]);
   const [openConflicts, setOpenConflicts] = useState<
     ReadonlyArray<MemoryConflict>
   >([]);
   const [totalMatched, setTotalMatched] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const themesSeqRef = useRef(0);
+  const memorySeqRef = useRef(0);
+  const queueSeqRef = useRef(0);
+  const [debouncedQuery, setDebouncedQuery] = useState(searchQuery);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length === 0) {
+      setDebouncedQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(
     initialEntryId,
@@ -72,13 +91,16 @@ export function ProjectMemoryView({
   }, [initialEntryId, onClearInitialEntry]);
 
   const loadThemes = useCallback(async () => {
+    const reqId = ++themesSeqRef.current;
     try {
       const result = await client.callTool<MemoryThemesResponse>(
         "memory_list_themes",
         { projectId: project.id },
       );
+      if (reqId !== themesSeqRef.current) return;
       setThemes(result.themes ?? []);
     } catch (err: unknown) {
+      if (reqId !== themesSeqRef.current) return;
       onNotify(
         err instanceof Error ? err.message : "Failed to load memory themes.",
         true,
@@ -86,7 +108,60 @@ export function ProjectMemoryView({
     }
   }, [client, onNotify, project.id]);
 
+  const loadQueue = useCallback(async () => {
+    const reqId = ++queueSeqRef.current;
+    const pageSize = 50;
+    try {
+      const collected: MemoryIndexItem[] = [];
+      let allConflicts: ReadonlyArray<MemoryConflict> = [];
+      let offset = 0;
+
+      while (true) {
+        const result = await client.callTool<MemoryQueryResponse>(
+          "memory_query",
+          {
+            projectId: project.id,
+            detail: "index",
+            includeObserved: true,
+            includeConflicts: offset === 0,
+            includeAllOpenConflicts: offset === 0,
+            statuses: ["proposed"],
+            limit: pageSize,
+            offset,
+          },
+        );
+        if (reqId !== queueSeqRef.current) return;
+
+        const batch = result.items ?? [];
+        if (offset === 0) {
+          allConflicts = result.openConflicts ?? [];
+        }
+        collected.push(...batch);
+
+        const total = result.totalMatched ?? collected.length;
+        if (
+          batch.length === 0 ||
+          collected.length >= total ||
+          (!result.truncated && batch.length < pageSize)
+        ) {
+          break;
+        }
+        offset += batch.length;
+      }
+
+      setQueueProposedEntries(collected);
+      setOpenConflicts(allConflicts);
+    } catch (err: unknown) {
+      if (reqId !== queueSeqRef.current) return;
+      onNotify(
+        err instanceof Error ? err.message : "Failed to load approval queue.",
+        true,
+      );
+    }
+  }, [client, onNotify, project.id]);
+
   const loadMemory = useCallback(async () => {
+    const reqId = ++memorySeqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -94,11 +169,11 @@ export function ProjectMemoryView({
         projectId: project.id,
         detail: "index",
         includeObserved,
-        includeConflicts: true,
+        includeConflicts: false,
         limit: 50,
       };
-      if (searchQuery.trim().length > 0) {
-        args.query = searchQuery.trim();
+      if (debouncedQuery.length > 0) {
+        args.query = debouncedQuery;
       }
       if (selectedThemeId !== "all") {
         args.themes = [selectedThemeId];
@@ -122,22 +197,25 @@ export function ProjectMemoryView({
         "memory_query",
         args,
       );
+      if (reqId !== memorySeqRef.current) return;
       setEntries(result.items ?? []);
-      setOpenConflicts(result.openConflicts ?? []);
       setTotalMatched(result.totalMatched ?? 0);
     } catch (err: unknown) {
+      if (reqId !== memorySeqRef.current) return;
       setError(
         err instanceof Error ? err.message : "Failed to query project memory.",
       );
     } finally {
-      setLoading(false);
+      if (reqId === memorySeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [
     client,
+    debouncedQuery,
     includeObserved,
     project.id,
     reliabilityFilter,
-    searchQuery,
     selectedThemeId,
     statusFilter,
   ]);
@@ -147,10 +225,14 @@ export function ProjectMemoryView({
   }, [loadThemes]);
 
   useEffect(() => {
+    void loadQueue();
+  }, [loadQueue, project.projectRevision]);
+
+  useEffect(() => {
     void loadMemory();
   }, [loadMemory, project.projectRevision]);
 
-  const proposedEntries = entries.filter((e) => e.status === "proposed");
+  const proposedEntries = queueProposedEntries;
   const queueCount = proposedEntries.length + openConflicts.length;
 
   const handleQuickReview = async (
@@ -170,7 +252,7 @@ export function ProjectMemoryView({
           ? "Memory entry approved."
           : "Memory entry rejected.",
       );
-      await loadMemory();
+      await Promise.all([loadMemory(), loadQueue()]);
       await onProjectMutated();
     } catch (err: unknown) {
       onNotify(
@@ -199,7 +281,7 @@ export function ProjectMemoryView({
         resolution,
       });
       onNotify(`Conflict resolved (${resolution}).`);
-      await loadMemory();
+      await Promise.all([loadMemory(), loadQueue()]);
       await onProjectMutated();
     } catch (err: unknown) {
       onNotify(
@@ -437,7 +519,7 @@ export function ProjectMemoryView({
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {proposedEntries.map((entry) => (
-                  <div key={entry.id} className="attention-item blue">
+                  <div key={entry.id} className="attention-item">
                     <div
                       style={{
                         display: "flex",
@@ -504,7 +586,10 @@ export function ProjectMemoryView({
                   const resolution =
                     conflictResolution[conflict.id] ?? "supersede_a";
                   return (
-                    <div key={conflict.id} className="attention-item amber">
+                    <div
+                      key={conflict.id}
+                      className="attention-item severity-amber"
+                    >
                       <div
                         style={{
                           display: "flex",
