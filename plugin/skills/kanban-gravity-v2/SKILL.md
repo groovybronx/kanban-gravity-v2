@@ -75,7 +75,7 @@ Use the right entity for the right kind of information so the Board, Memory, and
 
 1. Before creating a task or idea, search first (`task_search` / `idea_search`) to prevent duplicates.
 2. Move the task you are actively working on into an `active` column (`task_move`), respecting `WorkflowColumn.role` as the sole business stage authority.
-3. Update progress incrementally via `task_update` using atomic array helpers (`addChecklistItems`, `toggleChecklistItemIds`, `addLinkedFiles`, `addTags`, `removeTags`, `addLinks`, `removeLinks`). Link relevant project memory on `task_create` via `linkedMemoryIds` or anytime via `task_update(addLinks: [{ targetType, targetId, relation }])` (relations: `derived_from`, `implements`, `relates_to`, `blocks`, `evidences`, `depends_on`, `refines`).
+3. Update progress incrementally via `task_update` using atomic array helpers (`addChecklistItems`, `toggleChecklistItemIds`, `addLinkedFiles`, `addTags`, `removeTags`, `addLinks`, `removeLinks`). **Polymorphic entity links (no separate `task_link` tool):** link other tasks, ideas, or project memory on `task_create` (`linkedMemoryIds` for memory) or anytime via `task_update({ taskId, addLinks: [{ targetType: "task" | "idea" | "memory", targetId, relation }] })` (relations: `derived_from`, `implements`, `relates_to`, `blocks`, `evidences`, `depends_on`, `refines`), and unlink with `removeLinks`.
 4. If blocked, set `blocked: true` with a concrete, non-empty `blockerReason` — never leave a task silently stalled.
 5. Link verified Git branch and modified files with `task_link_git`.
 6. If a new out-of-scope idea emerges mid-task, capture it with `idea_capture` rather than cluttering active Board lanes (an Idea can later be promoted into `1..N` linked tasks via `idea_promote` while keeping `derived_from` lineage intact).
@@ -83,10 +83,11 @@ Use the right entity for the right kind of information so the Board, Memory, and
 ### Phase 3: Compound Project Memory
 
 1. Query existing knowledge first with `memory_query` (start compact, then inspect `entryId` or revisions as needed).
-2. When you discover a durable rule, architectural invariant, convention, operational map (`reference`), or diagnosed root cause (`troubleshooting`), persist it via `memory_propose` with concrete `provenance` (file paths, commit/task references, rationale).
+2. When you discover a durable rule, architectural invariant, convention, operational map (`reference`), diagnosed root cause (`troubleshooting`), verified bug, or ergonomics gap, **call `memory_propose` immediately and autonomously — do NOT ask the user for permission first**. Proposal creates a `proposed` entry for human review; the HITL gate is Approve/Reject in the Memory UI. Always attach concrete `provenance` (file paths, commit/task/session references, rationale).
 3. Respect the built-in 4-layer deduplication and conflict detection:
    - If an entry already exists and needs extra detail, use `memory_mutate(op: "enrich")`.
    - If an `approved` entry is outdated or contradicted, submit `memory_mutate(op: "correct")` so human review resolves it cleanly — **never overwrite or ignore `approved` policy**.
+   - `memory_mutate(op: "deprecate")` only works on **`active`** entries (`proposed` entries cannot be deprecated by the agent; ask the human to reject them in the UI).
    - Never treat `proposed`, `rejected`, or `superseded` entries as approved project rules.
 
 ### Phase 4: Clean Handoff

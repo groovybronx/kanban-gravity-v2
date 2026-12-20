@@ -478,3 +478,8 @@ export interface ProjectCreateResponse {
 export interface ProjectUpdateResponse {
   readonly project: ProjectSummary;
 }
+
+export interface ProjectDeleteResponse {
+  readonly deletedProjectId: string;
+  readonly deletedProjectName: string;
+}

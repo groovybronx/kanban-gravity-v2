@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { McpToolCaller, ProjectSummary } from "../services/mcpClient";
 import type {
   ProjectCreateResponse,
+  ProjectDeleteResponse,
   ProjectUpdateResponse,
   WorkspacePickResult,
 } from "../services/domainTypes";
@@ -14,10 +15,15 @@ export interface ProjectModalProps {
   readonly mode: ProjectModalMode;
   readonly client: McpToolCaller;
   readonly project?: ProjectSummary | null;
+  readonly canDelete?: boolean;
   readonly onClose: () => void;
   readonly onSaved: (
     projectId: string,
     mode: ProjectModalMode,
+  ) => Promise<void>;
+  readonly onDeleted?: (
+    projectId: string,
+    projectName: string,
   ) => Promise<void>;
 }
 
@@ -50,8 +56,10 @@ export function ProjectModal({
   mode,
   client,
   project = null,
+  canDelete = true,
   onClose,
   onSaved,
+  onDeleted,
 }: ProjectModalProps): React.ReactElement {
   const [name, setName] = useState<string>(
     mode === "settings" ? (project?.name ?? "") : "",
@@ -69,6 +77,9 @@ export function ProjectModal({
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [pickingWorkspace, setPickingWorkspace] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState<string>("");
+  const [deleting, setDeleting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const manualInputRef = useRef<HTMLInputElement | null>(null);
@@ -185,10 +196,34 @@ export function ProjectModal({
     }
   };
 
+  const handleDeleteProject = async (): Promise<void> => {
+    if (!project || deleting || submitting || pickingWorkspace) return;
+    if (deleteConfirmText.trim() !== project.name) return;
+
+    setDeleting(true);
+    setError(null);
+    try {
+      const result = await client.callTool<ProjectDeleteResponse>(
+        "ui_project_delete",
+        { projectId: project.id },
+      );
+      if (onDeleted) {
+        await onDeleted(result.deletedProjectId, result.deletedProjectName);
+      }
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete project");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const isBusy = submitting || pickingWorkspace || deleting;
+
   return (
     <ModalDialog
       ariaLabel={mode === "create" ? "Create Project" : "Project Settings"}
-      disableEscape={submitting || pickingWorkspace}
+      disableEscape={isBusy}
       onClose={onClose}
     >
       <form className="modal-card wide" onSubmit={(e) => void handleSubmit(e)}>
@@ -203,11 +238,7 @@ export function ProjectModal({
           <strong>
             {mode === "create" ? "Create Project" : "Project Settings"}
           </strong>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting || pickingWorkspace}
-          >
+          <button type="button" onClick={onClose} disabled={isBusy}>
             Close
           </button>
         </div>
@@ -414,17 +445,13 @@ export function ProjectModal({
               marginTop: 4,
             }}
           >
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting || pickingWorkspace}
-            >
+            <button type="button" onClick={onClose} disabled={isBusy}>
               Cancel
             </button>
             <button
               type="submit"
               className="primary"
-              disabled={submitting || pickingWorkspace || !name.trim()}
+              disabled={isBusy || !name.trim()}
             >
               {submitting
                 ? mode === "create"
@@ -435,6 +462,120 @@ export function ProjectModal({
                   : "Save Settings"}
             </button>
           </div>
+
+          {mode === "settings" && project ? (
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                marginTop: 8,
+                padding: 10,
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--accent-red)",
+                background: "var(--surface-control)",
+              }}
+            >
+              <strong style={{ fontSize: 12, color: "var(--accent-red)" }}>
+                Danger Zone
+              </strong>
+              {!canDelete ? (
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  Cannot delete the last remaining active project. Create
+                  another active project first.
+                </div>
+              ) : !confirmingDelete ? (
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <span
+                    style={{ fontSize: 12, color: "var(--text-secondary)" }}
+                  >
+                    Permanently delete this project and all its tasks, ideas,
+                    memory, sessions, and history.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setConfirmingDelete(true);
+                      setDeleteConfirmText("");
+                      setError(null);
+                    }}
+                    style={{
+                      borderColor: "var(--accent-red)",
+                      color: "var(--accent-red)",
+                      flexShrink: 0,
+                    }}
+                  >
+                    Delete Project
+                  </button>
+                </div>
+              ) : (
+                <div
+                  style={{ display: "flex", flexDirection: "column", gap: 8 }}
+                >
+                  <span
+                    style={{ fontSize: 12, color: "var(--text-secondary)" }}
+                  >
+                    Type <strong>{project.name}</strong> to confirm permanent
+                    deletion:
+                  </span>
+                  <input
+                    type="text"
+                    aria-label="Confirm Project Name"
+                    placeholder={project.name}
+                    value={deleteConfirmText}
+                    disabled={deleting}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    style={{
+                      width: "100%",
+                      padding: "8px 10px",
+                      background: "var(--bg-canvas)",
+                      border: "1px solid var(--accent-red)",
+                      borderRadius: "var(--radius-sm)",
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: 8,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => {
+                        setConfirmingDelete(false);
+                        setDeleteConfirmText("");
+                      }}
+                    >
+                      Keep Project
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        isBusy || deleteConfirmText.trim() !== project.name
+                      }
+                      onClick={() => void handleDeleteProject()}
+                      style={{
+                        borderColor: "var(--accent-red)",
+                        color: "var(--accent-red)",
+                      }}
+                    >
+                      {deleting ? "Deleting..." : "Confirm Delete"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
         </div>
       </form>
     </ModalDialog>

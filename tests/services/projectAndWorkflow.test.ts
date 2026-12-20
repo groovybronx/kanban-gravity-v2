@@ -173,6 +173,67 @@ describe("ProjectService & WorkflowService (POD-03 Option A)", () => {
     ).rejects.toBeInstanceOf(ArchivedProjectError);
   });
 
+  it("deletes a project and all dependent records while preserving other projects and enforcing Option A", async () => {
+    env = await createTestWorkspaceEnv();
+    const { project: p1 } = await env.projectService.createProject({
+      slug: "del-p1",
+      name: "Delete Target",
+      keyPrefix: "DEL1",
+    });
+
+    // Cannot delete the last remaining active project.
+    await expect(
+      env.projectService.deleteProject(p1.id),
+    ).rejects.toBeInstanceOf(InvariantViolationError);
+
+    const { project: p2 } = await env.projectService.createProject({
+      slug: "keep-p2",
+      name: "Keep Me",
+      keyPrefix: "KEEP",
+    });
+
+    const p1Task = await env.taskService.createTask(p1.id, {
+      title: "Task to remove",
+    });
+    const p2Task = await env.taskService.createTask(p2.id, {
+      title: "Task to keep",
+    });
+    await env.ideaService.captureIdea(p1.id, { title: "Idea to remove" });
+
+    // Direct deletes on append-only timeline_events must still fail while project exists.
+    await expect(
+      env.txManager.runInTransaction((db) => {
+        db.prepare("DELETE FROM timeline_events WHERE project_id = ?;").run(
+          p1.id,
+        );
+      }),
+    ).rejects.toThrow();
+
+    const deleted = await env.projectService.deleteProject(p1.id);
+    expect(deleted.deletedProjectId).toBe(p1.id);
+    expect(deleted.deletedProjectName).toBe("Delete Target");
+
+    expect(env.projectService.listProjects().map((p) => p.id)).toEqual([p2.id]);
+    expect(env.taskService.listTasks(p2.id).map((t) => t.id)).toEqual([
+      p2Task.id,
+    ]);
+    expect(() => env!.taskService.getTask(p1.id, p1Task.id)).toThrow();
+
+    const integrity = env.txManager.checkIntegrity();
+    expect(integrity.quickCheckOk).toBe(true);
+    expect(integrity.foreignKeyViolations).toEqual([]);
+
+    const markerRows = env.txManager.runReadOnly((db) =>
+      db.prepare("SELECT project_id FROM _project_deletions;").all(),
+    );
+    expect(markerRows).toHaveLength(0);
+
+    // Deleting the remaining active project must still be rejected.
+    await expect(
+      env.projectService.deleteProject(p2.id),
+    ).rejects.toBeInstanceOf(InvariantViolationError);
+  });
+
   it("blocks non-human actors from bypassing Done Gate via column role change or column deletion reassignment", async () => {
     env = await createTestWorkspaceEnv();
     const { project } = await env.projectService.createProject({
