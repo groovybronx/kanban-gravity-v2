@@ -36,10 +36,10 @@ Properties of Kanban Gravity itself. Breaking one is a design change, not a code
 ## 3. Workflow
 
 1. **Branch:** never commit to `main` or `develop`. Work on a dedicated branch from `develop`; `main` only receives validated merges from `develop`.
-2. **Plan (important tasks only):** write `docs/milestones/<TASK>_<SHORT_NAME>_PLAN.md` before coding. Small fixes (docs, minor UI, targeted bugs) can be done directly.
+2. **Plan (important tasks only):** write `docs/plans/<slug>.plan.md` before coding. Small fixes (docs, minor UI, targeted bugs) can be done directly.
 3. **Implement**, then **sync the docs** listed in §5 in the same task.
 4. **Verify:** run `npm run typecheck` and `npm run test:fast` (see §6).
-5. **Close out:** write `docs/milestones/<TASK>_<SHORT_NAME>_WALKTHROUGH.md`. Once delivered, merge plan + walkthrough into the matching `docs/history/` batch file and update [docs/README.md](./docs/README.md).
+5. **Close out:** write `docs/plans/<slug>.walkthrough.md`. Once merged, move plan + walkthrough into `docs/history/<release-or-category>/`, update [docs/history/TIMELINE.md](./docs/history/TIMELINE.md), [CHANGELOG.md](./CHANGELOG.md), and [docs/README.md](./docs/README.md).
 
 ---
 
@@ -70,14 +70,14 @@ Start with [docs/README.md](./docs/README.md), the index of all docs.
 | :--- | :--- |
 | Product scope, UX, user journeys | [PRD.md](./PRD.md) |
 | Visual design, UI tokens | [DESIGN.md](./DESIGN.md) |
-| Domain entities, invariants, state machines | [docs/specs/V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md) |
-| Memory themes, governance, dedup | [docs/specs/V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md) |
-| Storage, continuity, auth, MCP tool contract (§6) | [docs/specs/V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) |
-| Why a decision was made | [POD-01–13](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md), [ADR-01–12](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) |
-| What is planned or blocked | [ROADMAP.md](./ROADMAP.md), [V2_OPEN_QUESTIONS.md](./docs/governance/V2_OPEN_QUESTIONS.md) (`TU-2 D5`, `TU-4`, `ADR-05`) |
-| Empirical probes (`TU-1..3`) | [TU-2_EXPERIMENT_PROTOCOL.md](./experiments/TU-2_EXPERIMENT_PROTOCOL.md), [experiments/tu-2/README.md](./experiments/tu-2/README.md) |
-| In-progress / delivered work | [docs/milestones/](./docs/milestones/) / [docs/history/](./docs/history/) |
-| Pre-V2 context (read-only) | [docs/archive/](./docs/archive/) |
+| Domain entities, invariants, state machines | [docs/specs/domain-model.md](./docs/specs/domain-model.md) |
+| Memory themes, governance, dedup | [docs/specs/memory-engine.md](./docs/specs/memory-engine.md) |
+| Storage, continuity, auth, MCP tool contract | [docs/specs/architecture.md](./docs/specs/architecture.md#mcp-tool-contract) |
+| Why a decision was made | [POD-01–13](./docs/decisions/product-decisions.md), [ADR-01–12](./docs/decisions/architecture-decisions.md) |
+| What is planned or open | [ROADMAP.md](./ROADMAP.md), [open-questions.md](./docs/decisions/open-questions.md) (`TU-2 D5`, `TU-4`, `ADR-05`, Context Audit) |
+| Empirical probes (`TU-1..3`) | [TU-1](./experiments/tu-1/TU-1_HOST_TRUST_BOUNDARY_REPORT.md), [TU-2](./experiments/tu-2/protocol.md) ([README](./experiments/tu-2/README.md)), [TU-3](./experiments/tu-3/TU-3_WORKSPACE_PICKER_REPORT.md) |
+| Active plans / delivered history | [docs/plans/](./docs/plans/) / [TIMELINE.md](./docs/history/TIMELINE.md) & [CHANGELOG.md](./CHANGELOG.md) |
+| Pre-V2 context (read-only) | [docs/archive/](./docs/archive/README.md) |
 
 ---
 

@@ -159,7 +159,7 @@ Every V2 concept maps to a single, predictable visual token:
 | | `promoted` | `--accent-teal` | Teal pill + linked task count |
 | | `archived` | `--text-dim` | Dimmed outline pill |
 | **Chat Dispatch** | `delivered` / `acknowledged` | `--accent-teal` | Teal mono chip |
-| | `pending` | `--accent-amber` | Amber mono chip |
+| | `queued` / `sending` | `--accent-amber` | Amber mono chip |
 | | `delivery_unknown` / `failed` | `--accent-red` | Coral mono chip + `Resend` / `Mark Ack` buttons |
 
 ---

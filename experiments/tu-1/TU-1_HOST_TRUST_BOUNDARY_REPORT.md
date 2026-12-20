@@ -7,13 +7,13 @@
 >
 > - Official Antigravity MCP App Development reference (`mcp-app-development` built-in skill)
 > - Prior empirical `TU-2` Phase A IDE runtime report ([PHASE_A_RUNTIME_REPORT.md](../tu-2/PHASE_A_RUNTIME_REPORT.md))
-> - V1 legacy audit ([V2_LEGACY_AUDIT.md](../../docs/legacy/V2_LEGACY_AUDIT.md))
+> - V1 legacy audit ([v1-audit.md](../../docs/archive/legacy/v1-audit.md))
 
 ---
 
 ## 1. Evidence Classification Rule
 
-Per Gate **G0-A** in [M3_IMPLEMENTATION_PLAN.md](../../docs/history/V2.0_BASELINE.md), every host capability is explicitly labeled as one of:
+Per Gate **G0-A** in [m3-continuity-auth.md](../../docs/history/v2.0.0/m3-continuity-auth.md), every host capability is explicitly labeled as one of:
 
 - **Confirmed by official documentation**
 - **Confirmed experimentally**
@@ -38,6 +38,8 @@ Per Gate **G0-A** in [M3_IMPLEMENTATION_PLAN.md](../../docs/history/V2.0_BASELIN
 ---
 
 ## 3. Resulting Gate G0-B (`POD-09`) Security Posture for Milestone M3
+
+> **Post-Probe Update (`2026-12-15`):** Following the live `tu1-probe` results recorded above, the Product Owner approved **`POD-09` Option A** ([product-decisions.md](../../docs/decisions/product-decisions.md)), and privileged `ui_*` operations were implemented in M5 behind Antigravity host-router `["app"]` isolation + `AuthorizationService`. The text below preserves the pre-approval M3 posture at the time this report was written.
 
 Because **no trustworthy human authorization channel** (neither experimentally proven host-router isolation nor an out-of-band authenticated localhost IPC secret delivery path) has been established:
 

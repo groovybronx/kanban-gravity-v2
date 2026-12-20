@@ -1,16 +1,9 @@
-# Documentation & CI Refactor — Plans & Walkthrough
+# Documentation & CI Refactor (PR #47–#49)
 
-> Consolidated plans and walkthrough for the CI simplification (Workstream A, PR `#47`), documentation reorganization (Workstream B), and follow-up SSOT cleanup (`docs/roadmap-mcp-ssot`).
+> **Series:** `v2.0.1` | **Date:** `2026-12-18`–`2026-12-20` | **PRs:** `#47` (`62ad255`), `#48` (`4c0469e`), `#49` (`acc7af6`)
+> **Status:** Delivered (note: PR `#47` CI split has plan only; no separate walkthrough was recorded) | **Index:** [TIMELINE.md](../TIMELINE.md)
 
-## Contents
-
-- `DOCS_CI_REFACTOR_PLAN.md`
-- `DOCS_FOLLOWUP_PLAN.md`
-- `DOCS_FOLLOWUP_WALKTHROUGH.md`
-
----
-
-## DOCS_CI_REFACTOR — Plan
+## CI & Docs Split (PR #47/#48) — Plan
 
 Status: **Delivered** (Workstream A merged in PR `#47`; Workstream B + Follow-up delivered on `docs/roadmap-mcp-ssot`).
 
@@ -47,7 +40,7 @@ Reduce redundant checks in local/agent loops by moving them to GitHub Actions, a
 
 ---
 
-## DOCS_FOLLOWUP — Plan
+## Docs Follow-Up (PR #49) — Plan
 
 Status: **Delivered** (`2026-12-18`).
 
@@ -56,18 +49,18 @@ Status: **Delivered** (`2026-12-18`).
 Eliminate the remaining documentation duplication without losing any data:
 
 1. Slim the `ROADMAP.md` header to current state + milestone table while preserving all PR, commit, and test-count history in `docs/history/`.
-2. Make `docs/specs/V2_TARGET_ARCHITECTURE.md` the single source of truth for MCP tool counts (`37` total: `25` model + `12` `["app"]`-only).
+2. Make `docs/specs/architecture.md` the single source of truth for MCP tool counts (`37` total: `25` model + `12` `["app"]`-only).
 3. Simplify Markdown formatting/linting so only one tool governs `.md` files and local agent loops stay quiet.
 
 ---
 
-## DOCS_FOLLOWUP — Walkthrough
+## Docs Follow-Up (PR #49) — Walkthrough
 
 1. **Preserved `ROADMAP.md` Header History (`docs/history/V2.0_BASELINE.md`, `ROADMAP.md`):**
    - Added a `Delivery Summary` table at the top of `docs/history/V2.0_BASELINE.md` preserving every PR number (`#4`, `#5`–`#7`, `#14`–`#16`, `#20`, `#24`–`#28`), commit SHA (`63ac5d9`, `77201ce`, `690361a`), and historical test count (`23/23`, `29/29` / `162/162`, `30/30` / `167/167`).
-   - Replaced the verbose `ROADMAP.md` status header with a concise banner linking to `docs/history/V2.0_BASELINE.md`, `docs/history/V2.0.1_HARDENING.md`, and `docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools`, and normalized historical walkthrough link labels.
+   - Replaced the verbose `ROADMAP.md` status header with a concise banner linking to `docs/history/V2.0_BASELINE.md`, `docs/history/V2.0.1_HARDENING.md`, and `docs/specs/architecture.md#mcp-tool-contract`, and normalized historical walkthrough link labels.
 2. **Single Source of Truth for MCP Tool Counts (`AGENTS.md`, `README.md`, `ROADMAP.md`, `PRD.md`):**
-   - Removed duplicated hardcoded `37` / `25` / `12` counts across `AGENTS.md`, `README.md`, `ROADMAP.md`, and `PRD.md`, linking directly to `docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools`.
+   - Removed duplicated hardcoded `37` / `25` / `12` counts across `AGENTS.md`, `README.md`, `ROADMAP.md`, and `PRD.md`, linking directly to `docs/specs/architecture.md#mcp-tool-contract`.
 3. **Markdown Linting & Local Loop (`AGENTS.md`, `.prettierignore`):**
    - Confirmed `*.md` is already excluded in `.prettierignore` so `markdownlint-cli2` is the sole Markdown linter/formatter.
    - Removed `npm run lint:md` from the local agent loop in `AGENTS.md` §5 (enforced by CI `docs` job).

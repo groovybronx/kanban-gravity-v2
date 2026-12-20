@@ -138,3 +138,7 @@ jobs:
       - name: Markdown lint
         if: steps.md.outputs.changed == 'true'
         run: npm run lint:md
+
+      - name: Markdown link & anchor check
+        if: steps.md.outputs.changed == 'true'
+        run: node scripts/check-doc-links.mjs

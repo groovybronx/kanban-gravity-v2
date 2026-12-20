@@ -1,6 +1,6 @@
 # Kanban Gravity V2 — Definitive Domain Model
 
-> **Maturity Status (`2026-12-16`):** `Specification Complete: Yes` | `Product Owner Approved: Yes` (`POD-01`–`POD-09`, `POD-11`–`POD-13` Approved; `POD-10` Superseded `2026-12-14` by Greenfield V2 DB) | `Technically Validated: TU-1 ✅, TU-2 M1 gate ✅ (D5 open), TU-3 ✅, TU-4 open` | **Implementation Status: V2.0 Implemented (`M1`–`M3`, `M5`, `M6`)**  
+> **Maturity Status (`2026-12-20`):** `Specification Complete: Yes` | `Product Owner Approved: Yes` (`POD-01`–`POD-09`, `POD-11`–`POD-13` Approved; `POD-10` Superseded `2026-12-14` by Greenfield V2 DB) | `Technically Validated: TU-1 ✅, TU-2 M1 gate ✅ (D5 open), TU-3 ✅, TU-4 open` | **Implementation Status: V2.0 Implemented (`M1`–`M3`, `M5`, `M6`, `migrations 0001`–`0008`; `M4` Descoped)**  
 > **Companion Product Document:** [PRD.md](../../PRD.md)  
 > **Purpose:** Establish one unambiguous, contradiction-free domain model separating **business state**, **agent execution state**, **durable project knowledge**, **temporary session context**, and **historical events**.
 
@@ -85,8 +85,8 @@ erDiagram
   - **Strict Role Enum & Multiplicity (Rules 3–4):** Every column maps to exactly one of the four normalized roles (`backlog | active | review | done`); arbitrary user-defined roles are forbidden, while multiple columns may share the same role.
   - **Display Name Isolation:** A column’s display `title` never determines business stage semantics; agents and backend services rely strictly on `WorkflowColumn.role`.
   - **Advisory WIP Limits (Rule 6):** `wipLimit` is optional and advisory only; exceeding it emits a warning (`wipWarning`) without blocking `task_move`.
-  - **Stage Actions Governance (Rule 7):** Configured `agent_prompt` and `shell_command` stage actions follow distinct authorization/supervision contracts (`agent_prompt` eligible for autonomous/supervised execution per pending `POD-08`, unable to bypass `done`/governance; `shell_command` unconditionally subject to human authorization/approval per pending `POD-08`/`POD-09`/`TU-1` and never authorized by column entry alone).
-  - **Role Change & Deletion Integrity (Rule 8 & pending `POD-02`):** Every change to a column's normalized `role` (regardless of source or destination role) requires explicit human confirmation (explaining that every task in that column acquires a new business stage) and runs inside one SQLite transaction with `TimelineEvent` audit logging; display-name edits and reordering do not require role-change confirmation. Column deletion & task reassignment mechanics preserve FK/history integrity and remain constrained by pending Product Owner decision **`POD-02`** (unapproved). Ideas and Memory never reference `columnId`.
+  - **Stage Actions Governance (Rule 7):** Configured `agent_prompt` and `shell_command` stage actions follow distinct authorization/supervision contracts (`agent_prompt` eligible for autonomous/supervised execution per approved `POD-08`, unable to bypass `done`/governance; `shell_command` unconditionally subject to human authorization/approval per approved `POD-08`/`POD-09`/`TU-1` and never authorized by column entry alone).
+  - **Role Change & Deletion Integrity (Rule 8 & `POD-02`):** Every change to a column's normalized `role` (regardless of source or destination role) requires explicit human confirmation (explaining that every task in that column acquires a new business stage) and runs inside one SQLite transaction with `TimelineEvent` audit logging; display-name edits and reordering do not require role-change confirmation. Column deletion & task reassignment mechanics follow approved **`POD-02` Option A**. Ideas and Memory never reference `columnId`.
 - **Persistence:** `workflow_columns` table (`PK (project_id, id)`).
 
 ### 3.3 `Task` (+ `TaskChecklistItem`, `GitLink`)
@@ -113,7 +113,7 @@ erDiagram
 
 - **Responsibility:** Preserves exploratory concepts and future work without polluting Board pipelines.
 - **Ownership:** `IdeaService`.
-- **Attributes:** `id` (`<PREFIX>-I<N>` or preserved V1 ID), `projectId` (FK), `title`, `summary`, `explorationNotes`, `status` (`captured | exploring | promoted | archived`), `priority`, `tags[]`, `pinned`, `createdAt`, `updatedAt`, `archivedAt`.
+- **Attributes:** `id` (`<PREFIX>-I<N>`), `projectId` (FK), `title`, `summary`, `explorationNotes`, `status` (`captured | exploring | promoted | archived`), `priority`, `tags[]`, `pinned`, `createdAt`, `updatedAt`, `archivedAt`.
 - **Invariants:**
   - Never carries `columnId` or `ExecutionRun`.
   - Promoting (`idea_promote`) creates `1..N` `Task`s + `EntityLink(task, derived_from, idea)` and sets `status = "promoted"`, **always preserving the Idea record and its history**. An Idea may be promoted multiple times to create additional tasks.
@@ -133,7 +133,6 @@ erDiagram
   Because SQLite foreign keys cannot reference multiple target tables from `(target_type, target_id)` or `(source_type, source_id)`, referential integrity is enforced through **three complementary mechanisms**:
   1. **Relational SQL Constraints:** `CHECK (source_type != target_type OR source_id != target_id)` prevents self-links; `UNIQUE(project_id, source_type, source_id, target_type, target_id, relation)` prevents duplicate edges.
   2. **Transactional Service & Trigger Validation:** Inside `BEGIN IMMEDIATE`, `LinkRepository` verifies existence of both endpoints within the same `project_id`, backed by SQLite `BEFORE INSERT` / `BEFORE UPDATE` triggers querying `tasks`, `ideas`, and `memory_entries` (`RAISE(ABORT, 'ORPHAN_ENTITY_LINK')` if missing).
-     - **Staging by milestone:** M1 creates `entity_links` with triggers that validate only `task` and `idea` endpoints and reject `memory` endpoints, without querying `memory_entries` (that table does not exist until M2). The M2 migration that creates `memory_entries` replaces these triggers with the full three-table versions and then permits `memory` endpoints. M1 verification covers the task/idea links, including the `Task → Idea` link created by `idea_promote`; M2 verification covers memory links against the upgraded schema.
   3. **Cycle Prevention & Lifecycle Guarantees:**
      - **Acyclicity:** `LinkRepository` executes iterative DFS reachability checks before inserting directed causal edges (`derived_from`, `blocks`, `depends_on`), rejecting cycles with `CYCLE_DETECTED`.
      - **Archival & Restoration:** Archiving or restoring a `Task`, `Idea`, or deprecating a `MemoryEntry` **preserves all `EntityLink` rows intact**; filtered active queries simply exclude archived targets when requested.
@@ -192,14 +191,12 @@ erDiagram
 
 ### 3.11 `ExecutionRun`
 
-> **Superseded (`2026-12-14`):** The orphaned V1 run rules below (`POD-10`) no longer apply. V2 starts on a clean greenfield SQLite database with no V1 → V2 import. `execution_runs.task_id` is required and there is no `legacy_task_id` column, XOR constraint, or `ORPHANED_HISTORICAL_RUN` rejection path.
-
 - **Responsibility:** Tracks a concrete execution attempt against a `Task` inside an `AgentSession`.
 - **Ownership:** `SessionService`.
 - **Attributes:** `id` (`run-*`), `projectId` (FK), `sessionId` (FK → `agent_sessions`), `taskId` (required FK → `tasks`), `parentRunId` (nullable self-FK for retries/resumes), `status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), `startedAt`, `lastActivityAt`, `completedAt`, `summary`, `result`, `error`, `blockerReason`, `touchedFilesJson`, `gitBranch`, `gitCommitSha`.
 - **Invariants:**
-  - **Task Reference Required:** Every `ExecutionRun` references exactly one existing V2 `Task` via `taskId` (`NOT NULL`). V2 never creates placeholder or Tombstone `Task`s.
-  - Partial unique index enforces at most **one** concurrency-exclusive run (`queued | running | blocked`) per `(project_id, task_id)` (scoped to linked V2 tasks where `task_id IS NOT NULL`).
+  - **Task Reference Required:** Every `ExecutionRun` references exactly one existing `Task` via `taskId` (`NOT NULL`). V2 never creates placeholder or Tombstone `Task`s.
+  - Partial unique index enforces at most **one** concurrency-exclusive run (`queued | running | blocked`) per `(project_id, task_id)`.
   - Startup crash recovery / lease expiry transitions any stale `running` run (whose `bootId` is dead or `lastActivityAt` exceeded lease) to `interrupted`—even when the task still exists and is active.
   - `awaiting_review → approved` requires server-verified human authorization.
 
@@ -223,7 +220,7 @@ erDiagram
 - **Responsibility:** Scoped human-agent communication and reliable UI-to-agent instruction delivery.
 - **Ownership:** `ConversationService`.
 - **Attributes:**
-  - `Conversation`: `id`, `projectId`, `scopeType` (`project | task | idea | memory | orphaned`), `scopeId`, `title`, `externalThreadId`, `createdAt`, `updatedAt`.
+  - `Conversation`: `id`, `projectId`, `scopeType` (`project | task | idea | memory`), `scopeId`, `title`, `createdAt`, `updatedAt`.
   - `Message`: `id`, `conversationId` (FK), `projectId`, `authorType` (`human | agent | system`), `content`, `metadataJson`, `createdAt`.
   - `InstructionDispatch`: `id`, `projectId`, `conversationId` (FK), `taskId?`, `sessionId?`, `content`, `status` (`queued | sending | delivered | delivery_unknown | acknowledged | failed`), `retryCount`, `lastAttemptAt`, `nextRetryAt`, `error`, `acknowledgedAt`, `createdAt`.
 - **Invariants:** `delivery_unknown` instructions are never auto-resent without explicit human confirmation.

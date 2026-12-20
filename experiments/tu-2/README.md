@@ -50,7 +50,7 @@ Optional protocol-bounded tuning flags (parent mode rejects values below the pro
 
 ### Phase B — SQLite contention (`B1`–`B4`)
 
-Implements workloads `B1`–`B4` from `../TU-2_EXPERIMENT_PROTOCOL.md` without altering their sizes or lowering `busy_timeout`:
+Implements workloads `B1`–`B4` from `./protocol.md` without altering their sizes or lowering `busy_timeout`:
 
 - **Workloads:**
   - `B1`: 2 processes × 500 ops (`holdMs = 1`)
