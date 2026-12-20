@@ -763,4 +763,101 @@ describe("Lot 2 — Token & MCP v2 Optimization (KBG-16..KBG-20)", () => {
     expect(full.total).toBe(60);
     expect(full.tasks).toHaveLength(60);
   });
+
+  it("P0-4: caps oversized session_start pendingInstructions to <= 8192 UTF-8 bytes at top-level with context.truncated=true", async () => {
+    const h = await createHarness();
+    const { projectId, focusedTaskId } = await seedKabanVibetestScaleProject(
+      h.runtime,
+    );
+
+    // Queue many large pending instructions targeting the focused task
+    for (let i = 0; i < 20; i += 1) {
+      await h.runtime.conversationService.queueInstruction(projectId, {
+        scopeType: "task",
+        scopeId: focusedTaskId,
+        taskId: focusedTaskId,
+        content: `Instruction #${i}: ${"Please verify invariant X carefully. ".repeat(18)}`,
+        createdBy: "human",
+      });
+    }
+
+    const res = (await h.client.callTool({
+      name: "session_start",
+      arguments: {
+        projectId,
+        agentIdentity: "agent:p0-cap-test",
+        taskId: focusedTaskId,
+        format: "toon",
+      },
+    })) as CallToolResult;
+    expect(res.isError).not.toBe(true);
+    const text = getText(res);
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(8192);
+
+    const decoded = decodeToon(text) as {
+      readonly context: { readonly truncated: boolean };
+      readonly pendingInstructions: ReadonlyArray<unknown>;
+    };
+    expect(decoded.context.truncated).toBe(true);
+    expect(Array.isArray(decoded.pendingInstructions)).toBe(true);
+    expect(decoded.pendingInstructions.length).toBeLessThan(20);
+  });
+
+  it("caps oversized inherited checkpoint recentActions on session_start resume to <= 8192 UTF-8 bytes", async () => {
+    const h = await createHarness();
+    const { projectId, focusedTaskId } = await seedKabanVibetestScaleProject(
+      h.runtime,
+    );
+
+    const started = await h.runtime.sessionService.startSession(projectId, {
+      agentIdentity: "agent:resume-source",
+      taskId: focusedTaskId,
+    });
+    const nextAction =
+      "Run verification suite and confirm all invariants stay green.";
+    await h.runtime.sessionService.checkpoint(projectId, {
+      sessionId: started.session.id,
+      runId: started.run?.id,
+      taskId: focusedTaskId,
+      objective: "Complete checkpoint resume capping regression test.",
+      currentState: `Progress note: ${"Validated storage invariants and projection pipeline. ".repeat(20)}`,
+      recentActions: Array.from({ length: 20 }, (_, i) => ({
+        action: `Executed verification command #${i} across repository packages and checks`,
+        outcome: `Passed check #${i}: ${"all assertions green ".repeat(12)}`,
+        timestamp: new Date(Date.now() - (20 - i) * 60_000).toISOString(),
+      })),
+      nextAction,
+    });
+    await h.runtime.sessionService.endSession(projectId, {
+      sessionId: started.session.id,
+      outcome: "paused",
+      summary: "Paused before resume cap verification.",
+      nextAction,
+    });
+
+    const res = (await h.client.callTool({
+      name: "session_start",
+      arguments: {
+        projectId,
+        agentIdentity: "agent:resume-target",
+        resumeSessionId: started.session.id,
+        taskId: focusedTaskId,
+        format: "toon",
+      },
+    })) as CallToolResult;
+    expect(res.isError).not.toBe(true);
+    const text = getText(res);
+    expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(8192);
+
+    const decoded = decodeToon(text) as {
+      readonly context: { readonly truncated: boolean };
+      readonly checkpoint: {
+        readonly nextAction: string;
+        readonly recentActions?: ReadonlyArray<unknown>;
+      };
+    };
+    expect(decoded.context.truncated).toBe(true);
+    expect(decoded.checkpoint.nextAction).toBe(nextAction);
+    expect(decoded.checkpoint.recentActions?.length ?? 0).toBeLessThan(20);
+  });
 });

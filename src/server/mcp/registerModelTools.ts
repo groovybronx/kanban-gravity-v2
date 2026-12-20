@@ -1519,29 +1519,36 @@ export function registerModelTools(
 
           const buildEnvelope = (
             flatContext: ReturnType<typeof buildFlatContextSnapshotV2>,
-          ): Record<string, unknown> => ({
-            session: stripEmptyFields(started.session),
-            ...(started.run !== null
-              ? { run: stripEmptyFields(started.run) }
-              : {
-                  run: null,
-                  warning:
-                    "Session started without taskId: no ExecutionRun was created. To create a run and run-linked checkpoints for a task, bind via session_start({ resumeSessionId, taskId }). Alternatively, pass taskId directly to session_checkpoint to make an individual checkpoint task-visible without creating a run.",
-                }),
-            ...(cleanCheckpoint !== null
-              ? { checkpoint: cleanCheckpoint }
-              : { checkpoint: null }),
-            freshness: freshness?.freshness ?? null,
-            stalenessReasons: freshness?.stalenessReasons ?? [],
-            contextSnapshotId: context.snapshot.id,
-            context: flatContext,
-            pendingInstructions,
-            alreadyActive: started.alreadyActive,
-          });
+          ): Record<string, unknown> => {
+            const {
+              pendingInstructions: boundedPending,
+              checkpoint: boundedCheckpoint,
+              ...contextWithoutLifted
+            } = flatContext;
+            return {
+              session: stripEmptyFields(started.session),
+              ...(started.run !== null
+                ? { run: stripEmptyFields(started.run) }
+                : {
+                    run: null,
+                    warning:
+                      "Session started without taskId: no ExecutionRun was created. To create a run and run-linked checkpoints for a task, bind via session_start({ resumeSessionId, taskId }). Alternatively, pass taskId directly to session_checkpoint to make an individual checkpoint task-visible without creating a run.",
+                  }),
+              checkpoint: boundedCheckpoint ?? null,
+              freshness: freshness?.freshness ?? null,
+              stalenessReasons: freshness?.stalenessReasons ?? [],
+              contextSnapshotId: context.snapshot.id,
+              context: contextWithoutLifted,
+              pendingInstructions: boundedPending ?? [],
+              alreadyActive: started.alreadyActive,
+            };
+          };
 
           const flatContext = buildFlatContextSnapshotV2({
             snapshotId: context.snapshot.id,
             bundle: context.bundle,
+            pendingInstructions,
+            checkpointOverride: cleanCheckpoint ?? undefined,
             omitCheckpoint: true,
             format,
             wrapForSizeCheck: buildEnvelope,

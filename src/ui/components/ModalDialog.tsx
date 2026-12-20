@@ -1,6 +1,14 @@
 import type React from "react";
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+
+const DialogParentContext =
+  createContext<React.RefObject<HTMLElement | null> | null>(null);
+
+interface DialogStackEntry {
+  readonly host: HTMLElement;
+  readonly parentHost: HTMLElement | null;
+}
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -12,6 +20,37 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 let openDialogCount = 0;
+const activeDialogStack: DialogStackEntry[] = [];
+
+function isDescendantOf(
+  entry: DialogStackEntry,
+  ancestorHost: HTMLElement,
+): boolean {
+  let parent = entry.parentHost;
+  while (parent !== null) {
+    if (parent === ancestorHost) {
+      return true;
+    }
+    const parentEntry = activeDialogStack.find((item) => item.host === parent);
+    parent = parentEntry ? parentEntry.parentHost : null;
+  }
+  return false;
+}
+
+function pushDialogEntry(entry: DialogStackEntry): void {
+  const firstDescendantIdx = activeDialogStack.findIndex((existing) =>
+    isDescendantOf(existing, entry.host),
+  );
+  if (firstDescendantIdx !== -1) {
+    activeDialogStack.splice(firstDescendantIdx, 0, entry);
+  } else {
+    activeDialogStack.push(entry);
+  }
+}
+
+function isTopmostDialog(host: HTMLElement): boolean {
+  return activeDialogStack[activeDialogStack.length - 1]?.host === host;
+}
 const inertElements: Array<{
   element: HTMLElement;
   prevInert: boolean;
@@ -73,10 +112,13 @@ export function ModalDialog({
   onClose,
   children,
 }: ModalDialogProps): React.ReactElement {
+  const parentHostRef = useContext(DialogParentContext);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const disableEscapeRef = useRef(disableEscape);
+  disableEscapeRef.current = disableEscape;
 
   useEffect(() => {
     const active = document.activeElement;
@@ -86,22 +128,31 @@ export function ModalDialog({
 
     const host = containerRef.current;
     if (host) {
+      pushDialogEntry({
+        host,
+        parentHost: parentHostRef?.current ?? null,
+      });
       lockBackgroundInert(host);
-      const firstFocusable =
-        host.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      if (firstFocusable) {
-        firstFocusable.focus();
-      } else {
-        host.focus();
+      if (isTopmostDialog(host)) {
+        const firstFocusable =
+          host.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+        if (firstFocusable) {
+          firstFocusable.focus();
+        } else {
+          host.focus();
+        }
       }
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       const currentHost = containerRef.current;
       if (!currentHost) return;
+      if (!isTopmostDialog(currentHost)) {
+        return;
+      }
 
       if (event.key === "Escape") {
-        if (!disableEscape) {
+        if (!disableEscapeRef.current) {
           event.preventDefault();
           event.stopPropagation();
           onCloseRef.current();
@@ -141,6 +192,14 @@ export function ModalDialog({
 
     return () => {
       document.removeEventListener("keydown", handleKeyDown, true);
+      if (host) {
+        const stackIdx = activeDialogStack.findIndex(
+          (entry) => entry.host === host,
+        );
+        if (stackIdx !== -1) {
+          activeDialogStack.splice(stackIdx, 1);
+        }
+      }
       unlockBackgroundInert();
       const opener = openerRef.current;
       openerRef.current = null;
@@ -148,20 +207,22 @@ export function ModalDialog({
         opener.focus();
       }
     };
-  }, [disableEscape]);
+  }, []);
 
   return createPortal(
-    <div
-      ref={containerRef}
-      data-modal-portal="true"
-      className={backdropClassName}
-      role={role}
-      aria-modal="true"
-      aria-label={ariaLabel}
-      tabIndex={-1}
-    >
-      {children}
-    </div>,
+    <DialogParentContext.Provider value={containerRef}>
+      <div
+        ref={containerRef}
+        data-modal-portal="true"
+        className={backdropClassName}
+        role={role}
+        aria-modal="true"
+        aria-label={ariaLabel}
+        tabIndex={-1}
+      >
+        {children}
+      </div>
+    </DialogParentContext.Provider>,
     document.body,
   );
 }

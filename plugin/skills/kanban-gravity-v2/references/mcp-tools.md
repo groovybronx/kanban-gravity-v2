@@ -41,8 +41,8 @@
 | :------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
 | `memory_list_themes` | `projectId?`, `includeInactive?` | List active memory themes, schemas, versions, and approval policies. |
 | `memory_query` | `projectId?`, `entryId?`, `query?`, `themes?`, `statuses?`, `reliabilities?`, `includeObserved?`, `taskId?`, `affectedPaths?`, `tags?`, `detail?`, `includeRevisions?`, `includeConflicts?`, `limit?`, `offset?`, `tokenBudget?`, `sessionId?`, `runId?`, `snapshotId?` | Layered FTS5 + facet query across project memory. |
-| `memory_propose` | `projectId?`, `themeId`, `title`, `payload`, `tags?`, `provenance?`, `replacesEntryId?`, `forceCreate?`, `idempotencyKey?` | Propose structured memory with 4-layer duplicate/conflict detection. |
-| `memory_mutate` | `projectId?`, `entryId`, `op`, `payloadPatch?`, `title?`, `tags?`, `targetRevision?`, `expectedRevision?`, `supersededById?`, `changeReason?`, `provenance?` | Enrich, correct, deprecate, or restore memory (stages governed edits). |
+| `memory_propose` | `projectId?`, `themeId`, `title`, `payload`, `tags?`, `provenance`, `replacesEntryId?`, `forceCreate?`, `idempotencyKey?` | Propose structured memory with 4-layer duplicate/conflict detection. |
+| `memory_mutate` | `projectId?`, `entryId`, `op`, `payloadPatch?`, `title?`, `tags?`, `targetRevision?`, `expectedRevision?`, `supersededById?`, `changeReason`, `provenance` | Enrich, correct, deprecate, or restore memory (stages governed edits). |
 
 ### Timeline (2)
 

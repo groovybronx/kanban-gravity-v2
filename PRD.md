@@ -319,7 +319,7 @@ All UI surfaces, atmospheric tokens, typography, status semantics, and signature
 
 ### 7.1 V2.0 Shipped Baseline (`M1`–`M3`, `M5`, `M6`)
 
-- Complete SQLite schema & migrations (`0001`–`0005`), Core Work Domain, Dynamic 7-Theme Memory + 4-Layer Dedup + FTS5, Session Continuity & `AuthorizationService`, MCP Server ([V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)), React 19 4-tab Glassmorphism UI, `TU-3` Workspace Picker UI + fallback, and full automated test suite (`29/29` files, `162/162` tests).
+- Complete SQLite schema & migrations (`0001`–`0006`), Core Work Domain, Dynamic 7-Theme Memory + 4-Layer Dedup + FTS5, Session Continuity & `AuthorizationService`, MCP Server ([V2_TARGET_ARCHITECTURE.md §6](./docs/specs/V2_TARGET_ARCHITECTURE.md#6-v2-mcp-contract-37-implemented-tools)), React 19 4-tab Glassmorphism UI, `TU-3` Workspace Picker UI + fallback, and automated test suite (see `ROADMAP.md` for latest counts).
 
 ### 7.2 V2.0 Maintenance / Hardening (Open Technical Items)
 

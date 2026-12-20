@@ -29,6 +29,7 @@ Completed plans and walkthroughs, merged per delivery batch (original files rema
 | [KBG-33-35_AGENT_BRIDGE.md](./history/KBG-33-35_AGENT_BRIDGE.md) | Entity links, session-task binding, autonomous agent bridge |
 | [PR45_QODO_REMEDIATION.md](./history/PR45_QODO_REMEDIATION.md) | PR 45 review remediation |
 | [DOCS_CI_REFACTOR.md](./history/DOCS_CI_REFACTOR.md) | CI simplification, documentation reorganization & SSOT follow-up |
+| [2026-12-18_AUDIT_REPORT.md](./history/2026-12-18_AUDIT_REPORT.md) | Two-phase code & PRD audit snapshot (`P0` / `P1` / `P2` remediation lots) |
 
 ## Experiments (`experiments/`)
 

@@ -314,7 +314,7 @@ export class CheckpointFreshnessService {
          WHERE project_id = ?
            AND entity_type = 'task'
            AND entity_id = ?
-           AND event_type = 'task_moved'
+           AND event_type IN ('TaskMoved', 'TaskReopened')
            AND created_at > ?
          LIMIT 1;`,
       )
