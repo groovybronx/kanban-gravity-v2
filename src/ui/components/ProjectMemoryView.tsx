@@ -110,21 +110,47 @@ export function ProjectMemoryView({
 
   const loadQueue = useCallback(async () => {
     const reqId = ++queueSeqRef.current;
+    const pageSize = 50;
     try {
-      const result = await client.callTool<MemoryQueryResponse>(
-        "memory_query",
-        {
-          projectId: project.id,
-          detail: "index",
-          includeObserved: true,
-          includeConflicts: true,
-          statuses: ["proposed"],
-          limit: 100,
-        },
-      );
-      if (reqId !== queueSeqRef.current) return;
-      setQueueProposedEntries(result.items ?? []);
-      setOpenConflicts(result.openConflicts ?? []);
+      const collected: MemoryIndexItem[] = [];
+      let allConflicts: ReadonlyArray<MemoryConflict> = [];
+      let offset = 0;
+
+      while (true) {
+        const result = await client.callTool<MemoryQueryResponse>(
+          "memory_query",
+          {
+            projectId: project.id,
+            detail: "index",
+            includeObserved: true,
+            includeConflicts: offset === 0,
+            includeAllOpenConflicts: offset === 0,
+            statuses: ["proposed"],
+            limit: pageSize,
+            offset,
+          },
+        );
+        if (reqId !== queueSeqRef.current) return;
+
+        const batch = result.items ?? [];
+        if (offset === 0) {
+          allConflicts = result.openConflicts ?? [];
+        }
+        collected.push(...batch);
+
+        const total = result.totalMatched ?? collected.length;
+        if (
+          batch.length === 0 ||
+          collected.length >= total ||
+          (!result.truncated && batch.length < pageSize)
+        ) {
+          break;
+        }
+        offset += batch.length;
+      }
+
+      setQueueProposedEntries(collected);
+      setOpenConflicts(allConflicts);
     } catch (err: unknown) {
       if (reqId !== queueSeqRef.current) return;
       onNotify(

@@ -307,9 +307,11 @@ export class MemoryRetrievalService {
         ? this.memoryRepo.listConflicts(db, projectId, "open")
         : [];
       const slicedIds = new Set(sliced.map((s) => s.entry.id));
-      const relevantConflicts = allOpenConflicts.filter(
-        (c) => slicedIds.has(c.entryAId) || slicedIds.has(c.entryBId),
-      );
+      const relevantConflicts = input.includeAllOpenConflicts
+        ? allOpenConflicts
+        : allOpenConflicts.filter(
+            (c) => slicedIds.has(c.entryAId) || slicedIds.has(c.entryBId),
+          );
 
       const items: Array<MemoryIndexItem | MemoryFullItem> = [];
       let estimatedTokens = 0;
@@ -368,6 +370,7 @@ export class MemoryRetrievalService {
       const emittedConflicts: MemoryConflict[] = [];
       for (const conflict of relevantConflicts) {
         if (
+          !input.includeAllOpenConflicts &&
           !emittedIds.has(conflict.entryAId) &&
           !emittedIds.has(conflict.entryBId)
         ) {

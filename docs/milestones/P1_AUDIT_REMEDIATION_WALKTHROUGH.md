@@ -4,7 +4,7 @@
 > **Date:** `2026-12-20`  
 > **Source Audit:** [2026-12-18_AUDIT_REPORT.md](../history/2026-12-18_AUDIT_REPORT.md)  
 > **Plan:** [P1_AUDIT_REMEDIATION_PLAN.md](./P1_AUDIT_REMEDIATION_PLAN.md)  
-> **Status:** Verified (`build`, `typecheck`, `35/35` fast test files / `208/208` tests passing)
+> **Status:** Verified (`build`, `typecheck`, `35/35` fast test files / `209/209` tests passing)
 
 ---
 
@@ -39,7 +39,8 @@
 ### Lot P1-3 — UI Robustness, Error Visibility & CSS Polish
 
 - `src/ui/components/MemoryEntryDrawer.tsx`: `handleResolveConflict` now falls back to `item.entry.payload` JSON when `mergedPayloadText[conflict.id]` is still `undefined` (unedited pre-filled merge JSON submits cleanly), and replaced `.attention-item.amber` with `.attention-item.severity-amber`.
-- `src/ui/components/ProjectMemoryView.tsx`: added `themesSeqRef`, `memorySeqRef`, `queueSeqRef`, debounced `searchQuery` (180 ms), decoupled Approval & Conflicts Queue via a dedicated unfiltered `loadQueue()` call (refreshed on quick approve/reject/resolve too), and aligned `.attention-item` / `.attention-item.severity-amber`.
+- `src/ui/components/ProjectMemoryView.tsx`: added `themesSeqRef`, `memorySeqRef`, `queueSeqRef`, debounced `searchQuery` (180 ms), decoupled Approval & Conflicts Queue via a dedicated unfiltered `loadQueue()` call paginated by `50` (matching `memory_query`'s `limit <= 50` schema cap) with `includeAllOpenConflicts: true` on page 0 so conflicts between active entries remain visible, and aligned `.attention-item` / `.attention-item.severity-amber`.
+- `src/shared/schemas/memory.ts`, `src/server/mcp/registerModelTools.ts`, & `src/server/services/MemoryRetrievalService.ts`: added optional `includeAllOpenConflicts` flag to `memory_query` so queue callers can fetch all project open conflicts independently of page filters (default remains `false`, preserving existing agent behavior).
 - `src/ui/components/ChatView.tsx`: added `threadsSeqRef`, `activeThreadSeqRef`, `pickerSeqRef`, separated `threadsError` vs `messagesError`, snapshotted `selectedTarget` in `handleSend`, isolated post-queue dispatch/refresh errors with an explicit recovery message, and aligned `.attention-item.severity-amber`.
 - `src/ui/hooks/useProjectSync.ts` & `src/ui/app/AppShell.tsx`: exposed non-blocking `syncError: string | null` on background poll/focus failures (cleared on next successful sync) and rendered a non-blocking sync-paused banner with a `Retry` button without unmounting the workspace.
 - `src/ui/services/mcpClient.ts`: `parseEnvelope` now throws `KanbanUiError("INVALID_TOOL_RESPONSE", ...)` on `JSON.parse` failure instead of silently returning `{}`.
@@ -54,7 +55,7 @@
 | :------ | :----- |
 | `npm run build` | Exit `0` (`plugin/dist/ui/index.html`, `kanban-server.mjs`, `kanban-mcp.mjs`, `kanban-hook.mjs`) |
 | `npm run typecheck` | Exit `0` (`tsc --noEmit && tsc -p tsconfig.ui.json --noEmit`) |
-| `npm run test:fast` | Initial run caught 14 expected test updates (`channel: "human_ui"` defaults, migration count `6→7`, `m3` pre-M7 insert compatibility, `OverviewView` new nav buttons, `ProjectMemoryView` search debounce). Fixed + added P1 regression tests (`memoryGovernance.test.ts`, `taskAndChecklist.test.ts`) → **35/35 files, 208/208 tests passing** |
+| `npm run test:fast` | **35/35 files, 209/209 tests passing** (includes P1 regression tests in `memoryGovernance.test.ts`, `taskAndChecklist.test.ts`, and `ProjectMemoryView.test.tsx`) |
 
 > Note: full CI checks (`lint`, `lint:md`, `format:check`, `build`, `test`) run on GitHub Actions.
 

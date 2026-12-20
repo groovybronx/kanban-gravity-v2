@@ -768,6 +768,7 @@ export const QueryMemoryInputSchema = z.object({
   detail: z.enum(["index", "entry"]).default("index"),
   includeRevisions: z.boolean().default(false),
   includeConflicts: z.boolean().default(true),
+  includeAllOpenConflicts: z.boolean().default(false),
   entryId: NonEmptyStringSchema.optional(),
   limit: z.number().int().min(1).max(50).default(15),
   offset: z.number().int().min(0).default(0),

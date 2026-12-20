@@ -345,4 +345,109 @@ describe("ProjectMemoryView", () => {
       entryId: "mem-1",
     });
   });
+
+  it("paginates approval queue by 50 and requests all open conflicts independently of proposed filter", async () => {
+    const spy = vi.fn(
+      async (tool: string, args: Record<string, unknown> = {}) => {
+        if (tool === "memory_list_themes") {
+          return { themes: [] };
+        }
+        if (tool === "memory_query") {
+          const offset = typeof args.offset === "number" ? args.offset : 0;
+          if (args.includeAllOpenConflicts === true || offset > 0) {
+            const batchSize = offset === 0 ? 50 : 1;
+            const items = Array.from({ length: batchSize }, (_, i) => ({
+              id: `mem-p-${offset + i}`,
+              themeId: "architecture",
+              schemaVersion: 1,
+              canonicalKey: `k-${offset + i}`,
+              title: `Proposed ${offset + i}`,
+              status: "proposed" as const,
+              reliability: "observed" as const,
+              pinned: false,
+              tags: [],
+              affectedPaths: [],
+              currentRevision: 1,
+              openConflictCount: 0,
+              updatedAt: "2026-12-15T10:00:00.000Z",
+            }));
+            return {
+              detail: "index",
+              items,
+              openConflicts:
+                offset === 0
+                  ? [
+                      {
+                        id: "conf-active",
+                        projectId: "proj-1",
+                        entryAId: "active-a",
+                        entryBId: "active-b",
+                        conflictType: "semantic_contradiction",
+                        reason: "Two active entries disagree",
+                        status: "open",
+                        resolutionNote: null,
+                        resolvedBy: null,
+                        createdAt: "2026-12-15T10:00:00.000Z",
+                        resolvedAt: null,
+                      },
+                    ]
+                  : [],
+              totalMatched: 51,
+              estimatedTokens: 100,
+              truncated: false,
+            };
+          }
+          return {
+            detail: "index",
+            items: [],
+            openConflicts: [],
+            totalMatched: 0,
+            estimatedTokens: 0,
+            truncated: false,
+          };
+        }
+        return {};
+      },
+    );
+
+    const view = render(
+      <ProjectMemoryView
+        client={{
+          callTool: async <TResult,>(
+            tool: string,
+            args?: Record<string, unknown>,
+          ): Promise<TResult> => (await spy(tool, args)) as TResult,
+          getHostMode: () => "aux_pane",
+        }}
+        project={PROJECT}
+        onProjectMutated={async () => {}}
+        onNotify={() => {}}
+      />,
+    );
+
+    expect(
+      await view.findByRole("tab", { name: /Approval & Conflicts \(52\)/i }),
+    ).toBeInTheDocument();
+
+    expect(spy).toHaveBeenCalledWith(
+      "memory_query",
+      expect.objectContaining({
+        statuses: ["proposed"],
+        includeConflicts: true,
+        includeAllOpenConflicts: true,
+        limit: 50,
+        offset: 0,
+      }),
+    );
+    expect(spy).toHaveBeenCalledWith(
+      "memory_query",
+      expect.objectContaining({
+        statuses: ["proposed"],
+        includeConflicts: false,
+        includeAllOpenConflicts: false,
+        limit: 50,
+        offset: 50,
+      }),
+    );
+  });
 });
