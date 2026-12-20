@@ -15,7 +15,7 @@ Kanban Gravity V2 is a **modular monolith** running locally over MCP (`stdio`) w
 | **Runtime** | Node.js `>= 22.13.0` (enforced by `package.json` and launcher) | Built-in `node:sqlite` (`DatabaseSync`) with zero native addon build step |
 | **Persistence** | SQLite (`kanban-v2.db`, `WAL`, `foreign_keys = ON`, `busy_timeout = 5000`) | Incremental transactional DAOs (`BEGIN IMMEDIATE`) + FTS5 + versioned SQL migrations |
 | **Validation** | `zod` at MCP, schema-registry, and migration boundaries | Runtime input validation + dynamic Memory theme schema enforcement |
-| **MCP Transport** | `@modelcontextprotocol/sdk` + `@modelcontextprotocol/ext-apps` | 25 model tools + 12 UI-only privileged tools (`37` total) + `ui://` single-file app |
+| **MCP Transport** | `@modelcontextprotocol/sdk` + `@modelcontextprotocol/ext-apps` | 25 model tools + 13 UI-only privileged tools (`38` total) + `ui://` single-file app |
 | **UI** | React 19 + Vite (`vite-plugin-singlefile`) | 4 primary views (`Overview`, `Work`, `Project Memory`, `Chat`) + scoped query hooks |
 
 ---
@@ -270,9 +270,9 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 
 ---
 
-## 6. V2 MCP Contract (37 Implemented Tools)
+## 6. V2 MCP Contract (38 Implemented Tools)
 
-**Implemented V2.0 Surface (`POD-11` Option A+ Strict Clean Break):** **25 Model-Accessible Tools** (`visibility: ["model", "app"]`) + **12 UI-Only Privileged Operations** (`visibility: ["app"]`, enforced via Antigravity host-router isolation per `TU-1` + `POD-09` Option A) = **37 Tools Total** (down from 42 in V1).
+**Implemented V2.0 Surface (`POD-11` Option A+ Strict Clean Break):** **25 Model-Accessible Tools** (`visibility: ["model", "app"]`) + **13 UI-Only Privileged Operations** (`visibility: ["app"]`, enforced via Antigravity host-router isolation per `TU-1` + `POD-09` Option A) = **38 Tools Total** (down from 42 in V1; `ui_project_delete` added in PR #54).
 
 ### Summary Count Verification
 
@@ -284,14 +284,14 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 - `Session` (Model — continuity, conversations & instruction ack): **6** (`session_start`, `session_checkpoint`, `session_end`, `conversation_post`, `conversation_read`, `instruction_acknowledge`)
 - **Subtotal Model Tools:** `3 + 6 + 4 + 4 + 2 + 6 = 25`
 - `UI-Only Privileged` (Human UI / Privileged Channel): **13** (`ui_project_create`, `ui_project_update`, `ui_project_archive`, `ui_project_delete`, `ui_workflow_save_columns`, `ui_pick_workspace`, `ui_run_shell_action`, `ui_memory_review`, `ui_run_approve`, `ui_task_complete`, `ui_task_delete`, `ui_instruction_queue`, `ui_dispatch_transition`)
-- **Grand Total:** `25 + 12 = 37`
+- **Grand Total:** `25 + 13 = 38`
 
 ### V1 → V2 Tool Reconciliation & Internal Non-MCP Operations
 
 | Category | Tools / Operations | Disposition |
 | :----------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------ |
 | **V1 Model Tools Removed / Merged (26 → 25)** | `kanban_get_board`, `open_kanban` → merged into `project_open`; `card_search` + `knowledge_search` → split cleanly into `task_search`, `idea_search`, `memory_query`; `agent_report_blocker` → unified into `session_end(outcome: "blocked")` & `task_update(blocked: true)`; `card_archive` → unified into `task_update(archived: true)` & `idea_update(archived: true)`; `card_link` → handled via `task_update` / `idea_promote` / `memory_propose`. | Replaced by clean V2 domain tools (`POD-11` Option A+ Strict Clean Break — no `--legacy-aliases`) |
-| **V1 App-Only Tools Removed / Consolidated (16 → 12)** | `kanban_record_action_run` (deprecated); `instruction_mark_sending` / `delivered` / `delivery_unknown` / `fail` (4 tools) → consolidated into single `ui_dispatch_transition`; added `ui_task_complete` (explicit `Done` gate). | Reduced from 16 to 12 privileged UI operations |
+| **V1 App-Only Tools Removed / Consolidated (16 → 13)** | `kanban_record_action_run` (deprecated); `instruction_mark_sending` / `delivered` / `delivery_unknown` / `fail` (4 tools) → consolidated into single `ui_dispatch_transition`; added `ui_task_complete` (explicit `Done` gate) and `ui_project_delete` (PR #54). | Reduced from 16 to 13 privileged UI operations |
 | **Internal Operations NOT Exposed via MCP** | `SqliteTransactionManager` (`BEGIN IMMEDIATE`), `StartupBootAndLeaseRecovery` (`running → interrupted`), `MemoryThemeRegistry` schema upcasters, `FTS5IndexSync`, `4-Layer Duplicate/Conflict Engine`, `ContextSnapshot` hash builder, `IdempotencyKeyStore`, `TimelineColdArchiver`. | Strictly internal server mechanisms |
 
 ### 6.1 Model-Accessible Tools (`visibility: ["model", "app"]`, 25 Tools)
@@ -358,7 +358,7 @@ Any channel authorized to execute privileged `ui_*` operations (`ui_memory_revie
 | `conversation_read` | Paginated read of conversation messages | `{ projectId?, scopeType?, scopeId?, conversationId?, limit?, offset? }` | `{ conversation?, total, messages[] }` | Read | None | `Autonomous` | Inherently idempotent | `PROJECT_NOT_FOUND` |
 | `instruction_acknowledge` | Acknowledge handled `InstructionDispatch` | `{ projectId?, instructionId, sessionId?, actor? }` | `{ instruction }` | Write | Marks `acknowledged`, sets `acknowledgedAt` | `Autonomous` | Fully idempotent | `INSTRUCTION_NOT_FOUND` |
 
-### 6.2 UI-Only Privileged Operations (12 Tools — `visibility: ["app"]`, `TU-1` + `POD-09` Option A)
+### 6.2 UI-Only Privileged Operations (13 Tools — `visibility: ["app"]`, `TU-1` + `POD-09` Option A)
 
 | Tool | Purpose | Input Schema | Read/Write | Side Effects | Permissions & Guard |
 | :------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- | :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------- |
@@ -406,10 +406,10 @@ Stage action types (`agent_prompt` vs. `shell_command` inside `WorkflowColumn.ac
 
 ### 6.3 Autonomous Agent <-> Plugin Bridge (`KBG-35`)
 
-To eliminate cold-start blindness and cross-project ambiguity without adding new MCP tools (preserving the exact `25` model + `12` UI = `37` tools split):
+To eliminate cold-start blindness and cross-project ambiguity without adding new MCP tools (preserving the exact `25` model + `13` UI = `38` tools split):
 
 - **Strict Exact Workspace Resolution (`src/server/services/workspaceMatcher.ts`, `toolHelpers.ts`, `createMcpServer.ts`, `useProjectSync.ts`):** `project_list`, `project_open`, `project_get_context`, and `session_start` accept optional `workspacePath`. Matching uses `realpathSync.native` normalization (with lexical `resolve` fallback) and **strict exact equality only**. Duplicate active projects on one normalized path raise an ambiguity error instead of choosing the first. When `projectId` and `workspacePath` are omitted and multiple active projects exist, `resolveProjectId()` fails with `ValidationError`. Sidebar selection uses MCP `roots/list` (with `notifications/roots/list_changed`) then server `process.cwd()`; failed roots requests remain retryable and stale in-flight responses cannot replace a newer workspace. The server does not use a shared file hint because it cannot associate that hint with an MCP client. With no unique workspace match and multiple projects, `project_list` leaves `activeProjectId` unset.
-- **MCP Server `instructions` (`src/server/mcp/createMcpServer.ts`):** `createKanbanMcpServer()` passes concise server-level `instructions` summarizing frugal orientation, mandatory `taskId` + `externalConversationId` binding on `session_start`, `WorkflowColumn.role` authority, HITL boundaries, and clean handoff.
+- **Single Always-On Instruction Layer (`plugin/rules/AGENTS.md`):** Because Kanban Gravity V2 ships as a self-contained Antigravity plugin (`ADR-12`), `createKanbanMcpServer()` omits duplicate server-level `instructions` in the MCP `initialize` handshake. Always-on agent guidance (product purpose, activation, hook reflexes, and HITL/stage invariants) lives solely in `plugin/rules/AGENTS.md`, routing to `plugin/skills/kanban-gravity-v2/SKILL.md` for playbooks and references.
 - **Read-Only Plugin Lifecycle Hooks (`plugin/hooks.json`, `plugin/dist/kanban-hook.mjs`):** A lightweight, fail-open, read-only `node:sqlite` hook runner handles:
   - `SessionStart`: matches Antigravity `workspacePaths` / `cwd` strictly against active projects; emits `{}` on untracked workspaces or missing DB, and scopes task instructions/checkpoints to the active task for the matching conversation. Persisted text is JSON-delimited as untrusted data. It seeds per-conversation governance cursors when the artifact directory is available.
   - `PreInvocation`: gated on `invocationNum === 0` and debounced via `${artifactDirectoryPath}/scratch/.kanban_hook_state.json`; scopes task instructions to the conversation's active task, reports only instructions actually delivered, and advances a stable timestamp/id cursor through delivered memory governance notices. State is project-aware.

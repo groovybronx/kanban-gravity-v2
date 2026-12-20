@@ -177,17 +177,26 @@ describe("Antigravity plugin packaging, manifest, and launcher contract", () => 
       "references",
       "mcp-tools.md",
     );
+    const uiRefPath = join(
+      PLUGIN_ROOT,
+      "skills",
+      "kanban-gravity-v2",
+      "references",
+      "ui-tools.md",
+    );
     const readmePath = join(PLUGIN_ROOT, "README.md");
 
     expect(existsSync(rulesPath)).toBe(true);
     expect(existsSync(skillPath)).toBe(true);
     expect(existsSync(refPath)).toBe(true);
+    expect(existsSync(uiRefPath)).toBe(true);
     expect(existsSync(readmePath)).toBe(true);
 
     const rulesBytes = readFileSync(rulesPath);
     const rulesText = rulesBytes.toString("utf8");
-    expect(rulesBytes.byteLength).toBeLessThan(24_000);
+    expect(rulesBytes.byteLength).toBeLessThan(3_500);
     expect(rulesText.startsWith("---")).toBe(false);
+    expect(rulesText).toContain("kanban-gravity-v2");
     expect(rulesText).toContain("session_start");
     expect(rulesText).toContain("instruction_acknowledge");
     expect(rulesText).not.toContain("kanban_move_card");
@@ -196,6 +205,38 @@ describe("Antigravity plugin packaging, manifest, and launcher contract", () => 
     const skillText = readFileSync(skillPath, "utf8");
     expect(skillText).toMatch(/^---\nname:\s*kanban-gravity-v2\n/m);
     expect(skillText).toContain("./references/mcp-tools.md");
+    expect(skillText).toContain("./references/ui-tools.md");
+    expect(skillText).toContain("`valid`");
+    expect(skillText).toContain("`stale`");
+    expect(skillText).toContain("`unverified`");
+    expect(skillText).not.toContain("`fresh`");
+
+    const mcpRefText = readFileSync(refPath, "utf8");
+    expect(mcpRefText).toContain("Antigravity_AI");
+    expect(mcpRefText).toContain("MemoryProvenance");
+    expect(mcpRefText).not.toContain("agent:mcp_stdio");
+
+    const uiRefText = readFileSync(uiRefPath, "utf8");
+    for (const uiTool of [
+      "ui_project_create",
+      "ui_project_update",
+      "ui_project_archive",
+      "ui_project_delete",
+      "ui_workflow_save_columns",
+      "ui_pick_workspace",
+      "ui_run_shell_action",
+      "ui_memory_review",
+      "ui_run_approve",
+      "ui_task_complete",
+      "ui_task_delete",
+      "ui_instruction_queue",
+      "ui_dispatch_transition",
+    ]) {
+      expect(uiRefText).toContain(`\`${uiTool}\``);
+    }
+
+    const readmeText = readFileSync(readmePath, "utf8");
+    expect(readmeText).toContain('13 `["app"]`-only');
   });
 
   it("enforces Node.js >= 22.13.0 version gating accurately", () => {

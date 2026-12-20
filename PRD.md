@@ -1,9 +1,9 @@
 # Kanban Gravity V2 — Product Requirements Document (PRD)
 
-> **Document Status:** Authoritative Product Source of Truth (`V2.0 Shipped Baseline`, `2026-12-16`)  
-> **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>  
-> **Supersedes:** [docs/archive/V2_PRODUCT_SPEC.md](./docs/archive/V2_PRODUCT_SPEC.md) (100% of functional rules absorbed without loss) and legacy V1 `docs/PRD.md` (`groovybronx/kanban-gravity`)  
-> **Companion Specifications:** [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md) · [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md) · [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) · [DESIGN.md](./DESIGN.md)  
+> **Document Status:** Authoritative Product Source of Truth (`V2.0 Shipped Baseline`, `2026-12-16`)
+> **Repository:** <https://github.com/groovybronx/kanban-gravity-v2>
+> **Supersedes:** [docs/archive/V2_PRODUCT_SPEC.md](./docs/archive/V2_PRODUCT_SPEC.md) (100% of functional rules absorbed without loss) and legacy V1 `docs/PRD.md` (`groovybronx/kanban-gravity`)
+> **Companion Specifications:** [V2_DOMAIN_MODEL.md](./docs/specs/V2_DOMAIN_MODEL.md) · [V2_MEMORY_SPEC.md](./docs/specs/V2_MEMORY_SPEC.md) · [V2_TARGET_ARCHITECTURE.md](./docs/specs/V2_TARGET_ARCHITECTURE.md) · [DESIGN.md](./DESIGN.md)
 > **Governance & Roadmap:** [V2_PRODUCT_OWNER_DECISIONS.md](./docs/governance/V2_PRODUCT_OWNER_DECISIONS.md) (`POD-01`–`POD-13`) · [V2_ARCHITECTURE_DECISIONS.md](./docs/governance/V2_ARCHITECTURE_DECISIONS.md) (`ADR-01`–`ADR-12`) · [ROADMAP.md](./ROADMAP.md)
 
 ---
@@ -45,7 +45,7 @@ AI coding agents increasingly execute multi-step software engineering work acros
 - **Agent Autonomy:** Agents read project context, execute tasks, update progress and checklists, capture ideas, enrich/correct project memory, record significant timeline events, save checkpoints, identify blockers, and prepare next safe actions.
 - **Human Control:** Humans retain exclusive authority over strategic priorities, scope changes, high-impact architectural/rule approvals, resolving memory contradictions, approving completed runs, closing tasks (`Done`), and executing sensitive/destructive host operations.
 - **Compounding Utility:** As work accumulates, retrieval remains fast and focused because historical records stay indexed in SQLite/FTS5 and bounded by relevance rather than silently truncated or dumped wholesale.
-- **Packaged Agent Cognitive Layer:** Because consuming agents never read the development repository's `PRD.md` or `docs/specs/`, the shipped plugin rules ([plugin/rules/AGENTS.md](./plugin/rules/AGENTS.md)) and skill ([plugin/skills/kanban-gravity-v2/SKILL.md](./plugin/skills/kanban-gravity-v2/SKILL.md)) must explicitly transmit the compounding context loop, `ContextAssembler`'s deterministic priority order (`project_instructions` → `session_checkpoint` + `freshness` → `focused_task` → `approved`/`verified` `project_memory` → `active_tasks`, plus `availableCounts`), the entity decision matrix (`Idea` vs. `Task` vs. `Memory` vs. `SessionCheckpoint` vs. `TimelineEvent` vs. `Conversation`), and non-negotiable HITL boundaries.
+- **Packaged Agent Cognitive Layer:** Because consuming agents never read the development repository's `PRD.md` or `docs/specs/`, the shipped plugin separates concerns cleanly across always-on rules ([plugin/rules/AGENTS.md](./plugin/rules/AGENTS.md): activation gate, hook reflexes, non-negotiable HITL & stage invariants), the progressive-disclosure operational skill ([plugin/skills/kanban-gravity-v2/SKILL.md](./plugin/skills/kanban-gravity-v2/SKILL.md): entity/lifecycle decision matrix, `ContextAssembler` priority order & `valid | stale | unverified` freshness handling, modular situation playbooks, red flags), and two on-demand references ([references/mcp-tools.md](./plugin/skills/kanban-gravity-v2/references/mcp-tools.md) for all 25 model tools, 7 strict memory schemas, and fixed identity conventions; [references/ui-tools.md](./plugin/skills/kanban-gravity-v2/references/ui-tools.md) for the 13 human-only `["app"]` UI tools and 4-tab UI map).
 
 ---
 
@@ -94,8 +94,6 @@ Each Project configures:
 ### 3.2 Board & Tasks
 
 #### Authoritative Workflow & Status Rule
-
-**Non-negotiable V2 Rule:** Kanban Gravity V2 eliminates the V1 dual-state conflict (`card.columnId` vs. `card.taskStatus`).
 
 - **Business Stage Authority:** `Task.columnId` references the task's current `WorkflowColumn`, and that column's normalized `WorkflowColumn.role` (`backlog | active | review | done`) is the **sole authoritative representation** of the task's business stage. Displayed column names never determine business stage; agents and backend services rely strictly on normalized roles rather than column titles. Any `stageRole` shown in APIs or UI is derived directly from `WorkflowColumn.role`—never stored as a competing `Task.status` field.
 - **Technical Execution Separation:** Agent execution state lives exclusively on `ExecutionRun.status` (`queued | running | blocked | interrupted | awaiting_review | approved | failed`), remaining independent of `Task` business stages.

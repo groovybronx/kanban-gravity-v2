@@ -12,10 +12,7 @@ import {
   handleSessionStartHook,
   handleStopHook,
 } from "../../src/server/hooks/hookHandlers.js";
-import {
-  createKanbanMcpServer,
-  KANBAN_MCP_SERVER_INSTRUCTIONS,
-} from "../../src/server/mcp/createMcpServer.js";
+import { createKanbanMcpServer } from "../../src/server/mcp/createMcpServer.js";
 import {
   createKanbanServerRuntime,
   type KanbanServerRuntime,
@@ -132,14 +129,9 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     );
   });
 
-  it("exposes concise MCP server instructions on initialize", async () => {
+  it("omits duplicate MCP server instructions in favor of plugin/rules/AGENTS.md", async () => {
     const { client } = await createHarness();
-    const instructions = client.getInstructions();
-    expect(instructions).toBe(KANBAN_MCP_SERVER_INSTRUCTIONS);
-    expect(instructions).toContain("session_start");
-    expect(instructions).toContain("workspacePath");
-    expect(instructions).toContain("done-role");
-    expect(instructions).toContain("instruction_acknowledge");
+    expect(client.getInstructions()).toBeUndefined();
   });
 
   it("resolves single project automatically, matches exact workspacePath, and fails loudly on multi-project ambiguity", async () => {
@@ -227,6 +219,34 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     expect((parseToolJson(nestedRes)["error"] as { code: string }).code).toBe(
       "NOT_FOUND",
     );
+
+    // Omitting agentIdentity defaults deterministically to Antigravity_AI (or agent:<externalConversationId>).
+    const defaultIdRes = await client.callTool({
+      name: "session_start",
+      arguments: {
+        projectId: alpha.id,
+        format: "json",
+      },
+    });
+    expect(defaultIdRes.isError).not.toBe(true);
+    expect(
+      (parseToolJson(defaultIdRes)["session"] as { agentIdentity: string })
+        .agentIdentity,
+    ).toBe("Antigravity_AI");
+
+    const convDerivedIdRes = await client.callTool({
+      name: "session_start",
+      arguments: {
+        projectId: beta.id,
+        externalConversationId: "conv-auto-99",
+        format: "json",
+      },
+    });
+    expect(convDerivedIdRes.isError).not.toBe(true);
+    expect(
+      (parseToolJson(convDerivedIdRes)["session"] as { agentIdentity: string })
+        .agentIdentity,
+    ).toBe("agent:conv-auto-99");
   });
 
   it("SessionStart hook emits {} for untracked workspaces/missing DB and injects concise context for tracked workspaces", async () => {
@@ -304,7 +324,21 @@ describe("KBG-35: Autonomous Agent <-> Plugin Bridge", () => {
     expect(msg).toContain("Tracked App");
     expect(msg).not.toContain("Run validation");
     expect(msg).not.toContain("Please prioritize hook tests");
-    expect(msg).toContain('externalConversationId="conv-2"');
+    expect(msg).toContain('agentIdentity: "agent:conv-2"');
+    expect(msg).toContain('externalConversationId: "conv-2"');
+
+    // Without conversationId, SessionStart emits the deterministic Antigravity_AI fallback.
+    const noConvOut = handleSessionStartHook(
+      {
+        hookEventName: "SessionStart",
+        workspacePaths: [wsTracked],
+      },
+      { dbPath },
+    );
+    const noConvMsg =
+      noConvOut.injectSteps?.[0]?.systemMessage.systemMessage ?? "";
+    expect(noConvMsg).toContain('agentIdentity: "Antigravity_AI"');
+    expect(noConvMsg).not.toContain("externalConversationId");
 
     const sameTaskOut = handleSessionStartHook(
       {
