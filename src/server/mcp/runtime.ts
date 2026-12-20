@@ -2,13 +2,13 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ActionRunnerService } from "../services/ActionRunnerService.js";
 import {
-  ActionRunnerService,
   AuthorizationService,
   computeHumanChannelSignature,
   type AuthorizedOperation,
   type VerifiedHumanPrincipal,
-} from "../index.js";
+} from "../services/AuthorizationService.js";
 import { CheckpointFreshnessService } from "../services/CheckpointFreshnessService.js";
 import { ContextAssembler } from "../services/ContextAssembler.js";
 import { ConversationService } from "../services/ConversationService.js";

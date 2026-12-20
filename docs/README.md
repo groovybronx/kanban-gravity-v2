@@ -30,6 +30,7 @@ Completed plans and walkthroughs, merged per delivery batch (original files rema
 | [PR45_QODO_REMEDIATION.md](./history/PR45_QODO_REMEDIATION.md) | PR 45 review remediation |
 | [DOCS_CI_REFACTOR.md](./history/DOCS_CI_REFACTOR.md) | CI simplification, documentation reorganization & SSOT follow-up |
 | [2026-12-18_AUDIT_REPORT.md](./history/2026-12-18_AUDIT_REPORT.md) | Two-phase code & PRD audit snapshot (`P0` / `P1` / `P2` remediation lots) |
+| [AUDIT_P0_P1_REMEDIATION.md](./history/AUDIT_P0_P1_REMEDIATION.md) | Delivered P0 (PR #51) and P1 (PR #52) audit remediation plans & walkthroughs |
 
 ## Experiments (`experiments/`)
 

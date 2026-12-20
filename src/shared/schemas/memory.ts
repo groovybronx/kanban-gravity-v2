@@ -703,75 +703,83 @@ export type MemoryConflict = z.infer<typeof MemoryConflictSchema>;
 /**
  * Service Operation Input Schemas
  */
-export const ProposeMemoryInputSchema = z.object({
-  themeId: NonEmptyStringSchema,
-  schemaVersion: z.number().int().min(1).default(1),
-  title: NonEmptyStringSchema.max(200),
-  payload: JsonObjectSchema,
-  tags: z.array(TagSchema).default([]),
-  pinned: z.boolean().default(false),
-  replacesEntryId: NonEmptyStringSchema.optional(),
-  allowConflictCreation: z.boolean().default(false),
-  changeReason: NonEmptyStringSchema.default("Initial memory proposal"),
-  idempotencyKey: z.string().min(1).max(128).optional(),
-  provenance: MemoryProvenanceSchema,
-  actorType: ActorTypeSchema.default("agent"),
-  actorId: NonEmptyStringSchema.default("agent"),
-  channel: MemoryChannelSchema.default("agent_tool"),
-});
+export const ProposeMemoryInputSchema = z
+  .object({
+    themeId: NonEmptyStringSchema,
+    schemaVersion: z.number().int().min(1).default(1),
+    title: NonEmptyStringSchema.max(200),
+    payload: JsonObjectSchema,
+    tags: z.array(TagSchema).default([]),
+    pinned: z.boolean().default(false),
+    replacesEntryId: NonEmptyStringSchema.optional(),
+    allowConflictCreation: z.boolean().default(false),
+    changeReason: NonEmptyStringSchema.default("Initial memory proposal"),
+    idempotencyKey: z.string().min(1).max(128).optional(),
+    provenance: MemoryProvenanceSchema,
+    actorType: ActorTypeSchema.default("agent"),
+    actorId: NonEmptyStringSchema.default("agent"),
+    channel: MemoryChannelSchema.default("agent_tool"),
+  })
+  .strict();
 export type ProposeMemoryInput = z.input<typeof ProposeMemoryInputSchema>;
 
-export const MutateMemoryInputSchema = z.object({
-  entryId: NonEmptyStringSchema,
-  op: z.enum(["enrich", "correct", "deprecate", "supersede", "restore"]),
-  expectedRevision: z.number().int().min(1).optional(),
-  title: NonEmptyStringSchema.max(200).optional(),
-  payloadPatch: JsonObjectSchema.optional(),
-  tags: z.array(TagSchema).optional(),
-  supersededById: NonEmptyStringSchema.optional(),
-  targetRevision: z.number().int().min(1).optional(),
-  stageProposalIfApprovalRequired: z.boolean().default(true),
-  changeReason: NonEmptyStringSchema,
-  provenance: MemoryProvenanceSchema,
-  actorType: ActorTypeSchema.default("agent"),
-  actorId: NonEmptyStringSchema.default("agent"),
-  channel: MemoryChannelSchema.default("agent_tool"),
-});
+export const MutateMemoryInputSchema = z
+  .object({
+    entryId: NonEmptyStringSchema,
+    op: z.enum(["enrich", "correct", "deprecate", "supersede", "restore"]),
+    expectedRevision: z.number().int().min(1).optional(),
+    title: NonEmptyStringSchema.max(200).optional(),
+    payloadPatch: JsonObjectSchema.optional(),
+    tags: z.array(TagSchema).optional(),
+    supersededById: NonEmptyStringSchema.optional(),
+    targetRevision: z.number().int().min(1).optional(),
+    stageProposalIfApprovalRequired: z.boolean().default(true),
+    changeReason: NonEmptyStringSchema,
+    provenance: MemoryProvenanceSchema,
+    actorType: ActorTypeSchema.default("agent"),
+    actorId: NonEmptyStringSchema.default("agent"),
+    channel: MemoryChannelSchema.default("agent_tool"),
+  })
+  .strict();
 export type MutateMemoryInput = z.input<typeof MutateMemoryInputSchema>;
 
-export const ReviewMemoryInputSchema = z.object({
-  action: z.enum(["approve", "reject", "deprecate", "resolve_conflict"]),
-  entryId: NonEmptyStringSchema.optional(),
-  replacesEntryId: NonEmptyStringSchema.optional(),
-  conflictId: NonEmptyStringSchema.optional(),
-  resolution: MemoryConflictResolutionSchema.optional(),
-  mergedPayload: JsonObjectSchema.optional(),
-  reason: NonEmptyStringSchema.default("Human review decision"),
-  actorId: NonEmptyStringSchema,
-  channel: MemoryChannelSchema.default("agent_tool"),
-});
+export const ReviewMemoryInputSchema = z
+  .object({
+    action: z.enum(["approve", "reject", "deprecate", "resolve_conflict"]),
+    entryId: NonEmptyStringSchema.optional(),
+    replacesEntryId: NonEmptyStringSchema.optional(),
+    conflictId: NonEmptyStringSchema.optional(),
+    resolution: MemoryConflictResolutionSchema.optional(),
+    mergedPayload: JsonObjectSchema.optional(),
+    reason: NonEmptyStringSchema.default("Human review decision"),
+    actorId: NonEmptyStringSchema,
+    channel: MemoryChannelSchema.default("agent_tool"),
+  })
+  .strict();
 export type ReviewMemoryInput = z.input<typeof ReviewMemoryInputSchema>;
 
-export const QueryMemoryInputSchema = z.object({
-  query: z.string().optional(),
-  themes: z.array(NonEmptyStringSchema).optional(),
-  statuses: z.array(MemoryStatusSchema).optional(),
-  reliabilities: z.array(MemoryReliabilitySchema).optional(),
-  includeObserved: z.boolean().default(false),
-  taskId: NonEmptyStringSchema.optional(),
-  component: NonEmptyStringSchema.optional(),
-  affectedPath: NonEmptyStringSchema.optional(),
-  affectedPaths: z.array(NonEmptyStringSchema).optional(),
-  tags: z.array(NonEmptyStringSchema).optional(),
-  canonicalKey: NonEmptyStringSchema.optional(),
-  pinned: z.boolean().optional(),
-  detail: z.enum(["index", "entry"]).default("index"),
-  includeRevisions: z.boolean().default(false),
-  includeConflicts: z.boolean().default(true),
-  includeAllOpenConflicts: z.boolean().default(false),
-  entryId: NonEmptyStringSchema.optional(),
-  limit: z.number().int().min(1).max(50).default(15),
-  offset: z.number().int().min(0).default(0),
-  tokenBudget: z.number().int().min(200).max(50000).default(6000),
-});
+export const QueryMemoryInputSchema = z
+  .object({
+    query: z.string().optional(),
+    themes: z.array(NonEmptyStringSchema).optional(),
+    statuses: z.array(MemoryStatusSchema).optional(),
+    reliabilities: z.array(MemoryReliabilitySchema).optional(),
+    includeObserved: z.boolean().default(false),
+    taskId: NonEmptyStringSchema.optional(),
+    component: NonEmptyStringSchema.optional(),
+    affectedPath: NonEmptyStringSchema.optional(),
+    affectedPaths: z.array(NonEmptyStringSchema).optional(),
+    tags: z.array(TagSchema).optional(),
+    canonicalKey: NonEmptyStringSchema.optional(),
+    pinned: z.boolean().optional(),
+    detail: z.enum(["index", "entry"]).default("index"),
+    includeRevisions: z.boolean().default(false),
+    includeConflicts: z.boolean().default(true),
+    includeAllOpenConflicts: z.boolean().default(false),
+    entryId: NonEmptyStringSchema.optional(),
+    limit: z.number().int().min(1).max(50).default(15),
+    offset: z.number().int().min(0).default(0),
+    tokenBudget: z.number().int().min(200).max(50000).default(6000),
+  })
+  .strict();
 export type QueryMemoryInput = z.input<typeof QueryMemoryInputSchema>;

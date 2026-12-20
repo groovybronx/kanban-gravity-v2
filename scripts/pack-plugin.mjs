@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -73,14 +74,56 @@ function findMissingArtifacts() {
   );
 }
 
+function getNewestMtimeMs(targetPath) {
+  if (!existsSync(targetPath)) {
+    return 0;
+  }
+  const stat = statSync(targetPath);
+  if (!stat.isDirectory()) {
+    return stat.mtimeMs;
+  }
+  let newest = 0;
+  for (const entry of readdirSync(targetPath, { withFileTypes: true })) {
+    const childPath = join(targetPath, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "dist" || entry.name === "node_modules") {
+        continue;
+      }
+      newest = Math.max(newest, getNewestMtimeMs(childPath));
+    } else if (entry.isFile()) {
+      newest = Math.max(newest, statSync(childPath).mtimeMs);
+    }
+  }
+  return newest;
+}
+
+function isDistStale() {
+  const oldestDistMtime = Math.min(
+    ...REQUIRED_DIST_FILES.map(
+      (relPath) => statSync(join(PLUGIN_DIR, relPath)).mtimeMs,
+    ),
+  );
+  const newestSourceMtime = Math.max(
+    getNewestMtimeMs(join(REPO_ROOT, "src")),
+    getNewestMtimeMs(join(REPO_ROOT, "package.json")),
+  );
+  return newestSourceMtime > oldestDistMtime;
+}
+
 function ensureBuilt(skipBuild) {
   const missing = findMissingArtifacts();
-  if (missing.length === 0) {
+  const stale = missing.length === 0 && !skipBuild && isDistStale();
+  if (missing.length === 0 && !stale) {
     return;
   }
   if (skipBuild) {
     throw new Error(
       `Missing built plugin artifacts: ${missing.join(", ")}. Run "npm run build" first.`,
+    );
+  }
+  if (stale) {
+    process.stdout.write(
+      "[pack-plugin] Detected stale plugin dist/ artifacts; rebuilding...\n",
     );
   }
   const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -135,18 +178,24 @@ function shouldStageEntry(srcPath) {
   return true;
 }
 
+function escapePowerShellSingleQuoted(value) {
+  return value.replace(/'/g, "''");
+}
+
 function createZipArchive(stagingDir, archivePath) {
   if (existsSync(archivePath)) {
     rmSync(archivePath, { force: true });
   }
 
   if (process.platform === "win32") {
+    const safeStaging = escapePowerShellSingleQuoted(stagingDir);
+    const safeArchive = escapePowerShellSingleQuoted(archivePath);
     const result = spawnSync(
       "powershell",
       [
         "-NoProfile",
         "-Command",
-        `Compress-Archive -Path '${stagingDir}\\*' -DestinationPath '${archivePath}' -Force`,
+        `Compress-Archive -Path '${safeStaging}\\*' -DestinationPath '${safeArchive}' -Force`,
       ],
       { stdio: "inherit" },
     );

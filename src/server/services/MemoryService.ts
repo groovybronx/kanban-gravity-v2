@@ -1507,6 +1507,17 @@ export class MemoryService {
       ) {
         const winner = input.resolution === "supersede_a" ? entryB : entryA;
         const loser = input.resolution === "supersede_a" ? entryA : entryB;
+        if (
+          loser.reliability !== "observed" &&
+          this.memoryRepo.isSupersededReachable(
+            db,
+            projectId,
+            winner.id,
+            loser.id,
+          )
+        ) {
+          throw new CycleDetectedError(loser.id, winner.id, "supersedes");
+        }
 
         const winnerFacets = extractPayloadFacets(
           winner.themeId,

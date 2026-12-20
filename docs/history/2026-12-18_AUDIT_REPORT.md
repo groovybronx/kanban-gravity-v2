@@ -164,7 +164,7 @@ Sur 44 exports signalés (majoritairement des alias de types publics dans `src/s
 4. Borner `pendingInstructions` dans `session_start` via `buildFlatContextSnapshotV2` (`<= 8 192` octets).
 5. Synchroniser la regex `keyPrefix` (`ProjectModal.tsx` & `registerUiTools.ts`) sur `KeyPrefixSchema` (`/^[A-Z][A-Z0-9]{0,7}$/`).
 
-> **Suivi P0 :** [P0_AUDIT_REMEDIATION_PLAN.md](../milestones/P0_AUDIT_REMEDIATION_PLAN.md) · [P0_AUDIT_REMEDIATION_WALKTHROUGH.md](../milestones/P0_AUDIT_REMEDIATION_WALKTHROUGH.md) (`fix/audit-p0-remediation`, PR #51).
+> **Suivi P0 & P1 :** [AUDIT_P0_P1_REMEDIATION.md](./AUDIT_P0_P1_REMEDIATION.md) (`fix/audit-p0-remediation` PR #51 `88c4cd1`, `fix/audit-p1-consolidation` PR #52 `692acaa`).
 
 ### P1 — Consolidation Sécurité, Fiabilité & UX
 
