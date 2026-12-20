@@ -62,7 +62,7 @@ describe("ModalDialog — focus-trap stability & nested stack (P0-3)", () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it("lets only the topmost nested ModalDialog handle Escape", () => {
+  it("lets only the topmost nested ModalDialog handle Escape and keeps initial focus on the inner dialog", () => {
     const onOuterClose = vi.fn();
     const onInnerClose = vi.fn();
 
@@ -79,8 +79,65 @@ describe("ModalDialog — focus-trap stability & nested stack (P0-3)", () => {
       </ModalDialog>,
     );
 
+    const innerButton = screen.getByRole("button", { name: "Inner button" });
+    expect(document.activeElement).toBe(innerButton);
+
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onInnerClose).toHaveBeenCalledTimes(1);
+    expect(onOuterClose).not.toHaveBeenCalled();
+  });
+
+  it("lets a newer top-level sibling ModalDialog receive focus and handle Escape/Tab over an older nested dialog", async () => {
+    const user = userEvent.setup();
+    const onOuterClose = vi.fn();
+    const onInnerClose = vi.fn();
+    const onNewSiblingClose = vi.fn();
+
+    function Harness() {
+      const [showSibling, setShowSibling] = useState(false);
+      return (
+        <div>
+          <ModalDialog ariaLabel="Outer drawer" onClose={onOuterClose}>
+            <button type="button">Outer button</button>
+            <ModalDialog
+              ariaLabel="Inner confirmation"
+              role="alertdialog"
+              onClose={onInnerClose}
+            >
+              <button type="button" onClick={() => setShowSibling(true)}>
+                Open New Sibling
+              </button>
+            </ModalDialog>
+          </ModalDialog>
+          {showSibling ? (
+            <ModalDialog
+              ariaLabel="Newest sibling dialog"
+              onClose={onNewSiblingClose}
+            >
+              <button type="button">Sibling first</button>
+              <button type="button">Sibling last</button>
+            </ModalDialog>
+          ) : null}
+        </div>
+      );
+    }
+
+    render(<Harness />);
+    await user.click(screen.getByRole("button", { name: "Open New Sibling" }));
+
+    const siblingFirst = screen.getByRole("button", { name: "Sibling first" });
+    const siblingLast = screen.getByRole("button", { name: "Sibling last" });
+    expect(document.activeElement).toBe(siblingFirst);
+
+    // Tab wraps within the newer sibling dialog, not intercepted by the older nested dialog
+    await user.tab();
+    expect(document.activeElement).toBe(siblingLast);
+    await user.tab();
+    expect(document.activeElement).toBe(siblingFirst);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onNewSiblingClose).toHaveBeenCalledTimes(1);
+    expect(onInnerClose).not.toHaveBeenCalled();
     expect(onOuterClose).not.toHaveBeenCalled();
   });
 });

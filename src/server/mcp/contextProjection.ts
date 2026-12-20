@@ -171,6 +171,7 @@ export function buildFlatContextSnapshotV2(params: {
   readonly snapshotId: string;
   readonly bundle: AssembledContextBundle;
   readonly pendingInstructions?: ReadonlyArray<unknown>;
+  readonly checkpointOverride?: Record<string, unknown>;
   readonly omitCheckpoint?: boolean;
   readonly format: McpOutputFormat;
   readonly maxBytes?: number;
@@ -179,7 +180,10 @@ export function buildFlatContextSnapshotV2(params: {
   const maxBytes = params.maxBytes ?? MAX_INLINE_CONTEXT_BYTES;
 
   let project: Record<string, unknown> | undefined;
-  let checkpoint: Record<string, unknown> | undefined;
+  let checkpoint: Record<string, unknown> | undefined =
+    params.checkpointOverride !== undefined
+      ? stripEmptyFields(params.checkpointOverride)
+      : undefined;
   let focusedTask: Record<string, unknown> | undefined;
   const rawMemory: Record<string, unknown>[] = [];
   const activeTasks: Record<string, unknown>[] = [];
@@ -201,7 +205,7 @@ export function buildFlatContextSnapshotV2(params: {
         project = cleaned;
         break;
       case "session_checkpoint":
-        if (!params.omitCheckpoint) {
+        if (params.checkpointOverride === undefined && !params.omitCheckpoint) {
           checkpoint = cleaned;
         }
         break;

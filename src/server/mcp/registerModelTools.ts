@@ -1522,7 +1522,8 @@ export function registerModelTools(
           ): Record<string, unknown> => {
             const {
               pendingInstructions: boundedPending,
-              ...contextWithoutPending
+              checkpoint: boundedCheckpoint,
+              ...contextWithoutLifted
             } = flatContext;
             return {
               session: stripEmptyFields(started.session),
@@ -1533,13 +1534,11 @@ export function registerModelTools(
                     warning:
                       "Session started without taskId: no ExecutionRun was created. To create a run and run-linked checkpoints for a task, bind via session_start({ resumeSessionId, taskId }). Alternatively, pass taskId directly to session_checkpoint to make an individual checkpoint task-visible without creating a run.",
                   }),
-              ...(cleanCheckpoint !== null
-                ? { checkpoint: cleanCheckpoint }
-                : { checkpoint: null }),
+              checkpoint: boundedCheckpoint ?? null,
               freshness: freshness?.freshness ?? null,
               stalenessReasons: freshness?.stalenessReasons ?? [],
               contextSnapshotId: context.snapshot.id,
-              context: contextWithoutPending,
+              context: contextWithoutLifted,
               pendingInstructions: boundedPending ?? [],
               alreadyActive: started.alreadyActive,
             };
@@ -1549,6 +1548,7 @@ export function registerModelTools(
             snapshotId: context.snapshot.id,
             bundle: context.bundle,
             pendingInstructions,
+            checkpointOverride: cleanCheckpoint ?? undefined,
             omitCheckpoint: true,
             format,
             wrapForSizeCheck: buildEnvelope,

@@ -2,15 +2,13 @@ import type React from "react";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 
-const DialogDepthContext = createContext<number>(0);
+const DialogParentContext =
+  createContext<React.RefObject<HTMLElement | null> | null>(null);
 
 interface DialogStackEntry {
   readonly host: HTMLElement;
-  readonly depth: number;
-  readonly order: number;
+  readonly parentHost: HTMLElement | null;
 }
-
-let nextDialogOrder = 1;
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -24,18 +22,34 @@ const FOCUSABLE_SELECTOR = [
 let openDialogCount = 0;
 const activeDialogStack: DialogStackEntry[] = [];
 
-function isTopmostDialog(host: HTMLElement): boolean {
-  let top: DialogStackEntry | undefined;
-  for (const entry of activeDialogStack) {
-    if (
-      !top ||
-      entry.depth > top.depth ||
-      (entry.depth === top.depth && entry.order > top.order)
-    ) {
-      top = entry;
+function isDescendantOf(
+  entry: DialogStackEntry,
+  ancestorHost: HTMLElement,
+): boolean {
+  let parent = entry.parentHost;
+  while (parent !== null) {
+    if (parent === ancestorHost) {
+      return true;
     }
+    const parentEntry = activeDialogStack.find((item) => item.host === parent);
+    parent = parentEntry ? parentEntry.parentHost : null;
   }
-  return top?.host === host;
+  return false;
+}
+
+function pushDialogEntry(entry: DialogStackEntry): void {
+  const firstDescendantIdx = activeDialogStack.findIndex((existing) =>
+    isDescendantOf(existing, entry.host),
+  );
+  if (firstDescendantIdx !== -1) {
+    activeDialogStack.splice(firstDescendantIdx, 0, entry);
+  } else {
+    activeDialogStack.push(entry);
+  }
+}
+
+function isTopmostDialog(host: HTMLElement): boolean {
+  return activeDialogStack[activeDialogStack.length - 1]?.host === host;
 }
 const inertElements: Array<{
   element: HTMLElement;
@@ -98,7 +112,7 @@ export function ModalDialog({
   onClose,
   children,
 }: ModalDialogProps): React.ReactElement {
-  const depth = useContext(DialogDepthContext) + 1;
+  const parentHostRef = useContext(DialogParentContext);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -114,14 +128,19 @@ export function ModalDialog({
 
     const host = containerRef.current;
     if (host) {
-      activeDialogStack.push({ host, depth, order: nextDialogOrder++ });
+      pushDialogEntry({
+        host,
+        parentHost: parentHostRef?.current ?? null,
+      });
       lockBackgroundInert(host);
-      const firstFocusable =
-        host.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      if (firstFocusable) {
-        firstFocusable.focus();
-      } else {
-        host.focus();
+      if (isTopmostDialog(host)) {
+        const firstFocusable =
+          host.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+        if (firstFocusable) {
+          firstFocusable.focus();
+        } else {
+          host.focus();
+        }
       }
     }
 
@@ -191,7 +210,7 @@ export function ModalDialog({
   }, []);
 
   return createPortal(
-    <DialogDepthContext.Provider value={depth}>
+    <DialogParentContext.Provider value={containerRef}>
       <div
         ref={containerRef}
         data-modal-portal="true"
@@ -203,7 +222,7 @@ export function ModalDialog({
       >
         {children}
       </div>
-    </DialogDepthContext.Provider>,
+    </DialogParentContext.Provider>,
     document.body,
   );
 }

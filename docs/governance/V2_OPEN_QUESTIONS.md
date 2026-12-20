@@ -104,3 +104,17 @@
   - Evaluate across a seeded corpus (`200+` `MemoryEntry` records balanced over all 7 initial themes: `architecture`, `domain_rule`, `convention`, `requirement`, `constraint`, `reference`, `troubleshooting`) containing exact duplicates, synonymous paraphrases, and semantic contradictions without overlapping vocabulary.
   - Measure: (1) top-k recall (`k = 5, 10`), (2) duplicate detection rate, (3) semantic contradiction candidate surfacing rate, (4) false positives & false negatives, (5) P50/P95 search latency, and (6) behavior with synonyms & paraphrases.
 - **Pending Thresholds & Architectural Conclusion:** Specific numerical success thresholds remain to be established and justified; until those thresholds are defined and tested, the benchmark **cannot produce a definitive pass/fail architectural conclusion** on retaining `FTS5` alone vs. adding optional semantic re-ranking behind `MemorySearchService` in V2.1. The policy of **not introducing vector dependencies without empirical evidence** remains unchanged.
+
+---
+
+## 4. Deferred Post-V2.0 Audits & Optimizations
+
+### Context Construction & Compaction Audit (`KBG-21` / PR #51 Follow-Up)
+
+- **Status (`2026-12-20`):** Deferred by Product Owner decision during PR #51 review (`fix/audit-p0-remediation`).
+- **Context:** PR #51 added `checkpointOverride` in `buildFlatContextSnapshotV2` so `session_start` includes inherited checkpoints in the 8,192-byte UTF-8 inline size check and Stage 4 `recentActions` trimming. Per the existing `KBG-21` invariant ([V2.0.1_HARDENING.md](../history/V2.0.1_HARDENING.md)), Stage 4 still avoids slicing `focusedTask.acceptanceCriteria` or `checkpoint.nextAction`/`decisions`/`blockers` (and does not truncate `objective` or `currentState`).
+- **Known Edge Case:** A single valid checkpoint combining maximum allowed input lengths for `objective` (`2,000`) + `currentState` (`4,000`) + `nextAction` (`2,000`) can exceed `8,192` UTF-8 bytes together with the MCP envelope even after `activeTasks`, `memory`, `pendingInstructions`, and `checkpoint.recentActions` are stripped.
+- **Audit Scope to Schedule Later:**
+  1. Re-evaluate the full context assembly pipeline (`ContextAssembler` + `buildFlatContextSnapshotV2`) and section priority budget (what to keep, summarize, or omit under the inline cap).
+  2. Define deterministic compaction rules for oversized `objective`, `currentState`, `completedWork`, and `decisions`/`blockers` pointers without silently losing critical resume instructions.
+  3. Align `session_checkpoint` input size caps with the effective inline envelope budget.
