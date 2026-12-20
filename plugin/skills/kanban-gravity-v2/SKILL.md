@@ -1,139 +1,139 @@
 ---
 name: kanban-gravity-v2
 description: >-
-  Operational and cognitive guide for Kanban Gravity V2. Use when managing
-  structured project work (Board tasks, Ideas, Timeline), querying or
-  compounding dynamic 7-theme project memory, resuming tracked agent sessions
-  with ContextSnapshot assembly, or handling UI-dispatched instructions.
+  Autonomous operating guide for Kanban Gravity V2 across all 25 model MCP tools.
+  Use whenever working in a tracked workspace or when the user asks to open the
+  Kanban board/UI, inspect project status or blockers, create/update/move/link
+  tasks, capture or promote ideas, query/propose/correct 7-theme project memory,
+  start/checkpoint/resume/end tracked coding sessions, audit or record timeline
+  milestones, or read/reply to scoped Kanban Chat threads and UI instructions.
 ---
 
-# Kanban Gravity V2 — Agent Cognitive & Operational Guide
+# Kanban Gravity V2 — Autonomous Agent Playbook
 
-Kanban Gravity V2 is **not** a bare task tracker or a passive wiki. It is a local-first, persistent workspace shared between a **Human Supervisor** and **Autonomous Coding Agents** so multi-session engineering work compounds in quality instead of drifting or losing context.
+Kanban Gravity V2 is a local-first shared workspace between a **Human Supervisor** and **Autonomous Coding Agents**: Kanban **Board** (execution), **Ideas** (pre-board exploration), **7-Theme Project Memory** (governed + operational knowledge), **Timeline** (uncapped audit ledger), **Scoped Chat**, and **Resumable Sessions**.
 
-For the full parameter reference of all **25 V2 model-accessible MCP tools**, the **7 built-in memory themes**, and the **12 forbidden `["app"]`-only UI tools**, read [references/mcp-tools.md](./references/mcp-tools.md).
+## Reference Documentation (Read On Demand)
+
+- **[references/mcp-tools.md](./references/mcp-tools.md)** — **Read once before calling tools** whose parameters you do not already hold in context. Contains fixed identity conventions (`agent:<conversationId>` / `Antigravity_AI`, `externalConversationId`), all **25 model tools** (required/optional args, enums, nested schemas, return shapes), all **7 strict memory theme `payload` schemas**, inline canonical call examples, and error codes.
+- **[references/ui-tools.md](./references/ui-tools.md)** — **Read only when guiding the human in the UI** or handling human-only actions. Documents the 4-tab MCP App UI (`Overview | Work | Project Memory | Chat`) and all **13 `["app"]`-only `ui_*` tools** (knowledge base only — never call them).
 
 ---
 
-## 1. Mental Model: The Compounding Context Loop
+## 1. Entity & Lifecycle Decision Matrix
 
-### Human–Agent Operating Contract
+Choose the exact entity for each kind of information so every surface stays high-signal:
 
-- **Your Autonomy:** Orient via structured context, execute scoped tasks up to `review`, update checklists and Git evidence, capture future ideas, query/propose/enrich project memory with provenance, save resumable checkpoints, and surface blockers clearly.
-- **Human Control:** Strategic priorities, final task acceptance (`done`), approval of governed memory (`architecture`, `domain_rule`, `convention`, `requirement`, `constraint`), contradiction resolution, run approval, and sensitive host/shell actions.
+| Need / Information | Entity | Lifecycle / Rules | Tools | Do NOT Put Here |
+| :--- | :--- | :--- | :--- | :--- |
+| **Actionable work on the Board** | `Task` (`<PREFIX>-<N>`) | Stage = `WorkflowColumn.role` (`backlog \| active \| review \| done`); transversal `blocked` + `blockerReason` (no "Blocked" column); `archivedAt` keeps history | `task_search`, `task_create`, `task_get`, `task_update`, `task_move`, `task_link_git` | Speculative brainstorms or cross-session durable rules |
+| **Future / exploratory concept** | `Idea` (`<PREFIX>-I<N>`) | `captured → exploring → promoted → archived`; no internal checklists; **multi-promotion allowed** (`promoted → promoted`) with `derived_from` links intact | `idea_search`, `idea_capture`, `idea_update`, `idea_promote` | Active sprint checklists or `ExecutionRun` tracking |
+| **Canonical project policy** (`architecture`, `domain_rule`, `convention`, `requirement`, `constraint`) | `Memory` (Governed) | `approval_required`: proposals start `proposed` until human approves (`approved`); immutable `MemoryRevision` history | `memory_list_themes`, `memory_query`, `memory_propose`, `memory_mutate` | Ephemeral task status, raw chat logs, or unverified guesses |
+| **Working engineering knowledge** (`reference`, `troubleshooting`) | `Memory` (Operational) | `verify_with_evidence`: auto-verifiable with provenance (`verified`); replaces standalone Notes (`POD-04`) | `memory_query`, `memory_propose`, `memory_mutate` | Unresolved speculation or policy overrides |
+| **Short-term execution handoff** | `SessionCheckpoint` | Belongs to `AgentSession` / `ExecutionRun` (`queued \| running \| blocked \| interrupted \| awaiting_review \| approved \| failed`); freshness-checked on resume | `session_start`, `session_checkpoint`, `session_end` | Permanent architecture policy (promote durable rules to `Memory`) |
+| **Significant project ledger** | `TimelineEvent` | Uncapped, append-only (`milestone \| normal \| audit`), cursor-paginated `(createdAt, id)` | `timeline_query`, `timeline_record` | Chat messages, transport ticks, routine edits, read-only lookups |
+| **Human–agent discussion** | `Conversation` / `InstructionDispatch` | Scoped to `project \| task \| idea \| memory`; instructions track delivery through `acknowledged` | `conversation_read`, `conversation_post`, `instruction_acknowledge` | Structured policy (`Memory`) or task state (`Task`) |
 
-### How Context Is Actually Built & Used (`ContextAssembler`)
+---
 
-SQLite state does **not** enter your prompt automatically. You pull bounded, traceable context on demand by calling `session_start` (for tracked execution) or `project_get_context` (for read-only orientation).
+## 2. How Context Assembly & Checkpoint Freshness Work
 
-When called, `ContextAssembler` packs a flat **`ContextSnapshot v2`** within `tokenBudget` (default `project.settings.defaultTokenBudget` = `6000` tokens, strictly bounded `<= 8 KB` inline in compact TOON format by default) using a **strict deterministic priority order**:
+SQLite state does **not** enter your prompt automatically. Pull bounded, traceable context on demand with `project_get_context` (read-only) or `session_start` (tracked execution).
 
-1. **`project_instructions`** — Project identity, description, key prefix, and `workspacePath`.
-2. **`session_checkpoint`** — Latest resumable `SessionCheckpoint` (`objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, `nextAction`) **plus its `freshness` verdict and `stalenessReasons`**.
-3. **`focused_task`** — The active task's description, `acceptanceCriteria`, `stageRole`, blockers, tags, and `linkedFiles`.
-4. **`project_memory`** — **Only** `active` memory entries with `approved` or `verified` reliability (`proposed`, `rejected`, and `superseded` entries are excluded automatically so unapproved guesses never masquerade as policy).
+`ContextAssembler` builds a flat **`ContextSnapshot v2`** (`<= 8 KB` inline in TOON by default; `defaultTokenBudget = 6000`) in strict priority order:
+
+1. **`project_instructions`** — Project identity, description, `keyPrefix`, `workspacePath`.
+2. **`session_checkpoint`** — Latest resumable checkpoint (`objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, `nextAction`) plus **`freshness`** and **`stalenessReasons`**.
+3. **`focused_task`** — Active task description, `acceptanceCriteria`, `stageRole`, blockers, tags, `linkedFiles`.
+4. **`project_memory`** — **Only** `active` entries with `approved` or `verified` reliability (`proposed`, `rejected`, and `superseded` entries are excluded automatically).
 5. **`active_tasks`** — Summary of other active project tasks to prevent duplicate or conflicting work.
 
-The snapshot also returns **`availableCounts`** (total active tasks and active memory entries per theme). If `availableCounts` shows relevant knowledge outside the token budget, drill down selectively with `memory_query` or `task_search` instead of guessing.
+Inspect **`availableCounts`** (active tasks and memory entries per theme). Only drill down with targeted `memory_query` / `task_search` (`detail: "index"` default) when `availableCounts` or `truncated: true` shows relevant items outside the budget.
 
-**Why this matters:** Every clean `SessionCheckpoint`, verified `MemoryEntry`, and updated `Task` you write today is the exact structured input `ContextAssembler` will feed into your next session.
+### Handling Checkpoint `freshness` Verdicts
 
----
-
-## 2. Entity Decision Matrix ("Where Does This Belong?")
-
-Use the right entity for the right kind of information so the Board, Memory, and Timeline stay high-signal:
-
-| Entity | Role | Put Here | Do NOT Put Here | Primary Tools |
-| :------------------------- | :-------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| **`Idea`** | Future / exploratory space outside the Board | Rough concepts, future enhancements, architectural hypotheses, phased exploration notes | Active sprint work, checklists, or `ExecutionRun` tracking | `idea_search`, `idea_capture`, `idea_update`, `idea_promote` |
-| **`Task`** | Actionable unit of execution on the Board | Concrete deliverable with `acceptanceCriteria`, checklist items, blockers, linked files, and Git branch/commits | Speculative brainstorms or durable cross-project rules | `task_search`, `task_create`, `task_get`, `task_update`, `task_move`, `task_link_git` |
-| **`Memory` (Governed)** | Canonical project policy (`architecture`, `domain_rule`, `convention`, `requirement`, `constraint`) | Durable decisions, invariants, coding standards, constraints backed by `provenance` (requires human approval to become `approved`) | Ephemeral task status, raw chat logs, or unverified guesses treated as fact | `memory_list_themes`, `memory_query`, `memory_propose`, `memory_mutate` |
-| **`Memory` (Operational)** | Working engineering knowledge (`reference`, `troubleshooting`) | Verified doc/file/command maps, diagnosed root causes and fixes (`auto_verify` with evidence) | Unresolved speculation or policy overrides | `memory_query`, `memory_propose`, `memory_mutate` |
-| **`SessionCheckpoint`** | Short-term execution handoff state | Exact `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, and `nextAction` to resume cleanly | Permanent architecture policy (promote durable rules to `Memory` instead) | `session_start`, `session_checkpoint`, `session_end` |
-| **`TimelineEvent`** | Uncapped append-only project audit ledger | Major project milestones or rare high-signal observations (`timeline_record`) | Chat chatter, minor tool calls, or read-only lookups | `timeline_query`, `timeline_record` |
-| **`Conversation`** | Scoped human–agent communication thread | Concise status updates, questions, or clarifications tied to Project, Task, or Idea threads | Structured policy (use `Memory`) or task state (use `Task`) | `conversation_read`, `conversation_post`, `instruction_acknowledge` |
+| Verdict | Meaning | Required Agent Action |
+| :--- | :--- | :--- |
+| **`valid`** | Git HEAD, tracked files, task column/block state, and referenced memory revisions match the checkpoint. | Resume directly from `nextAction` without repeating `completedWork`. |
+| **`stale`** | One or more anchors changed (`stalenessReasons`: `git_head_changed`, `stale_path_missing`, `stale_path_modified`, `task_column_changed`, `task_blocked`, `task_archived`, `memory_revision_changed`, `workspace_inaccessible`). | Read `stalenessReasons` and re-verify the affected files, task state, or memory revisions before editing. |
+| **`unverified`** | Checkpoint had no freshness anchors or the workspace could not be checked. | Quickly verify current Git/file/task state before relying on `currentState`. |
 
 ---
 
-## 3. End-to-End Autonomous Execution Cycle
+## 3. Modular Playbooks by Situation
 
-### Phase 1: Orient & Triage Freshness (Frugal-First Rule)
+Pick **only** the playbook(s) that match the user's request. Combine them freely — do not force unrelated steps.
 
-1. If the `SessionStart` hook already injected `projectId` for the active workspace, use it directly (skip `project_list`). Otherwise pass `workspacePath` to `project_open` / `project_get_context` / `session_start` (strict exact normalized match) or call `project_list` when multiple projects exist. Always inspect active workflow columns via `project_open` before moving tasks — **never guess a `columnId`**.
-2. For tracked task work, call `session_start({ projectId, taskId, agentIdentity, externalConversationId })` — **always pass `taskId`** so an `ExecutionRun` is attached to the task and checkpoints appear in _Task → History & Agent_, and pass `externalConversationId` (or rely on host `_meta`) so the `Stop` hook can correlate active runs cleanly. (If you first orient at project level with `project_get_context` or a task-less `session_start`, bind the task before editing via `session_start({ resumeSessionId, taskId, agentIdentity })`.)
-3. **Frugal Orientation Rule (`<= 2` calls on resume):** Do **not** launch a blind cascade of `task_search` + `idea_search` + `timeline_query` + `memory_query` on session start when `ContextSnapshot v2` already covers the active checkpoint, focused task, approved memory, and active tasks. Only drill down selectively when `availableCounts` or `truncated: true` shows specific missing context — and keep default `detail: "index"` before fetching single full records via `task_get` or `memory_query({ entryId })`.
-4. If acting on a prompt dispatched from the Kanban Chat UI, call `instruction_acknowledge({ projectId, instructionId, sessionId })` immediately.
-5. **Inspect the returned `ContextSnapshot v2`:**
-   - Read `memory` (`approved`/`verified`) as binding project context before writing code.
-   - Check `availableCounts`: if relevant themes or tasks exist beyond the snapshot budget, run targeted `memory_query` / `task_search` (`detail: "index"` by default).
-   - **Handle checkpoint `freshness`:**
-     - `fresh` → resume directly from `nextAction` without repeating `completedWork`.
-     - `stale` → read `stalenessReasons` (e.g., Git HEAD moved or referenced memory changed) and re-verify the affected files/rules before continuing.
+### Playbook A — Open the Kanban UI or Orient Read-Only (No Session Needed)
 
-### Phase 2: Execute & Link Evidence
+Use for: *"open Kanban"*, *"what's on the board?"*, *"what is blocked?"*, *"project status"*, or checking column IDs before moving a task.
 
-1. Before creating a task or idea, search first (`task_search` / `idea_search`) to prevent duplicates.
-2. Move the task you are actively working on into an `active` column (`task_move`), respecting `WorkflowColumn.role` as the sole business stage authority.
-3. Update progress incrementally via `task_update` using atomic array helpers (`addChecklistItems`, `toggleChecklistItemIds`, `addLinkedFiles`, `addTags`, `removeTags`, `addLinks`, `removeLinks`). **Polymorphic entity links (no separate `task_link` tool):** link other tasks, ideas, or project memory on `task_create` (`linkedMemoryIds` for memory) or anytime via `task_update({ taskId, addLinks: [{ targetType: "task" | "idea" | "memory", targetId, relation }] })` (relations: `derived_from`, `implements`, `relates_to`, `blocks`, `evidences`, `depends_on`, `refines`), and unlink with `removeLinks`.
-4. If blocked, set `blocked: true` with a concrete, non-empty `blockerReason` — never leave a task silently stalled.
-5. Link verified Git branch and modified files with `task_link_git`.
-6. If a new out-of-scope idea emerges mid-task, capture it with `idea_capture` rather than cluttering active Board lanes (an Idea can later be promoted into `1..N` linked tasks via `idea_promote` while keeping `derived_from` lineage intact).
+1. Call `project_open({ projectId })` (or `workspacePath` if `projectId` is unknown). This **opens/focuses the MCP App UI** (`aux_pane` / `global`) and returns in one call: `project`, **`columns`** (with authoritative `id` and `role`), `gitSnapshot`, `counts`, and the full **`attention`** summary (`blockedTasks`, `awaitingReviewRuns`, `proposedMemoryCount`, `openConflictCount`, `attentionInstructions`).
+2. If you need `approved`/`verified` project memory and the latest checkpoint without starting an `ExecutionRun`, call `project_get_context({ projectId, taskId? })`.
+3. Drill down selectively only if needed (`task_search`, `idea_search`, `memory_query` with default `detail: "index"`, then `task_get` / `memory_query({ entryId })` for specific records).
 
-### Phase 3: Compound Project Memory
+### Playbook B — Execute a Tracked Task (or Multi-Task Wave)
 
-1. Query existing knowledge first with `memory_query` (start compact, then inspect `entryId` or revisions as needed).
-2. When you discover a durable rule, architectural invariant, convention, operational map (`reference`), diagnosed root cause (`troubleshooting`), verified bug, or ergonomics gap, **call `memory_propose` immediately and autonomously — do NOT ask the user for permission first**. Proposal creates a `proposed` entry for human review; the HITL gate is Approve/Reject in the Memory UI. Always attach concrete `provenance` (file paths, commit/task/session references, rationale).
-3. Respect the built-in 4-layer deduplication and conflict detection:
-   - If an entry already exists and needs extra detail, use `memory_mutate(op: "enrich")`.
-   - If an `approved` entry is outdated or contradicted, submit `memory_mutate(op: "correct")` so human review resolves it cleanly — **never overwrite or ignore `approved` policy**.
-   - `memory_mutate(op: "deprecate")` only works on **`active`** entries (`proposed` entries cannot be deprecated by the agent; ask the human to reject them in the UI).
-   - Never treat `proposed`, `rejected`, or `superseded` entries as approved project rules.
+Use for: implementing a board task, fixing a tracked bug, or executing multiple tasks sequentially.
 
-### Phase 4: Clean Handoff
+1. **Inspect columns once** if you do not yet have the `active` and `review` `columnId` values (`project_open`).
+2. **Start tracked execution with `taskId`:** Call `session_start({ projectId, taskId, agentIdentity, externalConversationId })` using the exact identity convention from [references/mcp-tools.md](./references/mcp-tools.md) (or copy the exact values injected by `SessionStart`). Always pass `taskId` so an `ExecutionRun` is created and checkpoints appear in *Task → History & Agent*.
+3. **Inspect `ContextSnapshot v2` & `freshness`** (`valid` / `stale` / `unverified`) and acknowledge any returned `pendingInstructions` via `instruction_acknowledge`.
+4. **Advance & update incrementally:**
+   - Move task to an `active` column via `task_move`.
+   - Update checklists, linked files, tags, and polymorphic links (`task` / `idea` / `memory`) atomically via `task_update`.
+   - If blocked, set `blocked: true` with a concrete non-empty `blockerReason`.
+   - Record verified Git branch/files via `task_link_git`.
+5. **Handoff cleanly:**
+   - Persist a concrete `session_checkpoint` (`objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, `nextAction`, `touchedFiles`, `staleIfPaths`).
+   - If `acceptanceCriteria` are met, call `task_move` explicitly to move the task to a `review` column (**`session_end` does not move board columns**).
+   - Call `session_end({ projectId, sessionId, runId, outcome: "awaiting_review" | "paused" | "blocked" | "failed", summary, nextAction, touchedFiles })`.
+6. **Chaining a multi-task wave in one session:** Pass `keepSessionActive: true` to `session_end` to finalize task A's `ExecutionRun` while keeping the `AgentSession` open, then immediately bind task B via `session_start({ projectId, resumeSessionId: sessionId, taskId: nextTaskId, agentIdentity, externalConversationId })`. Omit `keepSessionActive` on the final task.
 
-Before concluding, pausing, or switching tasks:
+### Playbook C — Capture, Explore & Promote Ideas
 
-1. Call `session_checkpoint` with concrete `objective`, `currentState`, `completedWork`, `decisions`, `assumptions`, `blockers`, `memoryRefs`, and `nextAction` so the next session can resume with zero guesswork.
-2. If the task meets its `acceptanceCriteria`, move it to a `review` column (`task_move`). **Never attempt to move a task into a `done` column.**
-3. Record major project milestones sparingly with `timeline_record` (skip routine edits).
-4. Close the task's execution cleanly via `session_end` (`outcome: "awaiting_review" | "paused" | "blocked" | "failed"`) and optionally post a concise summary in the scoped thread via `conversation_post`. Note that `session_end` does **not** move the task's board column — always call `task_move` explicitly (step 2) to advance the task to `review`.
-   - **Multi-task waves in one session:** pass `keepSessionActive: true` to `session_end` to finalize the current task's `ExecutionRun` + final `SessionCheckpoint` while keeping the `AgentSession` active (`activeTaskId = null`), then bind the next task via `session_start({ resumeSessionId, taskId: nextTaskId, agentIdentity })`. Omit `keepSessionActive` on the final task to close the session.
+Use for: out-of-scope discoveries mid-task, future feature concepts, or breaking an idea into board tasks.
+
+1. Search first (`idea_search`) to avoid duplicates.
+2. Capture via `idea_capture` (`captured`) or refine notes/priority/pin via `idea_update` (`exploring`, `archived: true/false`).
+3. When ready for execution, promote into `1..20` linked board tasks via `idea_promote({ projectId, ideaId, targetColumnId?, tasks })`. The Idea stays intact (`promoted`) with `derived_from` links and can be promoted again in later phases.
+
+### Playbook D — Query, Propose & Evolve 7-Theme Project Memory
+
+Use for: checking existing project conventions/decisions before coding, recording a verified decision/rule/bug/fix, or correcting stale memory.
+
+1. Query first (`memory_query`, default `detail: "index"`; pass `entryId` to auto-upgrade to full `entry`; pass `sessionId`/`runId` during tracked work to log retrieval attribution).
+2. Whenever you identify a durable rule, architecture decision, convention, requirement, constraint, operational map (`reference`), or diagnosed fix (`troubleshooting`), **call `memory_propose` autonomously with strict `provenance` and the exact theme `payload`** from [references/mcp-tools.md](./references/mcp-tools.md).
+3. Respect 4-layer deduplication and governance:
+   - Adding detail to an existing entry → `memory_mutate(op: "enrich")`.
+   - Updating or fixing an `approved` entry → `memory_mutate(op: "correct")` (stages a governed proposal for human review; never silently overwrites `approved` policy).
+   - Retiring an obsolete **`active`** entry → `memory_mutate(op: "deprecate")` (cannot be called on `proposed` entries — direct the human to reject in **Project Memory → Review Queue**).
+   - Restoring a deprecated entry → `memory_mutate(op: "restore")`.
+
+### Playbook E — Scoped Chat & Human UI Instructions
+
+Use for: responding to `SessionStart`/`PreInvocation` UI notices, checking task/idea discussion threads, or leaving concise summaries in Kanban Chat.
+
+1. Acknowledge pending instructions immediately via `instruction_acknowledge({ projectId, instructionId, sessionId? })`.
+2. Inspect threads or pending instructions via `conversation_read` (`listThreads: true` to discover threads; `includeInstructions: true` to inspect queue).
+3. Post concise updates or questions via `conversation_post({ projectId, scopeType: "project" | "task" | "idea" | "memory", scopeId?, content })`.
+
+### Playbook F — Audit or Mark Milestones on the Timeline
+
+Use for: investigating project/entity history or marking a major milestone.
+
+1. Query history via `timeline_query` (filter by `category`, `significance`, `actorType`, `entityType`, `entityId`, `search`; paginate via `nextCursor`).
+2. Call `timeline_record` **sparingly** — only for major milestones (`significance: "milestone"`) or rare high-signal observations. Never mirror chat messages or routine edits.
 
 ---
 
-## 4. Anti-Patterns (Never Do These)
+## 4. Red Flags (Stop & Correct Immediately)
 
-- **Do not treat Kanban Gravity as passive bookkeeping at the end of a turn** — orient _before_ coding so `approved` memory and `acceptanceCriteria` guide your implementation.
-- **Do not dump raw chat chatter into `TimelineEvent`** — keep the timeline strictly for significant milestones.
-- **Do not create tasks for vague future ideas** — use `Idea` until the scope is ready for `idea_promote`.
-- **Do not guess `columnId` values or invent a competing task status** — always inspect columns and rely strictly on `WorkflowColumn.role`.
-- **Do not attempt terminal human-only actions** — never move tasks to `done`, never overwrite `approved` memory, and never call any of the 12 `["app"]`-only `ui_*` tools.
-- **Do not run blind orientation cascades** — never call `task_search`, `idea_search`, `timeline_query`, and `memory_query` all at once when `session_start` / `project_get_context` already covers your context. Keep `detail: "index"` and default TOON output unless full bodies are specifically needed.
-- **Do not run tracked task work in a task-less session** — omitting `taskId` on `session_start` leaves `run = null`, so no `ExecutionRun` or run-linked checkpoints are created. Always bind `taskId` on `session_start` for tracked task work (and use `keepSessionActive: true` on `session_end` when chaining tasks). Passing `taskId` directly to `session_checkpoint` on an unbound session makes that individual checkpoint task-visible without creating an `ExecutionRun`.
-- **Do not touch Kanban tools on trivial unrelated questions** — keep project data clean and high-signal.
-
----
-
-## 5. Scenario Playbooks
-
-### Tracked Workspace Startup (Hook-Assisted)
-
-1. Read the `SessionStart` system notice (`projectId`, board summary, latest checkpoint, pending UI instructions).
-2. If pending UI instructions are listed, call `instruction_acknowledge` immediately and inspect the target task via `task_get`.
-3. Call `session_start({ projectId, taskId, agentIdentity, externalConversationId })` to bind the run and pull `ContextSnapshot v2` (`<= 2` calls total).
-
-### Mid-Session Human UI Updates (`PreInvocation` Notice)
-
-1. When `PreInvocation` notifies you of a new UI Chat instruction, call `instruction_acknowledge` and incorporate the human's direction.
-2. When notified of a memory `approved` or `rejected` decision, query that entry (`memory_query({ entryId })`) if it affects your active work; never treat a `rejected` entry as policy.
-
-### Out-of-Scope Discovery Mid-Task
-
-1. Do **not** expand the current task's scope or clutter active Board lanes.
-2. Search existing ideas (`idea_search`), then call `idea_capture` with concise `summary` and `explorationNotes`, and return immediately to the active task.
-
-### Clean Stop & Handoff
-
-1. Save a concrete `session_checkpoint` (with `decisions`, `memoryRefs`, `nextAction`), move completed tasks to `review` via `task_move`, and call `session_end`.
-2. If the `Stop` hook fires with a handoff reminder, persist the missing `session_checkpoint` before concluding the turn.
+- **Calling `session_start` without `taskId` for tracked task work:** Creates `run: null` and leaves *Task → History & Agent* empty. Bind `taskId` up front (or re-bind via `session_start({ resumeSessionId, taskId })`).
+- **Assuming `session_end` moves the task to `review`:** It never moves columns. Always call `task_move` explicitly.
+- **Searching for a `task_link` tool:** None exists. Manage polymorphic links via `task_create(linkedMemoryIds)` and `task_update(addLinks / removeLinks)`.
+- **Blocking a task without a reason:** `task_update({ blocked: true })` without a non-empty `blockerReason` fails with `VALIDATION_ERROR`.
+- **Trying to close or reopen a `done` task:** `task_move` rejects both moves *into* and *out of* `done`-role columns for agents. Direct the human to the Board UI (`ui_task_complete` — see [references/ui-tools.md](./references/ui-tools.md)).
+- **Calling `memory_mutate(op: "deprecate")` on a `proposed` entry:** Fails — only `active` entries can be deprecated by agents; human review handles rejecting `proposed` entries.
+- **Passing a subdirectory or parent folder as `workspacePath`:** Workspace resolution is a strict exact normalized path match (no ancestor fallback).
+- **Running a 4-tool search cascade on startup:** Never blindly call `task_search` + `idea_search` + `timeline_query` + `memory_query` when `project_open` / `project_get_context` / `session_start` already gave you bounded context and `availableCounts`.

@@ -372,13 +372,17 @@ export function handleSessionStartHook(
       }
     }
 
-    const convHint =
+    const trimmedConvId =
       typeof input.conversationId === "string" &&
       input.conversationId.trim().length > 0
-        ? `, externalConversationId="${input.conversationId}"`
-        : "";
+        ? input.conversationId.trim()
+        : null;
+    const identityArgs =
+      trimmedConvId !== null
+        ? `agentIdentity: "agent:${trimmedConvId}", externalConversationId: "${trimmedConvId}"`
+        : `agentIdentity: "Antigravity_AI"`;
     lines.push(
-      `Use projectId="${project.id}" directly (skip project_list). For tracked work, call session_start({ projectId: "${project.id}", taskId, agentIdentity${convHint} }).`,
+      `Use projectId="${project.id}" directly (skip project_list). For tracked task work, call session_start({ projectId: "${project.id}", taskId, ${identityArgs} }).`,
     );
 
     const artifactDir = input.artifactDirectoryPath?.trim();

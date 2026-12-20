@@ -104,7 +104,7 @@ function agentIdFromExtra(extra: {
   if (typeof convId === "string" && convId.trim().length > 0) {
     return `agent:${convId}`;
   }
-  return "agent:mcp_stdio";
+  return "Antigravity_AI";
 }
 
 /**
@@ -1458,7 +1458,7 @@ export function registerModelTools(
         workspacePath: z.string().trim().min(1).optional(),
         taskId: z.string().min(1).optional(),
         resumeSessionId: z.string().min(1).optional(),
-        agentIdentity: z.string().trim().min(1).max(160),
+        agentIdentity: z.string().trim().min(1).max(160).optional(),
         externalConversationId: z.string().min(1).nullable().optional(),
         gitBranch: z.string().trim().min(1).max(200).nullable().optional(),
         gitCommitSha: z.string().trim().min(1).max(64).nullable().optional(),
@@ -1481,8 +1481,15 @@ export function registerModelTools(
             "string"
               ? extra._meta["antigravity.google/conversation_id"]
               : null;
+          const resolvedAgentIdentity =
+            args.agentIdentity ??
+            (args.externalConversationId !== undefined &&
+            args.externalConversationId !== null &&
+            args.externalConversationId.trim().length > 0
+              ? `agent:${args.externalConversationId.trim()}`
+              : agentIdFromExtra(extra));
           const started = await runtime.sessionService.startSession(projectId, {
-            agentIdentity: args.agentIdentity,
+            agentIdentity: resolvedAgentIdentity,
             taskId: args.taskId,
             resumeSessionId: args.resumeSessionId,
             externalConversationId:
