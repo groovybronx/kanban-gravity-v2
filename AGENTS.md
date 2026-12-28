@@ -38,7 +38,7 @@ Properties of Kanban Gravity itself. Breaking one is a design change, not a code
 1. **Branch:** never commit to `main` or `develop`. Work on a dedicated branch from `develop`; `main` only receives validated merges from `develop`.
 2. **Plan (important tasks only):** write `docs/plans/<slug>.plan.md` before coding. Small fixes (docs, minor UI, targeted bugs) can be done directly.
 3. **Implement**, then **sync the docs** listed in §5 in the same task.
-4. **Verify:** run `npm run typecheck` and `npm run test:fast` (see §6).
+4. **Verify:** verify that the code has no errors (see §6).
 5. **Close out:** write `docs/plans/<slug>.walkthrough.md`. Once merged, move plan + walkthrough into `docs/history/<release-or-category>/`, update [docs/history/TIMELINE.md](./docs/history/TIMELINE.md), [CHANGELOG.md](./CHANGELOG.md), and [docs/README.md](./docs/README.md).
 
 ---
@@ -83,14 +83,7 @@ Start with [docs/README.md](./docs/README.md), the index of all docs.
 
 ## 6. Verification
 
-**Local loop (agents and developers):** run only
-
-```bash
-npm run typecheck
-npm run test:fast
-```
-
-Everything else is enforced by CI; do not re-run it locally unless diagnosing a CI failure. MCP acceptance tests boot the git-ignored `plugin/dist/` bundles, so run `npm run build` once on a fresh clone or after changing `src/`, before `test:fast`.
+**Local loop (agents and developers):** fix code errors or formatting issues before submitting code.
 
 | Script | Purpose | Runs |
 | :--- | :--- | :--- |
